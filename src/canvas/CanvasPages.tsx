@@ -10,26 +10,33 @@ export type CanvasPageGroup = { sessionId: string; number: number; pages: readon
 export function CanvasPages({
   groups,
   shown,
+  terminalId,
   open,
 }: {
   groups: readonly CanvasPageGroup[];
   shown: boolean;
-  open: (url: string) => Promise<void>;
+  terminalId?: string;
+  open: (url: string, sessionId: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const descriptionId = useId();
   const host = useRef<HTMLDivElement>(null);
   const [opening, setOpening] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ url: string; top: number; left: number } | null>(null);
+  const [menu, setMenu] = useState<{
+    url: string;
+    sessionId: string;
+    top: number;
+    left: number;
+  } | null>(null);
   const [error, setError] = useState<"terminal.openFailed" | "terminal.copyFailed" | null>(null);
   useEffect(() => {
     if (!shown) setMenu(null);
   }, [shown]);
-  const openPage = (url: string) => {
+  const openPage = (url: string, sessionId: string) => {
     setMenu(null);
     setOpening(url);
     setError(null);
-    void open(url)
+    void open(url, sessionId)
       .catch(() => setError("terminal.openFailed"))
       .finally(() => setOpening(null));
   };
@@ -49,14 +56,20 @@ export function CanvasPages({
               <li key={page.url}>
                 <ButtonBase
                   className="canvas-page-link"
+                  data-terminal-owned={group.sessionId === terminalId || undefined}
                   disabled={opening !== null}
                   aria-label={t("canvas.openCollectedUrl", { url: page.url })}
                   aria-describedby={`${descriptionId}-${groupIndex}-${index}`}
-                  onClick={() => openPage(page.url)}
+                  onClick={() => openPage(page.url, group.sessionId)}
                   onContextMenu={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
-                    setMenu({ url: page.url, top: event.clientY, left: event.clientX });
+                    setMenu({
+                      url: page.url,
+                      sessionId: group.sessionId,
+                      top: event.clientY,
+                      left: event.clientX,
+                    });
                   }}
                   onKeyDown={(event) => {
                     if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10"))
@@ -64,7 +77,12 @@ export function CanvasPages({
                     event.preventDefault();
                     event.stopPropagation();
                     const bounds = event.currentTarget.getBoundingClientRect();
-                    setMenu({ url: page.url, top: bounds.top, left: bounds.left });
+                    setMenu({
+                      url: page.url,
+                      sessionId: group.sessionId,
+                      top: bounds.top,
+                      left: bounds.left,
+                    });
                   }}
                 >
                   <code
@@ -92,7 +110,10 @@ export function CanvasPages({
         anchorReference="anchorPosition"
         anchorPosition={menu ?? undefined}
       >
-        <MenuItem disabled={opening !== null} onClick={() => menu && openPage(menu.url)}>
+        <MenuItem
+          disabled={opening !== null}
+          onClick={() => menu && openPage(menu.url, menu.sessionId)}
+        >
           {t("terminal.openUrl")}
         </MenuItem>
         <MenuItem

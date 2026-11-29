@@ -1,7 +1,9 @@
 .layout-box {
   flex: none;
+  min-width: 0;
+}
+.layout-preview {
   padding: 8px 12px 12px;
-  border-bottom: 1px solid var(--mui-palette-divider);
 }
 .layout-map {
   padding: 0;
@@ -15,6 +17,9 @@
   background: var(--mui-palette-action-hover);
 }
 .layout-bounds {
+  /* Keep edge drops above the strip at fractional pointer coordinates. */
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -73,9 +78,11 @@
   background: var(--mui-palette-action-hover);
 }
 .layout-pane[aria-pressed="true"],
+.layout-pane[data-terminal-owned],
 .layout-pane:focus-visible,
 .layout-pane[data-over],
-.layout-map[data-over] {
+.layout-map[data-over],
+.layout-hidden[data-over] {
   outline: 2px solid var(--mui-palette-primary-main);
   outline-offset: -2px;
 }
@@ -83,6 +90,60 @@
   cursor: grabbing;
 }
 .layout-pane:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.layout-hidden {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-height: 32px;
+  min-width: 0;
+  margin: 0;
+  padding: 3px 12px;
+  border: 0;
+  border-block: 1px solid var(--mui-palette-divider);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.layout-hidden-item {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid var(--mui-palette-divider);
+  border-radius: 0;
+  color: var(--mui-palette-text-primary);
+  background: var(--mui-palette-background-default);
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+.layout-hidden-item:active {
+  cursor: grabbing;
+}
+.layout-hidden-item svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.layout-hidden-item:hover {
+  background: var(--mui-palette-action-hover);
+}
+.layout-hidden-item[data-terminal-owned] {
+  border-color: var(--mui-palette-primary-main);
+}
+.layout-hidden-item:focus-visible {
+  outline: 2px solid var(--mui-palette-primary-main);
+  outline-offset: -2px;
+}
+.layout-hidden-item:disabled {
   opacity: 0.5;
   cursor: wait;
 }

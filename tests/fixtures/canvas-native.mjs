@@ -171,15 +171,23 @@ export async function installCanvasNative(page) {
               : Object.values(window.canvasStates),
           );
         if (cmd === "canvas_write") {
-          const old = window.canvasStates[args.id] ?? { id: args.id, revision: 0, panes: [] };
+          const session = running.get(args.id);
+          const id = session ? (JSON.parse(session.meta ?? "{}").canvas ?? args.id) : args.id;
+          const old = window.canvasStates[id] ?? { id, revision: 0, panes: [] };
           if (args.revision !== old.revision)
             throw new Error("The canvas changed. Read it again before replacing it.");
           const next = {
-            id: args.id,
+            id,
             revision: old.revision + 1,
-            panes: structuredClone(args.panes),
+            panes: structuredClone(args.panes).map((pane) => {
+              const before = old.panes.find((before) => before.id === pane.id);
+              const terminalId = before ? before.terminalId : session?.id;
+              if (terminalId) pane.terminalId = terminalId;
+              else delete pane.terminalId;
+              return pane;
+            }),
           };
-          window.canvasStates[args.id] = next;
+          window.canvasStates[id] = next;
           return structuredClone(next);
         }
         if (cmd === "canvas_open")
@@ -239,19 +247,23 @@ export async function installCanvasNative(page) {
           close();
           return null;
         }
+        if (cmd === "mcp_reports") return structuredClone(window.pageReports ?? []);
         if (cmd === "pty_standing")
-          return window.pageAgent
-            ? [
-                {
-                  id: "terminal-one",
-                  doing: "working",
-                  asking: false,
-                  said: "Canvas review",
-                  running: "claude",
-                  tail: "agent output",
-                },
-              ]
-            : [];
+          return (
+            window.pageStanding ??
+            (window.pageAgent
+              ? [
+                  {
+                    id: "terminal-one",
+                    doing: "working",
+                    asking: false,
+                    said: "Canvas review",
+                    running: "claude",
+                    tail: "agent output",
+                  },
+                ]
+              : [])
+          );
         if (cmd === "monitor_snapshots")
           return [
             {
@@ -270,15 +282,7 @@ export async function installCanvasNative(page) {
               agents: [],
             },
           ];
-        if (
-          [
-            "pty_doing",
-            "mcp_reports",
-            "list_roots",
-            "describe_folders",
-            "update_standing",
-          ].includes(cmd)
-        )
+        if (["pty_doing", "list_roots", "describe_folders", "update_standing"].includes(cmd))
           return [];
         if (cmd === "app_settings_read") {
           const value = {

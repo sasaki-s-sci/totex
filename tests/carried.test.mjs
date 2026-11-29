@@ -7,6 +7,7 @@ test("workspace places, sidebar state and collected pages survive a program rest
     "window.roots": [{ kind: "repository", root: "/home/a/repo" }],
     "folders.panes": [],
     "canvas.pages": [{ sessionId: "a", url: "http://localhost:3000/", command: "pnpm dev" }],
+    "canvas.hidden": { a: ["file", "web"] },
     "canvas.viewport": { x: 1, y: 2, zoom: 0.5 },
     "sessions.list": [{ id: "a" }],
     "cards.layout": [["file:1", "terminal:a"]],
@@ -17,6 +18,7 @@ test("workspace places, sidebar state and collected pages survive a program rest
       "window.roots": [{ kind: "repository", root: "/home/a/repo" }],
       "folders.panes": [],
       "canvas.pages": [{ sessionId: "a", url: "http://localhost:3000/", command: "pnpm dev" }],
+      "canvas.hidden": { a: ["file", "web"] },
     },
   });
 });

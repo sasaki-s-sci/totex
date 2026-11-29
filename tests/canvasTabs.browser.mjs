@@ -130,8 +130,6 @@ export async function verifyCanvasFolderShortcut(page, base = "http://127.0.0.1:
   assert.equal(await chooser.locator(".Mui-selected").innerText(), "/tmp");
   for (const [key, folder] of [
     ["ArrowDown", "/elsewhere"],
-    ["ArrowLeft", "/tmp"],
-    ["ArrowRight", "/elsewhere"],
     ["ArrowUp", "/tmp"],
   ]) {
     await page.keyboard.press(key);
@@ -163,7 +161,7 @@ export async function verifyCanvasFolderShortcut(page, base = "http://127.0.0.1:
   await page.keyboard.down("Control");
   await chooser.waitFor();
   assert.equal(await chooser.locator(".Mui-selected").innerText(), "/elsewhere");
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowUp");
   await page.keyboard.up("Control");
   await page.keyboard.up("Shift");
   await chooser.waitFor({ state: "hidden" });
@@ -210,8 +208,29 @@ export async function verifyCanvasFolderShortcut(page, base = "http://127.0.0.1:
   await page.keyboard.press("Control+Shift+ArrowLeft");
   assert.equal(await chooser.count(), 0);
   assert.equal(await page.evaluate(() => document.activeElement?.tagName), "INPUT");
+  await page.keyboard.press("Control+a");
+  assert.equal(
+    await page.evaluate(
+      () => document.activeElement.selectionEnd - document.activeElement.selectionStart,
+    ),
+    "keep word selection".length,
+  );
+  await terminal.focus();
+  await page.keyboard.down("Control");
+  await page.keyboard.down("Shift");
+  await chooser.waitFor();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("a");
+  await page.keyboard.up("Shift");
+  await page.keyboard.up("Control");
+  await page.waitForFunction(() => document.querySelectorAll(".canvas-tab").length === 5);
+  assert.equal(
+    await page.locator('.canvas-tab[data-active] [role="tab"]').getAttribute("title"),
+    "/tmp",
+    "Ctrl+Shift+A creates a canvas in the offered folder",
+  );
   return {
-    fourArrows: true,
+    folderArrows: true,
     createsSeparateCanvas: true,
     cancelRestoresFocus: true,
     clipboardPreserved: true,
@@ -257,6 +276,106 @@ export async function verifyCanvasTabLabels(page, base = "http://127.0.0.1:18426
   await labels.nth(2).waitFor();
   assert.deepEqual(await labels.allTextContents(), ["app", "docs", "app"]);
   return { shortestDistinctPaths: true, duplicateFolderNames: true, fullPathOnHover: true };
+}
+
+export async function verifyCanvasTabShortcuts(page, base = "http://127.0.0.1:18426") {
+  await installCanvasNative(page);
+  await page.goto(`${base}/tests/fixtures/pages.html?canvas&grouped&onlyterminals`);
+  const terminal = page.locator('[data-terminal-shown="true"] .xterm-helper-textarea');
+  const chooser = page.getByRole("menu", { name: "New canvas", exact: true });
+  const canvas = page.locator("[data-session-canvas]:not([hidden])");
+  await terminal.focus();
+  await page.keyboard.down("Control");
+  await page.keyboard.down("Shift");
+  await chooser.waitFor();
+  await page.keyboard.press("ArrowDown");
+  for (const [key, id] of [
+    ["ArrowRight", "terminal-two"],
+    ["ArrowRight", "terminal-other"],
+    ["ArrowRight", "terminal-one"],
+    ["ArrowLeft", "terminal-other"],
+  ]) {
+    await page.keyboard.press(key);
+    await page.locator(`[data-session-canvas="${id}"]:not([hidden])`).waitFor();
+    assert.equal(await chooser.count(), 0);
+  }
+  await page.keyboard.up("Shift");
+  await page.keyboard.up("Control");
+  assert.equal(await terminal.evaluate((element) => element === document.activeElement), true);
+
+  await page.keyboard.press("Control+a");
+  await page.waitForFunction(
+    () => document.querySelectorAll(".canvas-tab[data-active] [aria-pressed]").length === 2,
+  );
+  const member = await page.locator('[data-terminal-shown="true"]').getAttribute("data-terminal");
+  assert.equal(await canvas.getAttribute("data-session-canvas"), "terminal-other");
+
+  await page.evaluate(() => {
+    window.pageCloseRefused = true;
+  });
+  await page.keyboard.press("Control+Shift+x");
+  await page.getByRole("alert").waitFor();
+  assert.equal(await page.locator(".canvas-tab").count(), 3);
+  assert.equal(await canvas.getAttribute("data-session-canvas"), "terminal-other");
+  assert.equal(
+    await page.evaluate(() => window.pageCalls.some(({ cmd }) => cmd === "canvas_close")),
+    false,
+  );
+  await page.evaluate(() => {
+    window.pageCloseRefused = false;
+    window.pageCalls = [];
+  });
+  await page.keyboard.down("Control");
+  await page.keyboard.down("Shift");
+  await page.keyboard.down("x");
+  await page.keyboard.down("x");
+  await page.keyboard.up("x");
+  await page.keyboard.up("Shift");
+  await page.keyboard.up("Control");
+  await page.waitForFunction(() => document.querySelectorAll(".canvas-tab").length === 2);
+  assert.deepEqual(
+    await page.evaluate(() =>
+      window.pageCalls
+        .filter(({ cmd }) => cmd === "pty_close")
+        .map(({ args }) => args.id)
+        .sort(),
+    ),
+    ["terminal-other", member].sort(),
+    "Closing a canvas ends all its terminals and no others, even while X repeats",
+  );
+  assert.equal(await canvas.getAttribute("data-session-canvas"), "terminal-two");
+  assert.equal(await terminal.evaluate((element) => element === document.activeElement), true);
+
+  await page.keyboard.down("Control");
+  await page.keyboard.down("Shift");
+  await page.keyboard.down("a");
+  await page.keyboard.down("a");
+  await page.keyboard.up("a");
+  await page.keyboard.up("Shift");
+  await page.keyboard.up("Control");
+  await page.waitForFunction(() => document.querySelectorAll(".canvas-tab").length === 3);
+  assert.equal(
+    await page.locator('.canvas-tab[data-active] [role="tab"]').getAttribute("title"),
+    "/tmp",
+  );
+  assert.notEqual(await canvas.getAttribute("data-session-canvas"), "terminal-two");
+  assert.equal(await canvas.locator("[data-canvas-pane]").count(), 0);
+  assert.equal(
+    await page.evaluate(() => window.pageCalls.filter(({ cmd }) => cmd === "pty_open").length),
+    1,
+  );
+  assert.equal(
+    await page.evaluate(() => window.pageCalls.some(({ cmd }) => cmd === "pty_write")),
+    false,
+  );
+  return {
+    canvasArrows: true,
+    wrapping: true,
+    closeAllTerminals: true,
+    failedCloseRetained: true,
+    createCanvas: true,
+    repeatsIgnored: true,
+  };
 }
 
 export async function verifyCanvasTabs(page, base = "http://127.0.0.1:18426") {
@@ -376,7 +495,9 @@ export async function verifyCanvasTabs(page, base = "http://127.0.0.1:18426") {
     );
   });
   await page.locator(`[data-session-canvas="${duplicateId}"] [data-canvas-pane]`).waitFor();
-  await duplicate.getByRole("button", { name: "New terminal", exact: true }).click();
+  await duplicate.getByRole("tab").focus();
+  await page.keyboard.press("Control+a");
+  await page.locator('[data-terminal-shown="true"] .xterm-helper-textarea').waitFor();
   assert.equal(
     await page.locator("[data-session-canvas]:not([hidden])").getAttribute("data-session-canvas"),
     duplicateId,
@@ -392,14 +513,15 @@ export async function verifyCanvasTabs(page, base = "http://127.0.0.1:18426") {
     window.pageWriteRefused = true;
   });
   await draft.fill("Shared draft survives failed tab close");
-  await duplicate.getByRole("button", { name: "Close canvas /tmp", exact: true }).click();
+  await page.locator('[data-terminal-shown="true"] .xterm-helper-textarea').focus();
+  await page.keyboard.press("Control+Shift+x");
   await page.locator(".canvas-error").waitFor();
   assert.equal(await duplicate.count(), 1);
   assert.equal(await draft.textContent(), "Shared draft survives failed tab close");
   await page.evaluate(() => {
     window.pageWriteRefused = false;
   });
-  await duplicate.getByRole("button", { name: "Close canvas /tmp", exact: true }).click();
+  await page.keyboard.press("Control+Shift+x");
   await page.waitForFunction(() => document.querySelectorAll(".canvas-tab").length === 3);
   assert.equal(await page.locator(`[data-session-canvas="${duplicateId}"]`).count(), 0);
   assert.deepEqual(await page.evaluate(() => window.canvasStates["terminal-one"]), initial);

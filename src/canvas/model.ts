@@ -2,7 +2,7 @@ import type { MediaPlayback } from "../lib/media.ts";
 
 export type CanvasFileView = "text" | "preview";
 
-export type CanvasPane = { id: string; title?: string } & (
+export type CanvasPane = { id: string; title?: string; terminalId?: string } & (
   | { kind: "empty" }
   | { kind: "iframe"; url: string }
   | { kind: "image"; src: string }

@@ -93,6 +93,7 @@ main.terminal-canvases {
   height: auto;
 }
 .canvas-pane:focus-visible,
+.canvas-pane[data-terminal-owned],
 .session-canvas[data-selecting] .canvas-pane[data-selected] {
   outline: 2px solid var(--mui-palette-primary-main);
   outline-offset: -2px;
@@ -212,6 +213,9 @@ main.terminal-canvases {
   text-align: left;
 }
 .canvas-page-link:hover {
+  border-color: var(--mui-palette-primary-main);
+}
+.canvas-page-link[data-terminal-owned] {
   border-color: var(--mui-palette-primary-main);
 }
 .canvas-page-link.Mui-focusVisible {

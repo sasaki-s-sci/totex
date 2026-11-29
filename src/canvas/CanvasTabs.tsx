@@ -99,6 +99,11 @@ export function CanvasTabs({
     pages?.openSidebar();
     tabs.openTab(shellSession(choice.cwd, choice.branch, choice.folder));
   };
+  const addTerminal = () => {
+    if (!tabs.current) return;
+    pages?.openSidebar();
+    tabs.addTerminal(tabs.current, activeTerminal);
+  };
   useEffect(() => {
     if (offered === null || choices.some((choice) => choice.cwd === offered)) return;
     setOffered(choices[0]?.cwd ?? null);
@@ -113,14 +118,64 @@ export function CanvasTabs({
     offered,
     closeOffer,
     create,
+    addTerminal,
+    fail,
   });
-  latest.current = { tabs, sessions, activeTerminal, pick, choices, offered, closeOffer, create };
+  latest.current = {
+    tabs,
+    sessions,
+    activeTerminal,
+    pick,
+    choices,
+    offered,
+    closeOffer,
+    create,
+    addTerminal,
+    fail,
+  };
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (event.metaKey || event.altKey || event.isComposing || event.defaultPrevented) return;
       const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[event.key];
-      const { choices, offered, closeOffer, create } = latest.current;
-      if (offered !== null) {
+      const horizontal = event.key === "ArrowLeft" || event.key === "ArrowRight";
+      const {
+        tabs,
+        sessions,
+        activeTerminal,
+        pick,
+        choices,
+        offered,
+        closeOffer,
+        create,
+        addTerminal,
+        fail,
+      } = latest.current;
+      const editing = typing(event.target) && !terminal(event.target);
+      if (document.querySelector('[data-selecting="true"]')) return;
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[role="dialog"], [role="menu"]') &&
+        !offerList.current?.contains(event.target)
+      )
+        return;
+      if (event.ctrlKey && !editing) {
+        const letter = event.key.toLowerCase();
+        if (letter === "a" || (event.shiftKey && letter === "x")) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (event.repeat) return;
+          if (!event.shiftKey) addTerminal();
+          else if (letter === "a") {
+            const cwd = offered ?? tabs.current?.cwd ?? choices[0]?.cwd;
+            if (cwd) create(cwd);
+          } else {
+            closeOffer();
+            if (tabs.current) void tabs.close(tabs.current.id).catch(fail);
+          }
+          return;
+        }
+      }
+      if (offered !== null && !horizontal) {
         if (!event.ctrlKey || !event.shiftKey || event.key === "Escape") {
           closeOffer();
           if (event.key === "Escape") {
@@ -160,25 +215,20 @@ export function CanvasTabs({
         (event.key === "Control" || event.key === "Shift") &&
         !event.repeat
       ) {
-        if (!choices.length || (typing(event.target) && !terminal(event.target))) return;
-        if (document.querySelector('[data-selecting="true"], [role="dialog"], [role="menu"]'))
-          return;
+        if (!choices.length || editing) return;
+        if (document.querySelector('[role="dialog"], [role="menu"]')) return;
         previousFocus.current =
           document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        // Keep copy/paste in the original input until an arrow enters the folder chooser.
-        setOffered(latest.current.tabs.current?.cwd ?? choices[0].cwd);
+        // Keep copy/paste in the original input until Up/Down enters the folder chooser.
+        setOffered(tabs.current?.cwd ?? choices[0].cwd);
         return;
       }
-      if (!event.ctrlKey || event.shiftKey) return;
+      if (!event.ctrlKey || (event.shiftKey && (!horizontal || editing))) return;
       if (!step) return;
-      if (document.querySelector('[data-selecting="true"]')) return;
-      if (event.target instanceof Element && event.target.closest('[role="dialog"], [role="menu"]'))
-        return;
       event.preventDefault();
-      event.stopPropagation();
+      event.stopImmediatePropagation();
       if (event.repeat) return;
-      const { tabs, sessions, activeTerminal, pick } = latest.current;
-      const horizontal = event.key === "ArrowLeft" || event.key === "ArrowRight";
+      closeOffer();
       const items = horizontal ? tabs.tabs : sessions;
       if (!items.length) return;
       const at = items.findIndex(

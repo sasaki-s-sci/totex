@@ -16,6 +16,7 @@
 .canvas-tabs {
   display: flex;
   min-width: 0;
+  margin-bottom: -1px;
   overflow-x: auto;
   scrollbar-width: none;
 }

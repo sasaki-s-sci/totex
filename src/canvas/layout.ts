@@ -117,7 +117,9 @@ export function fitSplit(tree: CanvasSplit, rects: Record<string, Rectangle>): C
     if (typeof node === "string") return { tree: node, rect: rects[node] };
     const a = visit(node.first);
     const b = visit(node.second);
-    if (!a.rect || !b.rect) return { tree: node };
+    // A hidden branch keeps its ratio; the visible sibling still contributes its bounds.
+    if (!a.rect || !b.rect)
+      return { tree: { ...node, first: a.tree, second: b.tree }, rect: a.rect ?? b.rect };
     const size = node.axis === "columns" ? "width" : "height";
     const total = a.rect[size] + b.rect[size];
     const left = Math.min(a.rect.left, b.rect.left);

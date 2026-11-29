@@ -15,9 +15,12 @@ export function useLayoutPreview(
     const measure = () => {
       const canvas = document.querySelector<HTMLElement>(".session-canvas:not([hidden])");
       if (canvas?.dataset.sessionCanvas !== id || canvas.dataset.canvasResizing) return [];
-      return [...canvas.querySelectorAll<HTMLElement>(":scope > [data-canvas-pane]")].map(
-        (element) => ({ id: element.dataset.canvasPane, rect: element.getBoundingClientRect() }),
-      );
+      return [
+        ...canvas.querySelectorAll<HTMLElement>(":scope > [data-canvas-pane]:not([hidden])"),
+      ].map((element) => ({
+        id: element.dataset.canvasPane,
+        rect: element.getBoundingClientRect(),
+      }));
     };
     const refresh = async () => {
       try {

@@ -390,6 +390,7 @@ mod tests {
             id: "a".into(),
             revision: 1,
             panes: vec![Pane {
+                terminal_id: None,
                 id: "note".into(),
                 title: String::new(),
                 content: Content::File {
@@ -485,6 +486,7 @@ mod tests {
             id: "one".into(),
             revision: 1,
             panes: vec![Pane {
+                terminal_id: None,
                 id: "inline".into(),
                 title: String::new(),
                 content: Content::Markdown {
@@ -566,6 +568,7 @@ title: "[metadata](metadata.txt)"
             id: "one".into(),
             revision: 1,
             panes: vec![Pane {
+                terminal_id: None,
                 id: "note".into(),
                 title: String::new(),
                 content: Content::File {
@@ -580,6 +583,7 @@ title: "[metadata](metadata.txt)"
         assert!(access.readable(&canvas, &alias));
         std::fs::write(&path, "[secret](private.txt)").unwrap();
         canvas.panes.push(Pane {
+            terminal_id: None,
             id: "alias".into(),
             title: String::new(),
             content: Content::File {

@@ -191,7 +191,10 @@ export function Window() {
             current
               ? {
                   id: current.id,
+                  terminalId: terminal?.id,
                   panes: canvas.canvases[current.id]?.panes ?? [],
+                  hidden: canvas.hidden[current.id] ?? [],
+                  setHidden: (paneId, hidden) => canvas.setPaneHidden(current.id, paneId, hidden),
                   tree: canvas.layouts[current.id],
                   arrange: (tree) => canvas.arrange(current.id, tree),
                   change: (update) => canvas.change(current.id, update),

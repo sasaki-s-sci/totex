@@ -19,6 +19,7 @@ export function useCanvases() {
     {},
   );
   const [refreshes, setRefreshes] = useState<Record<string, number>>({});
+  const [hidden, setHidden] = useFrontState<Record<string, string[]>>("canvas.hidden", {});
   const [layouts, setLayouts] = useFrontState<Record<string, CanvasSplit>>("canvas.layouts", () => {
     try {
       return readLayouts(JSON.parse(localStorage.getItem("totex.canvas.layouts") ?? "{}"));
@@ -55,14 +56,34 @@ export function useCanvases() {
     }
     // Another read/write may have finished while a file was saving.
     if ((current.current[next.id]?.revision ?? -1) >= next.revision) return;
+    const beforeIds = was?.panes.map((pane) => pane.id) ?? [];
+    const afterIds = next.panes.map((pane) => pane.id);
+    const removed = beforeIds.some((id) => !afterIds.includes(id));
+    const element = removed
+      ? document.querySelector(`[data-session-canvas="${CSS.escape(next.id)}"]`)
+      : null;
+    const geometry = element ? canvasGeometry(element) : null;
     current.current = { ...current.current, [next.id]: next };
     setCanvases(current.current);
+    setHidden((before) => {
+      const ids = before[next.id];
+      if (!ids) return before;
+      const kept = ids.filter((id) => next.panes.some((pane) => pane.id === id));
+      return kept.length === ids.length ? before : { ...before, [next.id]: kept };
+    });
     setLayouts((before) => {
-      if (!before[next.id]) return before;
+      // Deletion closes one split; it must not retile the remaining pane count.
+      const visibleIds =
+        geometry && Object.keys(geometry.panes).length
+          ? beforeIds.filter((id) => Object.hasOwn(geometry.panes, id))
+          : beforeIds;
+      const source =
+        before[next.id] ?? (removed ? tileSplit(visibleIds, geometry?.aspect ?? 1) : null);
+      if (!source) return before;
       const tree = reconcileSplit(
-        before[next.id],
-        was?.panes.map((pane) => pane.id) ?? [],
-        next.panes.map((pane) => pane.id),
+        geometry ? fitSplit(source, geometry.panes) : source,
+        beforeIds,
+        afterIds,
       );
       const updated = { ...before };
       if (tree) updated[next.id] = tree;
@@ -96,6 +117,7 @@ export function useCanvases() {
       id: string,
       update: (panes: CanvasPane[]) => CanvasPane[],
       placement?: { source: string; edge: Edge; target?: string },
+      terminalId?: string,
     ) => {
       const operation = queue.current
         .catch(() => undefined)
@@ -115,7 +137,7 @@ export function useCanvases() {
               throw new Error("Save the edited file before removing this pane.");
           }
           const next = await invoke<TerminalCanvas>("canvas_write", {
-            id,
+            id: "__TOTEX_BROWSER_CANVAS__" in window ? id : (terminalId ?? id),
             panes,
             revision: was.revision,
           });
@@ -152,6 +174,14 @@ export function useCanvases() {
     return () => {
       saves.current.delete(key);
     };
+  }, []);
+  const setPaneHidden = useCallback((id: string, paneId: string, hide: boolean) => {
+    if (!current.current[id]?.panes.some((pane) => pane.id === paneId)) return;
+    setHidden((before) => {
+      const ids = (before[id] ?? []).filter((id) => id !== paneId);
+      if (hide) ids.push(paneId);
+      return { ...before, [id]: ids };
+    });
   }, []);
   const arrange = useCallback((id: string, tree: CanvasSplit) => {
     const panes = current.current[id]?.panes ?? [];
@@ -211,6 +241,11 @@ export function useCanvases() {
       delete remaining[id];
       current.current = remaining;
       setCanvases(remaining);
+      setHidden((before) => {
+        const next = { ...before };
+        delete next[id];
+        return next;
+      });
       setLayouts((before) => {
         const next = { ...before };
         delete next[id];
@@ -223,6 +258,8 @@ export function useCanvases() {
     open,
     close,
     canvases,
+    hidden,
+    setPaneHidden,
     refreshes,
     refresh,
     layouts,

@@ -1,4 +1,4 @@
-//! MCP canvas operations, scoped to the authenticated terminal.
+//! MCP evidence and terminal information, scoped to the authenticated terminal.
 
 use serde_json::{Value, json};
 
@@ -6,7 +6,7 @@ use super::{Door, Report, Step};
 
 /// The version of the protocol this speaks, and the ones it will answer in.
 ///
-/// Nothing here differs between them: a handshake, a list of one tool and a
+/// Nothing here differs between them: a handshake, a list of tools and a
 /// call. So a client that asks for an older one is answered in it rather than
 /// being argued with.
 const SPOKEN: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -49,13 +49,18 @@ pub fn answer(
     Some(match method {
         "initialize" => said(id, hello(&params)),
         "ping" => said(id, json!({})),
-        "tools/list" => said(id, json!({ "tools": [super::canvas::tool()] })),
+        "tools/list" => said(
+            id,
+            json!({ "tools": [super::canvas::tool(), super::terminal::tool()] }),
+        ),
         "tools/call" => {
             // shortcut: terminal-scoped clients require separate CLI processes; attached/shared servers need per-conversation binding.
             let needs_identity = !terminal_scoped
                 || params["_meta"].get("threadId").is_some()
                 || params["_meta"].get("sessionId").is_some();
-            let terminal = if params["name"] == "canvas" && needs_identity {
+            let terminal = if matches!(params["name"].as_str(), Some("canvas" | "terminal"))
+                && needs_identity
+            {
                 // Shared agent processes inherit the first terminal's environment credentials.
                 door.terminal(&params["_meta"]).and_then(|terminal| {
                     if session.is_some_and(|owner| owner != terminal) {
@@ -93,13 +98,25 @@ fn hello(params: &Value) -> Value {
         "protocolVersion": version,
         "capabilities": { "tools": { "listChanged": false } },
         "serverInfo": { "name": "totex", "version": env!("CARGO_PKG_VERSION") },
-        "instructions": "Use the canvas tool to show evidence while you work: running web apps, Playwright screenshots, files, code and explanations. totex identifies the terminal running this conversation automatically; do not ask the user for terminal IDs. Keep existing pane IDs when updating evidence. Read the canvas before replacing user-added material. The user can navigate and remove panes with the keyboard. Prefer evidence to status summaries.",
+        "instructions": "Use the canvas tool to show evidence while you work: running web apps, Playwright screenshots, files, code and explanations. totex identifies the terminal running this conversation automatically; do not ask the user for terminal IDs. Keep existing pane IDs when updating evidence. Read the canvas before replacing user-added material. The user can navigate and remove panes with the keyboard. Use the terminal tool to keep the header title aligned with the user's latest request: the affected target, concrete change and current phase, in the user's language. For example, サイドバーから要約欄を削除中 identifies the work; サイドバーの情報を表示 does not. Update at the start, request or phase changes, and completion. Status appears as an icon beside the title; put evidence in the canvas.",
     })
 }
 
 /// One call of it.
 fn call(door: &Door, session: &str, params: &Value) -> Value {
     let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+    if name == "terminal" {
+        return match super::terminal::call(
+            door,
+            session,
+            &params.get("arguments").cloned().unwrap_or(json!({})),
+        ) {
+            Ok(info) => {
+                json!({ "content": [{ "type": "text", "text": info.to_string() }], "structuredContent": info })
+            }
+            Err(why) => refused(&why),
+        };
+    }
     if name == "canvas" {
         return match super::canvas::call(
             door,
@@ -116,15 +133,14 @@ fn call(door: &Door, session: &str, params: &Value) -> Value {
         return refused(&format!("there is no tool called {name}"));
     }
 
-    // Previously connected agents can finish reporting, but new clients only see canvas.
+    // Keep the legacy report call without overwriting the terminal's title or status.
 
     let arguments = params.get("arguments").cloned().unwrap_or(Value::Null);
-    let report = Report {
-        doing: line(arguments.get("doing").and_then(Value::as_str).unwrap_or("")),
-        steps: steps(arguments.get("steps")),
-    };
+    let report = super::report::update(door, session, |report| {
+        report.doing = line(arguments.get("doing").and_then(Value::as_str).unwrap_or(""));
+        report.steps = steps(arguments.get("steps"));
+    });
     let shown = shown(&report);
-    super::report::keep(door, session, report);
 
     json!({ "content": [{ "type": "text", "text": shown }] })
 }

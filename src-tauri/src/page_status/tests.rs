@@ -27,7 +27,7 @@ fn check(responses: &[&str]) -> PageStatus {
                 .unwrap();
         }
     });
-    let result = tauri::async_runtime::block_on(canvas_page_status(url)).unwrap();
+    let result = tauri::async_runtime::block_on(canvas_page_status(url, None)).unwrap();
     thread.join().unwrap();
     result
 }
@@ -50,6 +50,64 @@ fn only_loopback_pages_without_credentials_are_checked() {
     ] {
         assert!(!local(&Url::parse(value).unwrap()));
     }
+}
+
+#[test]
+fn explicit_opens_can_check_remote_pages_but_not_credentials_or_app_urls() {
+    assert!(checked_url("https://example.com/", true).is_ok());
+    assert!(checked_url("https://example.com/", false).is_err());
+    for value in [
+        "file:///tmp/a",
+        "http://user:secret@example.com/",
+        "http://tauri.localhost/",
+        "https://ipc.localhost/",
+    ] {
+        assert!(checked_url(value, true).is_err());
+    }
+}
+
+#[test]
+fn embedding_policies_are_checked_against_the_canvas_ancestor() {
+    let page = Url::parse("https://example.com/").unwrap();
+    let ancestor = Url::parse("http://tauri.localhost/").unwrap();
+    for (policy, blocked) in [
+        ("frame-ancestors https://example.com", true),
+        ("frame-ancestors 'none'", true),
+        ("frame-ancestors 'self'", true),
+        ("frame-ancestors *", false),
+        ("frame-ancestors http:", false),
+        ("frame-ancestors https:", true),
+        ("frame-ancestors http://tauri.localhost", false),
+        ("frame-ancestors http://*.localhost:*", false),
+        ("frame-ancestors http://tauri.localhost/other", true),
+        ("frame-ancestors http://tauri.localhost:3000", true),
+        ("frame-ancestors http://user@tauri.localhost", true),
+        ("frame-ancestors *; frame-ancestors 'none'", false),
+        ("frame-ancestors *, frame-ancestors 'none'", true),
+    ] {
+        let mut headers = HeaderMap::new();
+        headers.insert("content-security-policy", policy.parse().unwrap());
+        headers.insert("x-frame-options", "DENY".parse().unwrap());
+        assert_eq!(
+            frame_blocked(&headers, &page, Some(&ancestor)),
+            blocked,
+            "{policy}"
+        );
+    }
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        "content-security-policy-report-only",
+        "frame-ancestors 'none'".parse().unwrap(),
+    );
+    assert!(!frame_blocked(&headers, &page, Some(&ancestor)));
+    headers.insert(
+        "content-security-policy",
+        "frame-ancestors *".parse().unwrap(),
+    );
+    assert!(
+        frame_blocked(&headers, &page, None),
+        "An opaque ancestor does not match a network wildcard"
+    );
 }
 
 #[test]
@@ -100,7 +158,7 @@ fn a_closed_local_port_can_be_retried() {
     let url = format!("http://{}/", server.local_addr().unwrap());
     drop(server);
     assert!(matches!(
-        tauri::async_runtime::block_on(canvas_page_status(url)).unwrap(),
+        tauri::async_runtime::block_on(canvas_page_status(url, None)).unwrap(),
         PageStatus::Unavailable { reason: "refused", detail } if !detail.is_empty()
     ));
 }
@@ -110,7 +168,7 @@ fn a_server_that_never_sends_headers_reports_a_timeout() {
     let server = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/", server.local_addr().unwrap());
     assert!(matches!(
-        tauri::async_runtime::block_on(canvas_page_status(url)).unwrap(),
+        tauri::async_runtime::block_on(canvas_page_status(url, None)).unwrap(),
         PageStatus::Unavailable {
             reason: "timeout",
             ..
@@ -139,7 +197,7 @@ fn get_without_a_response_is_not_mistaken_for_a_ready_page() {
             }
         }
     });
-    let status = tauri::async_runtime::block_on(canvas_page_status(url)).unwrap();
+    let status = tauri::async_runtime::block_on(canvas_page_status(url, None)).unwrap();
     thread.join().unwrap();
     assert!(matches!(
         status,

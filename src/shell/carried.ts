@@ -10,6 +10,7 @@ export const CARRIES = [
   "canvas.pages",
   "canvas.tabs",
   "canvas.active",
+  "canvas.hidden",
 ] as const;
 
 /** The document to keep: only the carried keys this front holds. */

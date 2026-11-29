@@ -21,6 +21,8 @@
     "pasteFailed": "貼り付けできませんでした。文字または画像をコピーして、もう一度お試しください。"
   },
   "page": {
+    "statusFromCli": "Terminalから自動取得",
+    "statusFromAgent": "エージェントからの報告",
     "hideSidebar": "ページのサイドバーを隠す",
     "openSidebar": "ページのサイドバーを開く",
     "select": "ページを選択",
@@ -379,12 +381,15 @@
     "history": "観測の履歴"
   },
   "canvas": {
+    "openResource": "開く",
+    "openInFolder": "フォルダ内に表示",
     "tabs": "Canvas",
     "newTab": "Canvas を追加",
     "pinFolder": "候補に登録：{{path}}",
     "unpinFolder": "候補の登録を解除：{{path}}",
     "closeTab": "Canvas {{path}} を閉じる",
     "selectTerminal": "ターミナル {{number}}",
+    "fromCurrentTerminal": "現在のTerminalが追加したカード",
     "layout": "レイアウト",
     "reloadPage": "再読み込み",
     "refreshPages": "Canvas内のページを再読み込み",
@@ -399,6 +404,10 @@
     "layoutHint": "ドラッグで入れ替え・端にドロップで分割・ファイルを重ねて差し替え・Alt+矢印で移動・Alt+Shift+矢印で端に配置・Deleteで削除",
     "layoutRemove": "選択したパネルを削除",
     "layoutRemoveNamed": "パネルを削除：{{name}}",
+    "hiddenResources": "非表示のリソース",
+    "hidePane": "非表示にする",
+    "showPane": "再表示する",
+    "showPaneNamed": "{{name}}を再表示",
     "copyName": "名前をコピー",
     "copyFailed": "コピーできませんでした。もう一度お試しください。",
     "openTerminal": "新しいターミナル",

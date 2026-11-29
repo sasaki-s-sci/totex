@@ -18,6 +18,7 @@ function BrowserCanvas({ session }: { session: Session }) {
   return (
     <main className="terminal-canvases" aria-label={session.branch || session.cwd}>
       <SessionCanvas
+        terminalId={session.id}
         id={id}
         cwd={session.cwd}
         shown

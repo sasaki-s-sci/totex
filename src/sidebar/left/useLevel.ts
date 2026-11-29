@@ -11,6 +11,7 @@ export function useLevel(
   depth: number,
   onNavigate: ((path: string) => void) | undefined,
   onListing: ((listing: Listing) => void) | undefined,
+  minShown = 0,
 ) {
   const { root: listing, failed } = usePaneRoot(path);
   const [expanded, setExpanded] = useFrontState<readonly string[]>(
@@ -18,6 +19,9 @@ export function useLevel(
     [],
   );
   const [shown, setShown] = useFrontState(`folders.shown.${pane}:${path}`, FIRST_ROWS);
+  useEffect(() => {
+    setShown((count) => Math.max(count, minShown));
+  }, [minShown]);
 
   const rows = listing ? listing.entries.slice(0, shown) : [];
   const rest = listing ? listing.entries.length - rows.length : 0;

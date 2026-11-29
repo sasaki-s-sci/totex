@@ -298,7 +298,7 @@ export async function verifyMcpSetup(page, base = "http://127.0.0.1:18422") {
     await switchTerminal(page, 2, "mcp-wsl");
     await assertCommand(page, replies.wsl.environment, replies.wsl.commands.codex);
     const header = page.locator("#cli-sidebar .session-terminal:not([hidden]) .page__header");
-    assert.equal(await header.locator(".page__name").textContent(), "project");
+    assert.equal(await header.locator(".terminal-heading__folder").textContent(), "project");
     assert.equal(await header.locator(".page__terminal-numbers").textContent(), "2");
     assert.equal(await enabledCheckbox(page).isChecked(), true, "ON applies to another folder");
     await page.setViewportSize({ width: 720, height: 1000 });
@@ -356,7 +356,7 @@ export async function verifyMcpSetup(page, base = "http://127.0.0.1:18422") {
     await savedEnabled(page, true);
     await assertCommand(page, replies.local.environment, replies.local.commands.codex);
 
-    assert.equal(await header.locator(".page__name").textContent(), "local");
+    assert.equal(await header.locator(".terminal-heading__folder").textContent(), "local");
     assert.equal(await header.locator(".page__terminal-numbers").textContent(), "1");
 
     const state = await page.evaluate(async () => {

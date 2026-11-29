@@ -104,6 +104,19 @@ test("swaps, replacements, removals and additions keep the remaining layout usab
   assert.equal(reconcileSplit(tree, ids, []), null);
 });
 
+test("resized visible groups retain their proportions around a hidden branch", () => {
+  const resized = fitSplit(initial, {
+    a: { left: 0, top: 0, width: 1, height: 0.6 },
+    c: { left: 0, top: 0.6, width: 0.7, height: 0.4 },
+    d: { left: 0.7, top: 0.6, width: 0.3, height: 0.4 },
+  });
+  assert.equal(resized.ratio, 0.6);
+  assert.equal(resized.first.ratio, 0.5, "The hidden branch retains its saved ratio");
+  assert.equal(resized.second.ratio, 0.7);
+  const visible = reconcileSplit(resized, [], ["a", "c", "d"]);
+  assert.deepEqual(splitRects(visible).a, { left: 0, top: 0, width: 1, height: 0.6 });
+});
+
 test("snapping uses the current resized proportions of unaffected panes", () => {
   const resized = fitSplit(initial, {
     a: { left: 0, top: 0, width: 0.7, height: 0.6 },

@@ -21,6 +21,8 @@
     "pasteFailed": "Could not paste. Copy the text or image and try again."
   },
   "page": {
+    "statusFromCli": "Detected from the terminal",
+    "statusFromAgent": "Reported by the agent",
     "hideSidebar": "Hide page sidebar",
     "openSidebar": "Show page sidebar",
     "select": "Select page",
@@ -379,12 +381,15 @@
     "history": "Observation history"
   },
   "canvas": {
+    "openResource": "Open",
+    "openInFolder": "Show in folder",
     "tabs": "Canvases",
     "newTab": "New canvas",
     "pinFolder": "Keep {{path}} in folder choices",
     "unpinFolder": "Stop keeping {{path}} in folder choices",
     "closeTab": "Close canvas {{path}}",
     "selectTerminal": "Terminal {{number}}",
+    "fromCurrentTerminal": "Added by the current terminal",
     "layout": "Layout",
     "reloadPage": "Reload page",
     "refreshPages": "Refresh canvas pages",
@@ -399,6 +404,10 @@
     "layoutHint": "Drag to swap or to an edge to split · Drop files to replace · Alt+arrows to move · Alt+Shift+arrows to snap · Delete to remove",
     "layoutRemove": "Remove selected pane",
     "layoutRemoveNamed": "Remove pane: {{name}}",
+    "hiddenResources": "Hidden resources",
+    "hidePane": "Hide",
+    "showPane": "Show",
+    "showPaneNamed": "Show {{name}}",
     "copyName": "Copy name",
     "copyFailed": "Could not copy. Try again.",
     "openTerminal": "New terminal",

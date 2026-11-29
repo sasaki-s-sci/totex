@@ -87,10 +87,11 @@ export function useCanvasTabs(
     [openTab, sessions.open],
   );
   const addTerminal = useCallback(
-    (tab: CanvasTab) => {
-      open({ ...shellSession(tab.cwd, tab.branch, tab.folder), canvas: tab.id });
+    (tab: CanvasTab, below?: string) => {
+      const source = sessions.sessions.find((session) => session.id === below) ?? tab;
+      open({ ...shellSession(source.cwd, source.branch, source.folder), canvas: tab.id }, below);
     },
-    [open],
+    [open, sessions.sessions],
   );
   const closing = useRef(new Set<string>());
   const close = useCallback(

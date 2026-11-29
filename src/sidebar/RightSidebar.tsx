@@ -2,6 +2,8 @@ import { useTranslation } from "react-i18next";
 import type { CanvasProps } from "../canvas/CanvasProps";
 import { baseName, displayPath } from "../folder/format";
 import { Frame } from "../marks";
+import { StatusIcon } from "../monitor/MonitorBadge";
+import { shownStatus } from "../monitor/model";
 import { PageHeader, PageTool } from "../page/Page";
 import { PageView } from "../page/PageView";
 import { PagePortal, PageSlot, usePageWorkspace } from "../page/PageWorkspace";
@@ -9,6 +11,7 @@ import { terminalPageId } from "../page/placement";
 import { HEADER_HEIGHT, HEADER_MARKS } from "../window/WindowControls";
 import { Sidebar, type Sizing } from "./Sidebar";
 import { SidebarReopen } from "./SidebarReopen";
+import { useTerminalInfo } from "./useTerminalInfo";
 import "./sessions.css";
 
 const SIZING: Sizing = { min: 260, max: 1100, initial: 420, storageKey: "totex.panel.width" };
@@ -24,7 +27,11 @@ export function RightSidebar({
   const { t } = useTranslation();
   const pages = usePageWorkspace();
   const open = pages?.sidebarOpen ?? true;
+  const { reports, glances } = useTerminalInfo(open);
   const current = sessions.find((session) => session.id === showing);
+  const report = current ? reports[current.id] : undefined;
+  const glance = current ? glances[current.id] : undefined;
+  const status = glance ? shownStatus(glance) : (report?.status ?? "unknown");
   const heading = pages ? (
     <>
       <PageTool label={t("page.hideSidebar")} onClick={pages.hide}>
@@ -33,9 +40,23 @@ export function RightSidebar({
         </Frame>
       </PageTool>
       {current && (
-        <div className="page__title" title={displayPath(current.cwd)}>
-          <span className="page__name">{baseName(current.cwd)}</span>
+        <div className="page__title terminal-heading">
+          <span className="page__name terminal-heading__folder" title={displayPath(current.cwd)}>
+            {baseName(current.cwd)}
+          </span>
           <span className="page__terminal-numbers">{sessions.indexOf(current) + 1}</span>
+          <span
+            className="monitor-state terminal-heading__status"
+            role="status"
+            data-status={status}
+            aria-label={t(`monitor.states.${status}`)}
+            title={`${t(`monitor.states.${status}`)} · ${t(glance ? "page.statusFromCli" : "page.statusFromAgent")}`}
+          >
+            <StatusIcon status={status} />
+          </span>
+          <span className="page__name terminal-heading__title" title={report?.title || undefined}>
+            {report?.title}
+          </span>
         </div>
       )}
     </>

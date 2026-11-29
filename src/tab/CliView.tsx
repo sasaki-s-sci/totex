@@ -416,7 +416,7 @@ export function CliView({
       const digit = event.key.length === 1 && event.key >= "0" && event.key <= "9";
       if (plain && event.ctrlKey && !event.shiftKey && digit) return false;
 
-      if (plain && event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "x") {
+      if (plain && event.ctrlKey && event.key.toLowerCase() === "x") {
         return false;
       }
 
@@ -436,7 +436,7 @@ export function CliView({
         return false;
       }
 
-      // Ctrl+Shift+Enter takes the offer stood on and Ctrl+Shift+A a new workspace.
+      // Ctrl+Shift+Enter and Ctrl+Shift+A create a canvas in the offered folder.
       if (
         plain &&
         event.ctrlKey &&

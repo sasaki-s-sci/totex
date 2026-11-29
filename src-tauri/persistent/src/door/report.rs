@@ -26,25 +26,28 @@ pub fn session_of(door: &Door, offered: &str) -> Option<String> {
 /// Keeps what a session said, and tells whoever is listening. An empty report
 /// is a session saying there is nothing to show, which is the same thing to a
 /// window as never having said anything.
-pub fn keep(door: &Door, id: &str, report: Report) {
-    let report = {
+pub fn update(door: &Door, id: &str, change: impl FnOnce(&mut Report)) -> Report {
+    let (report, kept) = {
         let mut said = door.said();
+        let mut report = said.get(id).cloned().unwrap_or_default();
+        change(&mut report);
+        if said.get(id) == Some(&report) {
+            return report;
+        }
         if report.empty() {
             said.remove(id);
-            None
+            (report, None)
         } else {
-            if said.get(id) == Some(&report) {
-                return;
-            }
             said.insert(id.to_string(), report.clone());
-            Some(report)
+            (report.clone(), Some(report))
         }
     };
 
     door.tell(&Reported {
         id: id.to_string(),
-        report,
+        report: kept,
     });
+    report
 }
 
 /// Everything being worked on right now.

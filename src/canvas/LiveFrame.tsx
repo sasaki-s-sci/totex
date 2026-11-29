@@ -68,9 +68,10 @@ export function LiveFrame({ url, title }: { url: string; title: string }) {
     const check = async () => {
       clearTimeout(timer);
       const current = ++request;
-      const result = await invoke<PageStatus | null>("canvas_page_status", { url }).catch(
-        (error): PageStatus => ({ kind: "check-failed", detail: String(error) }),
-      );
+      const result = await invoke<PageStatus | null>("canvas_page_status", {
+        url,
+        ancestor: location.origin,
+      }).catch((error): PageStatus => ({ kind: "check-failed", detail: String(error) }));
       if (!live || current !== request) return;
       setChecked({ ...(result ?? { kind: "check-failed" }), url, attempt });
       // shortcut: retry startup up to 30 times; a manual reload starts another round.

@@ -239,6 +239,7 @@ export function LeftSidebar({
           deletePane(draggedPane);
         }
       : undefined,
+    panes.revealFile,
   );
 
   return (
@@ -453,6 +454,12 @@ export function LeftSidebar({
             ) : (
               <FolderPane
                 id={pane.id}
+                reveal={
+                  panes.revealedFile?.pane === pane.id &&
+                  folderOf(panes.revealedFile.path) === pane.path
+                    ? panes.revealedFile
+                    : undefined
+                }
                 path={pane.path}
                 open={pane.open}
                 graphed={pane.graphed}

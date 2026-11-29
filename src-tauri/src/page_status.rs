@@ -54,25 +54,76 @@ fn local(url: &Url) -> bool {
         })
 }
 
-fn frame_blocked(headers: &HeaderMap) -> bool {
+fn scheme_matches(source: &str, target: &str) -> bool {
+    source.eq_ignore_ascii_case(target)
+        || (source.eq_ignore_ascii_case("http") && target == "https")
+}
+
+fn allows_ancestor(source: &str, page: &Url, ancestor: Option<&Url>) -> bool {
+    let Some(ancestor) = ancestor else {
+        return false;
+    };
+    if source == "*" {
+        return matches!(ancestor.scheme(), "http" | "https") || ancestor.scheme() == page.scheme();
+    }
+    if source.eq_ignore_ascii_case("'self'") {
+        return ancestor.origin() == page.origin();
+    }
+    if let Some(scheme) = source.strip_suffix(':') {
+        return scheme_matches(scheme, ancestor.scheme());
+    }
+    let (scheme, address) = source.split_once("://").unwrap_or((page.scheme(), source));
+    let (authority, path) = address.split_once('/').unwrap_or((address, ""));
+    let any_port = authority.ends_with(":*");
+    let authority = authority.strip_suffix(":*").unwrap_or(authority);
+    let Ok(source) = Url::parse(&format!("{scheme}://{authority}/")) else {
+        return false;
+    };
+    let host = source.host_str().unwrap_or("");
+    let target = ancestor.host_str().unwrap_or("");
+    let host_matches = host == "*"
+        || host == target
+        || host
+            .strip_prefix("*.")
+            .is_some_and(|suffix| target.ends_with(&format!(".{suffix}")));
+    let port_matches = any_port
+        || source.port_or_known_default() == ancestor.port_or_known_default()
+        || (source.scheme() == "http"
+            && ancestor.scheme() == "https"
+            && source.port_or_known_default() == Some(80)
+            && ancestor.port_or_known_default() == Some(443));
+    // frame-ancestors matches ancestor origins, whose URL path is always '/'.
+    source.username().is_empty()
+        && source.password().is_none()
+        && scheme_matches(source.scheme(), ancestor.scheme())
+        && host_matches
+        && port_matches
+        && path.is_empty()
+}
+
+fn frame_blocked(headers: &HeaderMap, page: &Url, ancestor: Option<&Url>) -> bool {
     let ancestors = headers
         .get_all("content-security-policy")
         .iter()
         .filter_map(|value| value.to_str().ok())
-        .flat_map(|value| value.split(';'))
-        .filter_map(|directive| {
-            let mut words = directive.split_whitespace();
-            words
-                .next()?
-                .eq_ignore_ascii_case("frame-ancestors")
-                .then(|| words.collect::<Vec<_>>())
+        .flat_map(|value| value.split(','))
+        .filter_map(|policy| {
+            policy.split(';').find_map(|directive| {
+                let mut words = directive.split_whitespace();
+                words
+                    .next()?
+                    .eq_ignore_ascii_case("frame-ancestors")
+                    .then(|| words.collect::<Vec<_>>())
+            })
         })
         .collect::<Vec<_>>();
     if !ancestors.is_empty() {
         // An enforcing frame-ancestors directive takes precedence over X-Frame-Options.
-        return ancestors
-            .iter()
-            .any(|sources| sources.is_empty() || sources == &["'none'"] || sources == &["'self'"]);
+        return ancestors.iter().any(|sources| {
+            !sources
+                .iter()
+                .any(|source| allows_ancestor(source, page, ancestor))
+        });
     }
     headers
         .get_all("x-frame-options")
@@ -87,13 +138,31 @@ fn frame_blocked(headers: &HeaderMap) -> bool {
         })
 }
 
-/// Diagnose local development pages without forwarding credentials or reading their bodies.
-#[tauri::command]
-pub async fn canvas_page_status(url: String) -> Result<PageStatus, String> {
-    let mut url = Url::parse(&url).map_err(|_| "Invalid page URL")?;
-    if !local(&url) {
-        return Err("Only loopback HTTP(S) pages can be checked".into());
+fn checked_url(value: &str, allow_remote: bool) -> Result<Url, String> {
+    let url = Url::parse(value).map_err(|_| "Invalid page URL")?;
+    if !matches!(url.scheme(), "http" | "https")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || matches!(url.host_str(), Some("tauri.localhost" | "ipc.localhost"))
+        || (!allow_remote && !local(&url))
+    {
+        return Err(
+            "Use an HTTP(S) page without credentials; remote checks require a user-opened page"
+                .into(),
+        );
     }
+    Ok(url)
+}
+
+/// Diagnose pages without forwarding credentials or reading their bodies.
+/// Remote opens pass their embedding origin; legacy diagnostics stay on loopback.
+#[tauri::command]
+pub async fn canvas_page_status(
+    url: String,
+    ancestor: Option<String>,
+) -> Result<PageStatus, String> {
+    let mut url = checked_url(&url, ancestor.is_some())?;
+    let ancestor = Url::parse(ancestor.as_deref().unwrap_or("http://tauri.localhost")).ok();
     crate::release::fetch::provider();
     let client = reqwest::Client::builder()
         .no_proxy()
@@ -113,14 +182,17 @@ pub async fn canvas_page_status(url: String) -> Result<PageStatus, String> {
                 .get("location")
                 .and_then(|value| value.to_str().ok())
                 .and_then(|value| url.join(value).ok());
-            let Some(next) = next.filter(|next| local(next) && next.origin() == url.origin())
-            else {
+            let Some(next) = next.filter(|next| {
+                next.origin() == url.origin()
+                    && next.username().is_empty()
+                    && next.password().is_none()
+            }) else {
                 return Ok(PageStatus::RedirectBlocked);
             };
             url = next;
             continue;
         }
-        if frame_blocked(response.headers()) {
+        if frame_blocked(response.headers(), &url, ancestor.as_ref()) {
             return Ok(PageStatus::FrameBlocked);
         }
         let status = response.status().as_u16();

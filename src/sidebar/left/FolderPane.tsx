@@ -10,6 +10,7 @@ import { useSelection } from "./selection";
 export interface FolderPaneProps {
   /** Two panes can show one folder, so a row is named by pane as well as path. */
   id: number;
+  reveal?: { path: string; shown: number };
   /** The pane asks to be moved; it does not move itself. */
   path: string;
   /** Display only: shutting the rows says nothing about the graph. */
@@ -41,6 +42,7 @@ export interface FolderPaneProps {
  */
 export function FolderPane({
   id,
+  reveal,
   path,
   open: showing,
   graphed,
@@ -58,7 +60,7 @@ export function FolderPane({
   onNameCancel,
   grip,
 }: FolderPaneProps) {
-  const { selected, pick, point, pane, onKeyDown } = useSelection(path);
+  const { selected, pick, point, pane, onKeyDown } = useSelection(path, reveal);
   const name = baseName(path);
 
   return (
@@ -102,6 +104,7 @@ export function FolderPane({
         <Level
           key={path}
           pane={id}
+          minShown={reveal?.shown}
           path={path}
           root={path}
           depth={0}

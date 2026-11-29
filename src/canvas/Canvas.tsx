@@ -22,6 +22,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -53,6 +54,7 @@ import { PictureReading } from "./nodes/preview/PictureReading";
 import type { useCanvases } from "./useCanvases";
 import { useCanvasResize } from "./useCanvasResize";
 import { canvasOf } from "./useCanvasTabs";
+import { usePaneReflow } from "./usePaneReflow";
 import "./styles/index.css";
 import "./canvas.css";
 
@@ -60,6 +62,7 @@ export type { CanvasProps } from "./CanvasProps";
 export type { BranchPick } from "./graphActions";
 
 const emptyPanes: CanvasPane[] = [];
+const emptyHidden: readonly string[] = [];
 const makeFile = (path: string): CanvasPane => ({ id: crypto.randomUUID(), kind: "file", path });
 
 export function Canvas({
@@ -67,6 +70,7 @@ export function Canvas({
   tabs,
   activeCanvas,
   sessions,
+  showing,
   onNewTerminal,
   filePreviews,
   onCloseFilePreview,
@@ -115,6 +119,8 @@ export function Canvas({
                 ? [...panes, file]
                 : insertFiles(panes, [file], target, request.replace),
           request.edge ? { source: file.id, edge: request.edge, target } : undefined,
+          member?.id ??
+            sessions.find((session) => session.id === showing && canvasOf(session) === id)?.id,
         )
         .then(() => onCloseFilePreview(request.id))
         .catch(() => {
@@ -122,7 +128,7 @@ export function Canvas({
           onCloseFilePreview(request.id);
         });
     }
-  }, [filePreviews, current, sessions, state.change, onCloseFilePreview]);
+  }, [filePreviews, current, sessions, showing, state.change, onCloseFilePreview]);
   return (
     <div className="terminal-canvases">
       {tabs.map((session) => (
@@ -130,11 +136,15 @@ export function Canvas({
           key={session.id}
           id={session.id}
           cwd={session.cwd}
+          terminalId={
+            sessions.find((member) => member.id === showing && canvasOf(member) === session.id)?.id
+          }
           members={sessions
             .filter((member) => canvasOf(member) === session.id)
             .map((member) => member.id)}
           shown={session.id === current?.id}
           panes={state.canvases[session.id]?.panes ?? emptyPanes}
+          hidden={state.hidden[session.id] ?? emptyHidden}
           tree={state.layouts[session.id]}
           change={state.change}
           registerSave={state.registerSave}
@@ -172,8 +182,10 @@ type BoardProps = {
   id: string;
   cwd: string;
   members?: readonly string[];
+  terminalId?: string;
   shown: boolean;
   panes: CanvasPane[];
+  hidden?: readonly string[];
   tree?: CanvasSplit;
   change: ReturnType<typeof useCanvases>["change"];
   registerSave: ReturnType<typeof useCanvases>["registerSave"];
@@ -186,8 +198,10 @@ export function SessionCanvas({
   id,
   cwd,
   members = [],
+  terminalId,
   shown,
   panes,
+  hidden = emptyHidden,
   tree,
   change,
   registerSave,
@@ -203,7 +217,7 @@ export function SessionCanvas({
   const [reloads, reload] = useState<Record<string, number>>({});
   const [menu, setMenu] = useState<{ left: number; top: number; paneId?: string } | null>(null);
   const [range, setRange] = useState<{ left: number; top: number; paneId: string } | null>(null);
-  const [browserFailed, setBrowserFailed] = useState(false);
+  const [openFailure, setOpenFailure] = useState<"browser" | "page" | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
   const copyValueId = useId();
@@ -217,13 +231,14 @@ export function SessionCanvas({
   const popupOpen = useRef(false);
   popupOpen.current = menu !== null || range !== null || urlForm !== null;
   const [aspect, setAspect] = useState(1);
+  const visible = useMemo(() => panes.filter((pane) => !hidden.includes(pane.id)), [panes, hidden]);
   const layout = paneGrid(
     tree,
-    panes.map((pane) => pane.id),
+    visible.map((pane) => pane.id),
     aspect,
   );
-  const latest = useRef({ panes, selected, aspect, layout });
-  latest.current = { panes, selected, aspect, layout };
+  const latest = useRef({ panes: visible, selected, aspect, layout });
+  latest.current = { panes: visible, selected, aspect, layout };
   // Moving an iframe's DOM node reloads it; reorder grid positions while keeping mounted nodes.
   const drawOrder = useRef<string[]>([]);
   drawOrder.current = [
@@ -238,52 +253,70 @@ export function SessionCanvas({
     columnLabel: t("canvas.resizeColumns"),
     rowLabel: t("canvas.resizeRows"),
   });
+  usePaneReflow(host, "data-canvas-pane", id, shown && expanded === null);
   const previousPanes = useRef(panes);
   useEffect(() => {
     if (
       expanded &&
-      (!panes.some((pane) => pane.id === expanded) ||
+      (!visible.some((pane) => pane.id === expanded) ||
         panes.some((pane) => !previousPanes.current.some((before) => before.id === pane.id)))
     )
       expand(null);
     previousPanes.current = panes;
-  }, [expanded, panes]);
+  }, [expanded, panes, visible]);
   const add = useCallback(() => {
     const pane: CanvasPane = { id: crypto.randomUUID(), kind: "empty" };
-    void change(id, (panes) => [...panes, pane])
+    void change(id, (panes) => [...panes, pane], undefined, terminalId)
       .then(() => select(pane.id))
       .catch(() => undefined);
-  }, [id, change]);
+  }, [id, change, terminalId]);
   const remove = useCallback(
     (paneId: string) =>
       change(id, (panes) => panes.filter((pane) => pane.id !== paneId)).catch(() => undefined),
     [id, change],
   );
   const openPage = useCallback(
-    (address: string, target?: string) => {
+    async (address: string, target?: string, owner = terminalId) => {
       const url = webAddress(address.trim(), location.origin).href;
+      const status = await invoke<{ kind: string } | null>("canvas_page_status", {
+        url,
+        ancestor: location.origin,
+      }).catch(() => null);
+      if (status?.kind === "frame-blocked" || status?.kind === "redirect-blocked") {
+        await openUrl(url);
+        return;
+      }
       const page: CanvasPane = { id: crypto.randomUUID(), kind: "iframe", url };
-      return change(id, (panes) =>
-        insertFiles(panes, [page], target ?? panes.find((pane) => pane.kind === "empty")?.id),
+      return change(
+        id,
+        (panes) =>
+          insertFiles(
+            panes,
+            [page],
+            target ?? panes.find((pane) => pane.kind === "empty" && !hidden.includes(pane.id))?.id,
+          ),
+        undefined,
+        owner,
       ).then(() => select(page.id));
     },
-    [id, change],
+    [id, change, hidden, terminalId],
   );
   useEffect(() => {
     const open = (event: Event) => {
       const { url, sessionId } = (event as CustomEvent<PageRequest>).detail;
       if (sessionId ? sessionId !== id && !members.includes(sessionId) : !shown) return;
-      try {
-        const pending = openPage(url);
-        event.preventDefault();
-        void pending.catch(() => undefined);
-      } catch {
-        // Invalid addresses are never embedded in the canvas.
-      }
+      setOpenFailure(null);
+      const pending = openPage(
+        url,
+        undefined,
+        members.includes(sessionId ?? "") ? sessionId : terminalId,
+      );
+      event.preventDefault();
+      void pending.catch(() => setOpenFailure("page"));
     };
     window.addEventListener(OPEN_PAGE, open);
     return () => window.removeEventListener(OPEN_PAGE, open);
-  }, [id, members, shown, openPage]);
+  }, [id, members, shown, openPage, terminalId]);
   const open = useCallback(
     (path: string, context: FileDropContext) => {
       const file = makeFile(path);
@@ -294,11 +327,12 @@ export function SessionCanvas({
             ? [...panes, file]
             : insertFiles(panes, [file], context.paneId, context.replace),
         context.edge ? { source: file.id, edge: context.edge, target: context.paneId } : undefined,
+        terminalId,
       )
         .then(() => select(file.id))
         .catch(() => undefined);
     },
-    [id, change],
+    [id, change, terminalId],
   );
   useLayoutEffect(() => {
     const element = host.current;
@@ -415,7 +449,7 @@ export function SessionCanvas({
       setHeld(false);
     };
   }, [shown, add, remove]);
-  const active = panes.some((pane) => pane.id === selected) ? selected : panes[0]?.id;
+  const active = visible.some((pane) => pane.id === selected) ? selected : visible[0]?.id;
   const menuPane = panes.find((pane) => pane.id === menu?.paneId);
   const menuPath =
     menuPane?.kind === "file"
@@ -466,30 +500,40 @@ export function SessionCanvas({
         }}
         style={resize.style}
       >
-        {!panes.length && <CanvasPages groups={pageGroups} shown={shown} open={openPage} />}
+        {!visible.length && (
+          <CanvasPages
+            groups={pageGroups}
+            shown={shown}
+            terminalId={terminalId}
+            open={(url, owner) => openPage(url, undefined, owner)}
+          />
+        )}
         {drawOrder.current.map((paneId) => {
           const index = panes.findIndex((pane) => pane.id === paneId);
           const pane = panes[index];
+          const cell = layout.cells[visible.findIndex((pane) => pane.id === paneId)];
           return (
             <Pane
               key={pane.id}
               cacheKey={`${id}/${pane.id}`}
               pane={pane}
-              shown={shown}
-              expanded={shown && expanded === pane.id}
+              owned={Boolean(terminalId && pane.terminalId === terminalId)}
+              shown={shown && Boolean(cell)}
+              expanded={shown && Boolean(cell) && expanded === pane.id}
               toggleExpanded={() => expand(expanded === pane.id ? null : pane.id)}
               collapse={() => expand(null)}
               cwd={cwd}
               selected={active === pane.id}
               held={held}
-              cell={layout.cells[index]}
+              cell={cell}
               select={() => select(pane.id)}
               open={(path, context) => open(path, context ?? { paneId: pane.id })}
               empty={
                 <CanvasPages
                   groups={pageGroups}
-                  shown={shown}
-                  open={(url) => openPage(url, pane.id)}
+                  shown={shown && Boolean(cell)}
+                  terminalId={terminalId}
+                  open={(url, owner) => openPage(url, pane.id, owner)}
                 />
               }
               reload={(reloads[pane.id] ?? 0) + refresh}
@@ -600,13 +644,13 @@ export function SessionCanvas({
             disabled={!members.length}
             onClick={() => {
               setMenu(null);
-              setBrowserFailed(false);
+              setOpenFailure(null);
               void invoke<string>("canvas_browser_open", {
                 id: members[0],
                 token: crypto.randomUUID(),
               })
                 .then((url) => openUrl(url))
-                .catch(() => setBrowserFailed(true));
+                .catch(() => setOpenFailure("browser"));
             }}
           >
             {t("canvas.openCanvasInBrowser")}
@@ -616,8 +660,8 @@ export function SessionCanvas({
           <MenuItem
             onClick={() => {
               setMenu(null);
-              setBrowserFailed(false);
-              void openUrl(menuPane.url).catch(() => setBrowserFailed(true));
+              setOpenFailure(null);
+              void openUrl(menuPane.url).catch(() => setOpenFailure("browser"));
             }}
           >
             {t("canvas.openInBrowser")}
@@ -657,9 +701,9 @@ export function SessionCanvas({
           {t("canvas.copyFailed")}
         </Alert>
       </Snackbar>
-      <Snackbar open={shown && browserFailed} onClose={() => setBrowserFailed(false)}>
-        <Alert severity="error" onClose={() => setBrowserFailed(false)}>
-          {t("canvas.browserFailed")}
+      <Snackbar open={shown && openFailure !== null} onClose={() => setOpenFailure(null)}>
+        <Alert severity="error" onClose={() => setOpenFailure(null)}>
+          {t(openFailure === "page" ? "terminal.openFailed" : "canvas.browserFailed")}
         </Alert>
       </Snackbar>
       <Dialog
@@ -726,6 +770,7 @@ export function SessionCanvas({
 function Pane({
   cacheKey,
   pane,
+  owned,
   shown,
   expanded,
   toggleExpanded,
@@ -746,6 +791,7 @@ function Pane({
 }: {
   cacheKey: string;
   pane: CanvasPane;
+  owned: boolean;
   shown: boolean;
   expanded: boolean;
   toggleExpanded: () => void;
@@ -753,7 +799,7 @@ function Pane({
   cwd: string;
   selected: boolean;
   held: boolean;
-  cell: CanvasGrid["cells"][number];
+  cell: CanvasGrid["cells"][number] | undefined;
   select: () => void;
   open: (path: string, context?: FileDropContext) => void;
   empty: ReactNode;
@@ -905,13 +951,19 @@ function Pane({
       className="canvas-pane"
       data-canvas-pane={pane.id}
       data-canvas-kind={pane.kind}
+      data-terminal-owned={owned || undefined}
+      aria-description={owned ? t("canvas.fromCurrentTerminal") : undefined}
       data-selected={selected || undefined}
+      hidden={!cell}
+      inert={!shown}
       aria-label={title}
       tabIndex={-1}
-      style={{
-        gridColumn: `${cell.column + 1} / span ${cell.span}`,
-        gridRow: `${cell.row + 1} / span ${cell.rowSpan}`,
-      }}
+      style={
+        cell && {
+          gridColumn: `${cell.column + 1} / span ${cell.span}`,
+          gridRow: `${cell.row + 1} / span ${cell.rowSpan}`,
+        }
+      }
       onFocus={select}
       onPointerDown={(event) => {
         select();

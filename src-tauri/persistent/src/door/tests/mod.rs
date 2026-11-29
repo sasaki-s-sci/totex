@@ -6,6 +6,7 @@ mod install;
 mod restart;
 mod shape;
 mod shared;
+mod terminal;
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;

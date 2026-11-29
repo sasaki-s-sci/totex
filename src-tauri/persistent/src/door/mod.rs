@@ -11,6 +11,7 @@ pub mod install;
 mod report;
 mod rpc;
 mod serve;
+mod terminal;
 
 #[cfg(test)]
 mod tests;
@@ -60,21 +61,26 @@ pub struct Step {
 }
 
 /// What a session is working on, in its own words.
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct Report {
+    pub title: String,
     /// One line: what is being done right now.
     pub doing: String,
     /// The plan that line is a step of, in order, or nothing where there is no
     /// plan — which is most of the time, and is a card with one line on it.
     pub steps: Vec<Step>,
+    pub status: crate::monitor::Status,
 }
 
 impl Report {
     /// Nothing to show, which is how a session says it has stopped rather than
     /// leaving the last thing it was doing standing on the graph forever.
     fn empty(&self) -> bool {
-        self.doing.is_empty() && self.steps.is_empty()
+        self.title.is_empty()
+            && self.doing.is_empty()
+            && self.steps.is_empty()
+            && self.status == crate::monitor::Status::Unknown
     }
 }
 

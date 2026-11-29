@@ -70,6 +70,12 @@ pub struct Playback {
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct Pane {
     pub id: String,
+    #[serde(
+        default,
+        rename = "terminalId",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub terminal_id: Option<String>,
     #[serde(default)]
     pub title: String,
     #[serde(flatten)]
@@ -175,6 +181,7 @@ impl Door {
             .as_ref()
             .map(shared_id)
             .unwrap_or_else(|| id.to_owned());
+        let terminal_id = session.as_ref().map(|session| session.id.clone());
         let cwd = session
             .map(|session| session.cwd)
             .or_else(|| lock(&self.canvas_folders).get(id).cloned())
@@ -200,6 +207,16 @@ impl Door {
         let current = canvases.get(&canvas_id).map_or(0, |canvas| canvas.revision);
         if revision.is_some_and(|expected| expected != current) {
             return Err("The canvas changed. Read it again before replacing it.".into());
+        }
+        for pane in &mut panes {
+            // Attribution belongs to the insertion, never to an echoed or edited client field.
+            pane.terminal_id = match canvases
+                .get(&canvas_id)
+                .and_then(|canvas| canvas.panes.iter().find(|before| before.id == pane.id))
+            {
+                Some(before) => before.terminal_id.clone(),
+                None => terminal_id.clone(),
+            };
         }
         let canvas = Canvas {
             id: canvas_id.clone(),
@@ -334,6 +351,7 @@ pub fn tool() -> Value {
                     "properties": {
                         "id": {"type": "string", "minLength": 1, "maxLength": 128},
                         "title": {"type": "string"},
+                        "terminalId": {"type": "string", "description": "Returned insertion owner. Set automatically by totex; preserve it when echoing existing panes."},
                         "kind": {"enum": ["iframe", "image", "video", "audio", "file", "code", "markdown", "empty"]},
                         "url": {"type": "string", "description": "iframe: HTTP(S) URL"},
                         "src": {"type": "string", "description": "image/video/audio: file path or HTTP(S) URL; media must use browser-supported codecs"},

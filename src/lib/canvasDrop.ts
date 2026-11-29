@@ -23,7 +23,7 @@ export function canvasDropTarget(target: Element | null, at: Point): CanvasDrop 
   if (!canvas) return null;
   const sessionId = miniature ? canvas.dataset.layoutCanvas : canvas.dataset.sessionCanvas;
   if (!sessionId) return { context: {}, host: canvas };
-  const selector = miniature ? "[data-layout-pane]" : "[data-canvas-pane]";
+  const selector = miniature ? "[data-layout-pane]" : "[data-canvas-pane]:not([hidden])";
   // Divider handles sit above pane edges, so resolve the pane underneath by position too.
   const pane =
     target?.closest<HTMLElement>(selector) ??

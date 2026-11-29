@@ -44,6 +44,50 @@ fn canvas_members_share_revisions_and_outlive_their_terminals() {
 }
 
 #[test]
+fn insertion_owner_is_assigned_by_the_terminal_and_survives_edits() {
+    let held = held();
+    let (folder, _) = session(&held, "owner-one");
+    let cwd = folder.path().to_string_lossy();
+    held.door.open_canvas("owner-one", &cwd).unwrap();
+    held.sessions
+        .open(
+            "owner-two",
+            &cwd,
+            24,
+            80,
+            Some(json!({"canvas":"owner-one"}).to_string()),
+        )
+        .unwrap();
+    let panes = serde_json::from_value(json!([
+        {"id":"one", "kind":"markdown", "text":"First", "terminalId":"forged"}
+    ]))
+    .unwrap();
+    let first = held.door.draw("owner-one", panes, Some(0)).unwrap();
+    assert_eq!(first.panes[0].terminal_id.as_deref(), Some("owner-one"));
+    let panes = serde_json::from_value(json!([
+        {"id":"two", "kind":"code", "text":"Second", "terminalId":"owner-one"},
+        {"id":"one", "kind":"markdown", "text":"Edited", "terminalId":"owner-two"}
+    ]))
+    .unwrap();
+    let next = held.door.draw("owner-two", panes, Some(1)).unwrap();
+    assert_eq!(next.panes[0].terminal_id.as_deref(), Some("owner-two"));
+    assert_eq!(next.panes[1].terminal_id.as_deref(), Some("owner-one"));
+    assert_eq!(held.door.canvas("owner-one").panes, next.panes);
+    held.sessions.close("owner-one");
+    let next = held.door.draw("owner-two", next.panes, Some(2)).unwrap();
+    assert_eq!(next.panes[1].terminal_id.as_deref(), Some("owner-one"));
+    held.sessions.close("owner-two");
+    let mut panes = next.panes;
+    panes.push(
+        serde_json::from_value(json!({"id":"manual", "kind":"empty", "terminalId":"owner-two"}))
+            .unwrap(),
+    );
+    let next = held.door.draw("owner-one", panes, Some(3)).unwrap();
+    assert!(next.panes.last().unwrap().terminal_id.is_none());
+    held.door.unserve();
+}
+
+#[test]
 fn file_paths_follow_the_terminal_host() {
     use crate::door::canvas::file_path;
     let cwd = r"\\wsl.localhost\Ubuntu\home\a\repo";
