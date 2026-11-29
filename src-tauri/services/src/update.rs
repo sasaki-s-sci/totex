@@ -1,20 +1,4 @@
-//! Bringing a release of the window down, and putting it in once the window has
-//! gone.
-//!
-//! The window is the half of the app that is replaced, and it cannot replace
-//! itself: an installer cannot write over a program that is running, and a
-//! program that has exited cannot start what replaces it. This program can do
-//! both, because it is still here when the window is not. So the window asks
-//! for a release to be brought down while it is open — checked against the key
-//! it was built with, so that a release page somebody has been at hands over
-//! nothing — and then asks to be started again once it has gone, with what came
-//! down put in first. See [`crate::serve::Relaunch`].
-//!
-//! What "putting it in" is depends entirely on what the window is running from,
-//! and the window says which — see [`Kind`]. An AppImage is one file and is
-//! written over; a `.app` is a directory and is swapped; the two Windows
-//! installers are run over a copy that has closed. Nothing here decides whether
-//! a copy can be replaced at all: a copy the package manager owns never asks.
+//! Download and verify releases in the replaceable application.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -25,6 +9,65 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use minisign_verify::{PublicKey, Signature};
 use serde::{Deserialize, Serialize};
+
+/// Passed to the window a whole-runtime installation relaunches into when the
+/// release is on another line: the bundled session service is started in place
+/// of the running one. On the same line nothing is passed, and the window goes
+/// on with the service it left -- a patch never ends a terminal.
+pub const RESTART_RUNTIME: &str = "--totex-update-runtime";
+
+#[derive(Deserialize, Serialize)]
+struct Replacement {
+    home: PathBuf,
+    install: Install,
+    relaunch: totex_persistent::serve::Relaunch,
+}
+
+/// Core only launches a command after disconnect; the replaceable app performs installation.
+pub fn restart(
+    link: &totex_persistent::talk::Link,
+    home: &Path,
+    executable: &Path,
+    relaunch: totex_persistent::serve::Relaunch,
+    install: Install,
+) -> Result<(), String> {
+    #[cfg(windows)]
+    let executable = {
+        // Windows cannot replace the executable running the installer helper.
+        let helper = home.join("update-helper.exe");
+        std::fs::copy(executable, &helper)
+            .map_err(|error| format!("Cannot prepare updater: {error}"))?;
+        helper
+    };
+    let replacement = Replacement {
+        home: home.into(),
+        install,
+        relaunch,
+    };
+    let payload = serde_json::to_string(&replacement).map_err(|error| error.to_string())?;
+    link.relaunch(executable.as_ref(), &["--apply-update".into(), payload])
+}
+
+/// Runs before any window is constructed, from the command core launched after exit.
+pub fn apply(args: &[String]) -> Result<(), String> {
+    let [payload] = args else {
+        return Err("Expected an update plan".into());
+    };
+    let mut replacement: Replacement =
+        serde_json::from_str(payload).map_err(|error| error.to_string())?;
+    if let Err(error) = install(&replacement.install) {
+        replacement
+            .relaunch
+            .args
+            .retain(|arg| arg != RESTART_RUNTIME);
+        note(
+            &replacement.home,
+            &format!("the release did not go in: {error}"),
+        );
+    }
+    totex_persistent::serve::launch(&replacement.relaunch)
+        .inspect_err(|error| note(&replacement.home, error))
+}
 
 /// The most of a release that will be read off the network.
 ///
@@ -37,30 +80,8 @@ const MOST: usize = 512 * 1024 * 1024;
 /// How long the whole of a release is given to arrive.
 pub(crate) const FETCHING: Duration = Duration::from_secs(15 * 60);
 
-/// How long a program that has just closed is given to let go of its own file.
-///
-/// The window closes its socket before its process has quite gone, and on
-/// Windows an installer that arrives in that instant finds the program it is
-/// replacing still open.
-const LETTING_GO: Duration = Duration::from_secs(15);
-
 /// Where a release is kept once it is down, under the home directory.
 const RELEASE: &str = "release";
-
-/// What a copy of the app is running from, which is what decides how a release
-/// of it goes in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Kind {
-    /// One file, written over.
-    AppImage,
-    /// A `.app` directory, unpacked beside itself and swapped in.
-    App,
-    /// The NSIS installer, run over the closed app.
-    Nsis,
-    /// The MSI, handed to `msiexec` the same way.
-    Msi,
-}
 
 /// What a window asks to be brought down.
 #[derive(Clone, Debug, Deserialize)]
@@ -77,17 +98,6 @@ pub struct Taking {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Taken {
     pub path: PathBuf,
-}
-
-/// A release that is down, and how it goes in.
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct Install {
-    pub kind: Kind,
-    /// The file that came down — see [`Taken`].
-    pub download: PathBuf,
-    /// What it replaces: the AppImage, the `.app` directory, or the program
-    /// the installer will write over.
-    pub target: PathBuf,
 }
 
 /// Brings one release down, checks it, and keeps it under the home directory.
@@ -132,7 +142,7 @@ fn fetch(url: &str, mut coming: impl FnMut(u64, Option<u64>)) -> Result<Vec<u8>,
     runtime.block_on(async {
         let client = reqwest::Client::builder()
             .timeout(FETCHING)
-            .user_agent(concat!("totex-persistent/", env!("CARGO_PKG_VERSION")))
+            .user_agent(format!("totex/{}", totex_persistent::VERSION))
             .build()
             .map_err(|error| format!("no client: {error}"))?;
         let mut response = client
@@ -193,6 +203,34 @@ pub fn ours(bytes: &[u8], signature: &str, key: &str) -> Result<(), String> {
         .map_err(|error| format!("the signature will not decode: {error}"))?;
     key.verify(bytes, &signature, true)
         .map_err(|_| "this release is not signed with the app's key".to_string())
+}
+
+const LETTING_GO: Duration = Duration::from_secs(15);
+
+/// What a copy of the app is running from, which is what decides how a release
+/// of it goes in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    /// One file, written over.
+    AppImage,
+    /// A `.app` directory, unpacked beside itself and swapped in.
+    App,
+    /// The NSIS installer, run over the closed app.
+    Nsis,
+    /// The MSI, handed to `msiexec` the same way.
+    Msi,
+}
+
+/// A release that is down, and how it goes in.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Install {
+    pub kind: Kind,
+    /// The file that came down — see [`Taken`].
+    pub download: PathBuf,
+    /// What it replaces: the AppImage, the `.app` directory, or the program
+    /// the installer will write over.
+    pub target: PathBuf,
 }
 
 /// Puts a release in, once the program it replaces has gone.

@@ -58,9 +58,3 @@ pub enum Event<'a> {
 
 /// Something following the sessions, told what each of them does as it does it.
 pub type Follower = Arc<dyn Fn(&str, Event<'_>) + Send + Sync>;
-
-/// Something put in the environment of every session started, asked once per
-/// session as that session is about to run. Registered for the same reason a
-/// follower is: what goes in an environment besides the terminal's own name is
-/// a fact about the rest of the app.
-pub type Dresser = Arc<dyn Fn(&str, &str) -> Vec<(String, String)> + Send + Sync>;

@@ -83,6 +83,7 @@ export async function smoke(browser, repository, step) {
   });
 
   await step("Canvas タブを追加して実ターミナルを開く", async () => {
+    await browser.$(".canvas-header").moveTo();
     await click('[aria-label="New canvas"]');
     await click('[role="menuitem"]');
     await browser.$(`${terminal} .xterm-helper-textarea`).waitForExist({ timeout: 20000 });
@@ -224,6 +225,7 @@ export async function smoke(browser, repository, step) {
         ),
     );
     await controlKey("0");
+    await browser.$(".canvas-tab").moveTo();
     await click('.canvas-tab [aria-label="New terminal"]');
     await browser.waitUntil(
       async () => (await browser.$(terminal).getAttribute("data-terminal")) !== first,
@@ -289,6 +291,7 @@ export async function smoke(browser, repository, step) {
     assert.equal(await browser.$('.canvas-tab [role="tab"]').getAttribute("title"), repository);
     await browser.$("#cli-sidebar .session-empty-header .page__header").waitForDisplayed();
     assert.ok(existsSync(join(repository, "terminal-proof.txt")));
+    await browser.$(".canvas-tab").moveTo();
     await click(".canvas-tab-close");
     await browser.$("[data-session-canvas]").waitForExist({ reverse: true });
   });

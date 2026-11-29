@@ -14,17 +14,16 @@ use std::sync::mpsc::{RecvTimeoutError, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::lock;
 use serde_json::{Value, json};
-use totex_host::sync::lock;
 
-use crate::door::Reporter;
 use crate::session::{Event, Follower};
 use crate::wire::{Address, Told};
 
 /// How long the program is given to say what it is before it is given up on.
 const HELLO: Duration = Duration::from_secs(5);
 
-/// Ordinary requests may include an agent's setup command through a login shell.
+/// Allow a slow process spawn or PTY write to finish before failing the request.
 const PATIENCE: Duration = Duration::from_secs(120);
 
 /// Events cannot block reply routing: followers may themselves ask questions.
@@ -72,19 +71,12 @@ pub struct Link {
     asking: Mutex<Option<TcpStream>>,
     gone: Arc<AtomicBool>,
     following: Arc<Mutex<Vec<Follower>>>,
-    reporting: Arc<Mutex<Vec<Reporter>>>,
     /// The sessions this side has been told about and not yet told have ended,
     /// so that a program which goes away can be read as every one of them
     /// ending.
     known: Arc<Mutex<HashSet<String>>>,
     relaunching: AtomicBool,
-    /// Whoever is waiting to hear how much of a release has come down, while
-    /// one is coming.
-    coming: Arc<Mutex<Option<Coming>>>,
 }
-
-/// Something told how much of a release has come down, as it comes.
-pub type Coming = Box<dyn Fn(u64, Option<u64>) + Send + Sync>;
 
 impl std::fmt::Debug for Link {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -120,23 +112,15 @@ impl Link {
         let waiting = Arc::new(Mutex::new(Waiting::default()));
         let gone = Arc::new(AtomicBool::new(false));
         let following: Arc<Mutex<Vec<Follower>>> = Arc::new(Mutex::new(Vec::new()));
-        let reporting: Arc<Mutex<Vec<Reporter>>> = Arc::new(Mutex::new(Vec::new()));
         let known: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
-        let coming: Arc<Mutex<Option<Coming>>> = Arc::new(Mutex::new(None));
 
         let (said, hears) = sync_channel(1);
         {
             let waiting = Arc::clone(&waiting);
             let gone = Arc::clone(&gone);
             let following = Arc::clone(&following);
-            let reporting = Arc::clone(&reporting);
             let known = Arc::clone(&known);
-            let coming = Arc::clone(&coming);
-            std::thread::spawn(move || {
-                read(
-                    stream, said, waiting, gone, following, reporting, known, coming,
-                )
-            });
+            std::thread::spawn(move || read(stream, said, waiting, gone, following, known));
         }
 
         let hello = hears
@@ -168,10 +152,8 @@ impl Link {
             asking: Mutex::new(Some(asking)),
             gone,
             following,
-            reporting,
             known,
             relaunching: AtomicBool::new(false),
-            coming,
         })
     }
 
@@ -204,7 +186,7 @@ impl Link {
     /// The one way the program is replaced on purpose while a window is open,
     /// and the one thing that ends every terminal: the shells go with the
     /// program that held them. Asked for by a window that has installed a
-    /// release from another line -- see [`crate::RESTART_RUNTIME`] -- and
+    /// release from another line -- see the application update helper -- and
     /// never by a patch.
     pub fn restart(home: &Path, program: &Path) -> Result<Self, String> {
         if let Ok(link) = Self::connect(home) {
@@ -254,19 +236,9 @@ impl Link {
         lock(&self.following).push(follower);
     }
 
-    /// Adds something that is told every report through the door.
-    pub fn report_to(&self, reporter: Reporter) {
-        lock(&self.reporting).push(reporter);
-    }
-
     /// Asks, and waits for the answer.
     pub fn ask(&self, command: &str, with: Value) -> Result<Value, String> {
-        let patience = if command == "take_program" {
-            crate::update::FETCHING + PATIENCE
-        } else {
-            PATIENCE
-        };
-        self.ask_for(command, with, patience)
+        self.ask_for(command, with, PATIENCE)
     }
 
     fn ask_for(&self, command: &str, with: Value, patience: Duration) -> Result<Value, String> {
@@ -324,39 +296,10 @@ impl Link {
     /// release put in first, where one came down -- and remembers having asked:
     /// a window on its way to being replaced is not one that should take the
     /// shells with it.
-    pub fn relaunch(
-        &self,
-        program: &Path,
-        args: &[String],
-        install: Option<&crate::update::Install>,
-    ) -> Result<(), String> {
-        self.ask(
-            "relaunch",
-            json!({ "program": program, "args": args, "install": install }),
-        )?;
+    pub fn relaunch(&self, program: &Path, args: &[String]) -> Result<(), String> {
+        self.ask("relaunch", json!({ "program": program, "args": args }))?;
         self.relaunching.store(true, Ordering::Relaxed);
         Ok(())
-    }
-
-    /// Asks, with somebody told how much has arrived while the answer is
-    /// coming -- which is the one question here that takes long enough to be
-    /// worth watching.
-    pub fn ask_watching(
-        &self,
-        command: &str,
-        with: Value,
-        coming: Coming,
-    ) -> Result<Value, String> {
-        {
-            let mut watching = lock(&self.coming);
-            if watching.is_some() {
-                return Err("an update is already in progress".to_string());
-            }
-            *watching = Some(coming);
-        }
-        let answered = self.ask(command, with);
-        *lock(&self.coming) = None;
-        answered
     }
 
     /// Whether this window has asked to be replaced.
@@ -414,12 +357,10 @@ fn read(
     waiting: Arc<Mutex<Waiting>>,
     gone: Arc<AtomicBool>,
     following: Arc<Mutex<Vec<Follower>>>,
-    reporting: Arc<Mutex<Vec<Reporter>>>,
     known: Arc<Mutex<HashSet<String>>>,
-    coming: Arc<Mutex<Option<Coming>>>,
 ) {
     let (telling, told) = sync_channel::<Told>(EVENTS);
-    std::thread::spawn(move || tell_each(told, following, reporting, known, coming));
+    std::thread::spawn(move || tell_each(told, following, known));
 
     let mut lines = BufReader::new(&stream).lines();
     if let Some(Ok(line)) = lines.next()
@@ -465,40 +406,20 @@ fn read(
 fn tell_each(
     told: std::sync::mpsc::Receiver<Told>,
     following: Arc<Mutex<Vec<Follower>>>,
-    reporting: Arc<Mutex<Vec<Reporter>>>,
     known: Arc<Mutex<HashSet<String>>>,
-    coming: Arc<Mutex<Option<Coming>>>,
 ) {
     for told in told {
-        match &told {
-            Told::Coming { taken, length } => {
-                if let Some(watching) = lock(&coming).as_ref() {
-                    watching(*taken, *length);
+        if let Some((id, event)) = told.event() {
+            match event {
+                Event::Opened { .. } => {
+                    lock(&known).insert(id.to_string());
                 }
-            }
-            Told::Report { id, report } => {
-                let reported = crate::door::Reported {
-                    id: id.clone(),
-                    report: report.clone(),
-                };
-                for reporter in lock(&reporting).clone() {
-                    reporter(&reported);
+                Event::Ended => {
+                    lock(&known).remove(id);
                 }
+                _ => {}
             }
-            _ => {
-                if let Some((id, event)) = told.event() {
-                    match event {
-                        Event::Opened { .. } => {
-                            lock(&known).insert(id.to_string());
-                        }
-                        Event::Ended => {
-                            lock(&known).remove(id);
-                        }
-                        _ => {}
-                    }
-                    tell(&following, id, event);
-                }
-            }
+            tell(&following, id, event);
         }
     }
 

@@ -34,7 +34,7 @@ pub async fn read(endpoint: &str, version: Option<&str>) -> Result<Manifest, Str
 /// is built, and a client built before anything has is not an error but a
 /// panic — the one failure that does not come back down the wire as a message
 /// somebody could read. So it is named here, the same one the persistent half
-/// names for its own download — see `totex_persistent::update` — and
+/// names for its own download — see `totex_services::update` — and
 /// installing it twice is what `install_default` returns an error for, which
 /// is the answer "somebody already did" and not a failure.
 pub(crate) fn provider() {

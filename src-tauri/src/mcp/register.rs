@@ -8,7 +8,7 @@ const LIMIT: u64 = 1024 * 1024;
 
 pub(super) fn run(args: &[String]) -> Result<(), String> {
     let (host, home) = destination(args)?;
-    let url = totex_persistent::door::connection::url()?;
+    let url = totex_services::door::connection::url()?;
     register(&host, &home, &url)
 }
 
@@ -80,6 +80,7 @@ fn register(host: &Host, home: &Path, url: &str) -> Result<(), String> {
     if before.as_deref() != Some(&next) {
         atomic(host, &config, &next, before.as_deref())?;
     }
+    super::status::install(host, home, "codex", url)?;
     Ok(())
 }
 
@@ -146,7 +147,7 @@ fn patched(before: &str, url: &str, bridge: Option<&(String, String)>) -> Result
     Ok(document.to_string())
 }
 
-fn read(host: &Host, path: &Path) -> Result<Option<String>, String> {
+pub(super) fn read(host: &Host, path: &Path) -> Result<Option<String>, String> {
     if !host.exists(path) {
         return Ok(None);
     }
@@ -159,7 +160,12 @@ fn read(host: &Host, path: &Path) -> Result<Option<String>, String> {
         .map_err(|_| "Codex setup file is not valid UTF-8.".into())
 }
 
-fn atomic(host: &Host, path: &Path, next: &str, expected: Option<&str>) -> Result<(), String> {
+pub(super) fn atomic(
+    host: &Host,
+    path: &Path,
+    next: &str,
+    expected: Option<&str>,
+) -> Result<(), String> {
     let parent = host
         .parent(path)
         .ok_or("The settings path has no parent directory.")?;

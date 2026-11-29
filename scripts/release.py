@@ -1,8 +1,8 @@
 """Plan app releases from Git snapshots; write version files only on request.
 
 The version number says what a release costs the terminals. A minor release is
-exactly a release that changes the line: the CLI service (`src-tauri/persistent`)
-and the shared host primitives compiled into it, with the dependencies they lock. Taking it
+exactly a release that changes the line: the PTY core (`src-tauri/persistent`)
+and the dependencies compiled into it. Taking it
 replaces the service and closes every terminal. A patch release leaves the line
 alone, and is one of two things: pages alone, applied live in the running shell,
 or a program change -- anything else the shell contract hashes, `src-tauri/src`
@@ -43,13 +43,11 @@ CONFIGURATION = "src-tauri/tauri.conf.json"
 CONTRACT = json.loads((Path(__file__).parent / "shell-contract.json").read_text())
 CONTRACT_DIRECTORIES = tuple(d.rstrip("/") + "/" for d in CONTRACT["directories"])
 CONTRACT_FILES = frozenset(CONTRACT["files"])
-# What is compiled into the CLI service, which only a minor replaces. The host
-# crate contains shared machine primitives only. Window-only browsing, settings
-# and themes live under src-tauri/src, so their changes stay program patches.
-LINE_DIRECTORIES = (PERSISTENT + "src/", HOST + "src/")
-LINE_FILES = frozenset((PERSISTENT + "Cargo.toml", HOST + "Cargo.toml"))
+# Only the PTY core requires a minor. Application services and host policy are patches.
+LINE_DIRECTORIES = (PERSISTENT + "src/",)
+LINE_FILES = frozenset((PERSISTENT + "Cargo.toml",))
 # The lock packages the service is built from, read off the lock itself.
-LINE_CRATES = ("totex-persistent", "totex-host")
+LINE_CRATES = ("totex-persistent",)
 # pnpm records the resolved version of the shell's IPC dependency as a key.
 LOCKED_API = re.compile(r"'@tauri-apps/api@([^'\s:]+)'")
 
@@ -222,6 +220,7 @@ def test_or_doc(path):
             "src-tauri/src/",
             PERSISTENT + "src/",
             HOST + "src/",
+            "src-tauri/services/src/",
         )
     )
     return (
@@ -263,7 +262,7 @@ def classify(before, after):
         elif lined(path):
             if hashed_text(path, old) != hashed_text(path, new):
                 line.append(path)
-        elif path.startswith((PERSISTENT, HOST)):
+        elif path.startswith(PERSISTENT):
             line.append(path)
         elif hashed(path):
             # A release-number bump alone leaves the contract exactly where it was.

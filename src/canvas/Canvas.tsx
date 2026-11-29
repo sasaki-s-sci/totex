@@ -369,6 +369,7 @@ export function SessionCanvas({
         ?.focus({ preventScroll: true });
     };
     const key = (event: KeyboardEvent) => {
+      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "x") return;
       if (popupOpen.current) {
         if (event.ctrlKey && event.code === "Space") {
           event.preventDefault();

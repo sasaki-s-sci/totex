@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::{listening, sessions, wait_answering};
+use crate::tests::{listening, sessions, wait_answering};
 use totex_host::{ssh, wsl};
 
 /// POSIX shell syntax, so it runs where that is what a shell speaks.
@@ -29,7 +29,7 @@ fn a_shell_runs_in_the_directory_it_was_opened_in() {
         .write(id, "echo totex-probe-$(pwd)\n")
         .expect("the shell takes input");
 
-    let seen = super::wait_for(&rx, &expected);
+    let seen = crate::tests::wait_for(&rx, &expected);
     sessions.close(id);
 
     assert!(
@@ -213,7 +213,7 @@ fn a_shell_that_exits_is_told_of_after_it_is_gone() {
     let (tx, rx) = mpsc::channel();
     let looking = std::sync::Arc::clone(&sessions);
     sessions.follow(std::sync::Arc::new(move |who, event| {
-        if let super::Event::Ended = event {
+        if let crate::session::Event::Ended = event {
             let _ = tx.send((who.to_string(), looking.count()));
         }
     }));

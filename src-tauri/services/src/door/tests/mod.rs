@@ -1,5 +1,7 @@
 //! The road an agent's report travels, from the door to whoever is listening.
 
+#[cfg(unix)]
+mod agent;
 mod canvas;
 mod door;
 mod install;
@@ -15,12 +17,12 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use super::*;
-use crate::Persistent;
+use crate::Services as Persistent;
 #[cfg(unix)]
 use crate::tests::TempDir;
 
 pub(super) fn held() -> Arc<Persistent> {
-    Persistent::new(None)
+    Persistent::new(crate::Sessions::default().link).unwrap()
 }
 
 /// One request at the door, answered the way an agent's client would read it.
@@ -104,6 +106,7 @@ pub(super) fn session(held: &Persistent, id: &str) -> (TempDir, String) {
 /// what it is actually dressed with rather than worked out again beside it.
 pub(super) fn addressed(door: &Door, id: &str, cwd: &str) -> Option<String> {
     address::dressing(door, id, cwd)
+        .unwrap()
         .into_iter()
         .find(|(name, _)| name == ADDRESS_VAR)
         .map(|(_, url)| url)

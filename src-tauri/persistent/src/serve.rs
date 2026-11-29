@@ -28,13 +28,13 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use serde::Deserialize;
+use crate::lock;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use totex_host::sync::lock;
 
+use crate::Persistent;
 use crate::session::Event;
 use crate::wire::{Address, Asked, Told, answered, hello};
-use crate::{Persistent, door, update};
 
 /// The one address this listens on. Never the machine's own address on a
 /// network: what stands behind this socket is every terminal somebody has open.
@@ -50,15 +50,12 @@ const WRITING: Duration = Duration::from_secs(5);
 /// the process, and a test sets a flag.
 pub type Ending = Box<dyn Fn() + Send + Sync>;
 
-/// What a window asked to be started once it has gone — and, where a release
-/// came down first, what is to be put in before it is.
-#[derive(Clone, Debug, Deserialize)]
+/// What a window asked to be started once it has disconnected.
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Relaunch {
     pub program: PathBuf,
     #[serde(default)]
     pub args: Vec<String>,
-    #[serde(default)]
-    pub install: Option<update::Install>,
 }
 
 /// One window, for as long as it is connected.
@@ -89,7 +86,6 @@ pub struct Serving {
     clients: Mutex<Vec<Arc<Client>>>,
     next: AtomicU64,
     relaunching: AtomicUsize,
-    updating: Mutex<()>,
     ending: Ending,
     port: u16,
     token: String,
@@ -115,15 +111,13 @@ pub fn stand(held: Arc<Persistent>, home: &Path, ending: Ending) -> Result<Arc<S
         clients: Mutex::new(Vec::new()),
         next: AtomicU64::new(1),
         relaunching: AtomicUsize::new(0),
-        updating: Mutex::new(()),
         ending,
         port,
         token: token.clone(),
         home: home.to_path_buf(),
     });
 
-    // What the sessions do goes to every window, and the door's reports with
-    // it. Registered before the address is written, so that no window can
+    // Session events go to every window. Registered before the address is written, so no window can
     // connect to a program that is not yet telling.
     let telling = Arc::clone(&serving);
     held.sessions.follow(Arc::new(move |id, event| {
@@ -132,14 +126,6 @@ pub fn stand(held: Arc<Persistent>, home: &Path, ending: Ending) -> Result<Arc<S
             telling.end_if_empty();
         }
     }));
-    let reporting = Arc::clone(&serving);
-    held.door.follow(Arc::new(move |reported| {
-        reporting.broadcast(&Told::Report {
-            id: reported.id.clone(),
-            report: reported.report.clone(),
-        });
-    }));
-
     write_address(
         home,
         &Address {
@@ -279,24 +265,16 @@ fn talk(serving: Arc<Serving>, stream: TcpStream) {
         }
     }
 
-    // The window has gone. Whatever it asked to have started is started -- with
-    // whatever came down put in first -- and if there is nothing left to hold,
-    // this program goes too.
+    // Run the requested command after disconnect, then check whether anything remains to hold.
     serving.forget(client.id);
-    if let Some(mut relaunch) = lock(&client.relaunch).take() {
-        if let Some(install) = &relaunch.install {
-            let _updating = lock(&serving.updating);
-            if let Err(error) = update::install(install) {
-                relaunch.args.retain(|arg| arg != crate::RESTART_RUNTIME);
-                // A failed install restarts the old program and records why.
-                update::note(
-                    &serving.home,
-                    &format!("the release did not go in: {error}"),
-                );
-            }
-        }
-        if let Err(error) = launch(&relaunch) {
-            update::note(&serving.home, &error);
+    if let Some(relaunch) = lock(&client.relaunch).take() {
+        if let Err(error) = launch(&relaunch)
+            && let Ok(mut file) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(serving.home.join("relaunch.log"))
+        {
+            let _ = writeln!(file, "{error}");
         }
         serving.relaunching.fetch_sub(1, Ordering::SeqCst);
     }
@@ -307,7 +285,7 @@ fn talk(serving: Arc<Serving>, stream: TcpStream) {
 type Then = Box<dyn FnOnce(&Serving) + Send>;
 
 /// Network work must not hold terminal input behind it.
-const SLOW: &[&str] = &["monitor_models", "take_program"];
+const SLOW: &[&str] = &["open", "write", "close"];
 
 /// Whether a name is one the table below answers to.
 pub fn answers(command: &str) -> bool {
@@ -325,95 +303,63 @@ fn answer(
     with: Value,
 ) -> (Option<Result<Value, String>>, Option<Then>) {
     let held = &serving.held;
-    let answer =
-        match command {
-            "open" => read::<Opened>(with).and_then(|at| {
-                held.sessions
-                    .open(&at.id, &at.cwd, at.rows, at.cols, at.meta)
-                    .map(|()| Value::Null)
-            }),
-            "sessions" => said(held.sessions.running()),
-            "monitor_configure" => read::<MonitorConfig>(with)
-                .and_then(|at| held.monitor.configure(at.config).map(|()| Value::Null)),
-            "monitor_snapshots" => said(held.monitor.snapshots()),
-            "monitor_refresh" => read::<Named>(with)
-                .and_then(|at| held.monitor.refresh(&at.id).map(|()| Value::Null)),
-            "monitor_agents" => read::<MonitorAgents>(with).map(|at| {
-                held.monitor.agents(at.ids);
-                Value::Null
-            }),
-            "monitor_models" => read::<MonitorModels>(with)
-                .and_then(|at| said(held.monitor.models(at.agent, at.command, at.args)?)),
-            "attach" => read::<Named>(with).and_then(|at| said(held.sessions.attach(&at.id))),
-            "write" => read::<Written>(with)
-                .and_then(|at| held.sessions.write(&at.id, &at.data).map(|()| Value::Null)),
-            "resize" => read::<Resized>(with).and_then(|at| {
-                held.sessions
-                    .resize(&at.id, at.rows, at.cols)
-                    .map(|()| Value::Null)
-            }),
-            "close" => read::<Named>(with).map(|at| {
-                held.sessions.close(&at.id);
-                Value::Null
-            }),
-            "door_serving" => said(held.door.serving()),
-            "door_serve" => held.door.serve().and_then(said),
-            "door_stop" => {
-                held.door.unserve();
-                Ok(Value::Null)
+    let answer = match command {
+        "open" => read::<Opened>(with).and_then(|at| {
+            let mut command = portable_pty::CommandBuilder::new(at.command.program);
+            command.args(at.command.args);
+            if let Some(cwd) = at.command.cwd {
+                command.cwd(cwd);
             }
-            "door_reports" => said(held.door.reports()),
-            "canvas_read" => said(held.door.canvases()),
-            "canvas_open" => {
-                let at = read::<crate::door::canvas::Open>(with);
-                at.and_then(|at| held.door.open_canvas(&at.id, &at.cwd).and_then(said))
+            for (name, value) in at.command.env {
+                command.env(name, value);
             }
-            "canvas_close" => read::<Named>(with)
-                .and_then(|at| held.door.close_canvas(&at.id).map(|()| Value::Null)),
-            "canvas_write" => read::<crate::door::canvas::Write>(with)
-                .and_then(|at| held.door.draw(&at.id, at.panes, at.revision).and_then(said)),
-            "door_setups" => said(held.door.setups()),
-            "door_install" => {
-                read::<Installing>(with).and_then(|at| held.door.install(at.agent).and_then(said))
+            held.sessions
+                .open(&at.id, &at.cwd, at.rows, at.cols, at.meta, command)
+                .map(|()| Value::Null)
+        }),
+        "sessions" => said(held.sessions.running()),
+        "attach" => read::<Named>(with).and_then(|at| said(held.sessions.attach(&at.id))),
+        "write" => read::<Written>(with)
+            .and_then(|at| held.sessions.write(&at.id, &at.data).map(|()| Value::Null)),
+        "resize" => read::<Resized>(with).and_then(|at| {
+            held.sessions
+                .resize(&at.id, at.rows, at.cols)
+                .map(|()| Value::Null)
+        }),
+        "close" => read::<Named>(with).map(|at| {
+            held.sessions.close(&at.id);
+            Value::Null
+        }),
+        "store_get" => read::<Stored>(with).and_then(|at| said(held.store.get(&at.name)?)),
+        "store_put" => read::<Putting>(with)
+            .and_then(|at| held.store.put(&at.name, at.value).map(|()| Value::Null)),
+        "store_list" => said(held.store.list()),
+        "memory_get" => read::<Stored>(with).and_then(|at| said(lock(&held.memory).get(&at.name))),
+        "memory_put" => read::<Putting>(with).map(|at| {
+            lock(&held.memory).insert(at.name, at.value);
+            Value::Null
+        }),
+        "relaunch" => read::<Relaunch>(with).map(|relaunch| {
+            let mut pending = lock(&client.relaunch);
+            if pending.is_none() {
+                // The last terminal can exit while the installer is still running.
+                serving.relaunching.fetch_add(1, Ordering::SeqCst);
             }
-            "store_get" => read::<Stored>(with).and_then(|at| said(held.store.get(&at.name)?)),
-            "store_put" => read::<Putting>(with)
-                .and_then(|at| held.store.put(&at.name, at.value).map(|()| Value::Null)),
-            "store_list" => said(held.store.list()),
-            "take_program" => read::<update::Taking>(with).and_then(|taking| {
-                let _updating = serving
-                    .updating
-                    .try_lock()
-                    .map_err(|_| "an update is already in progress".to_string())?;
-                let telling = Arc::clone(serving);
-                update::take(&serving.home, &taking, move |taken, length| {
-                    telling.broadcast(&Told::Coming { taken, length });
-                })
-                .and_then(said)
-            }),
-            "relaunch" => read::<Relaunch>(with).map(|relaunch| {
-                let mut pending = lock(&client.relaunch);
-                if pending.is_none() {
-                    // The last terminal can exit while the installer is still running.
-                    serving.relaunching.fetch_add(1, Ordering::SeqCst);
-                }
-                *pending = Some(relaunch);
-                Value::Null
-            }),
-            "stop" => {
-                // Answered first, ended second: the window is waiting to hear that
-                // it was heard, and a socket closed by a process that has exited is
-                // not an answer.
-                let then: Then = Box::new(|serving| {
-                    serving.held.monitor.stop();
-                    serving.held.sessions.close_all();
-                    serving.held.door.unserve();
-                    (serving.ending)();
-                });
-                return (Some(Ok(Value::Null)), Some(then));
-            }
-            _ => return (None, None),
-        };
+            *pending = Some(relaunch);
+            Value::Null
+        }),
+        "stop" => {
+            // Answered first, ended second: the window is waiting to hear that
+            // it was heard, and a socket closed by a process that has exited is
+            // not an answer.
+            let then: Then = Box::new(|serving| {
+                serving.held.sessions.close_all();
+                (serving.ending)();
+            });
+            return (Some(Ok(Value::Null)), Some(then));
+        }
+        _ => return (None, None),
+    };
     (Some(answer), None)
 }
 
@@ -428,25 +374,6 @@ fn said<T: serde::Serialize>(answer: T) -> Result<Value, String> {
 }
 
 #[derive(Deserialize)]
-struct MonitorConfig {
-    config: crate::monitor::Config,
-}
-
-#[derive(Deserialize)]
-struct MonitorAgents {
-    ids: Vec<String>,
-}
-
-#[derive(Deserialize)]
-struct MonitorModels {
-    agent: crate::monitor::Observer,
-    #[serde(default)]
-    command: String,
-    #[serde(default)]
-    args: Vec<String>,
-}
-
-#[derive(Deserialize)]
 struct Opened {
     id: String,
     cwd: String,
@@ -454,6 +381,19 @@ struct Opened {
     cols: u16,
     #[serde(default)]
     meta: Option<String>,
+    command: Launch,
+}
+
+/// A PTY launch selected by the application, with no shell or host policy in core.
+#[derive(Deserialize, Serialize)]
+pub struct Launch {
+    pub program: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub cwd: Option<String>,
+    #[serde(default)]
+    pub env: Vec<(String, String)>,
 }
 
 #[derive(Deserialize)]
@@ -472,11 +412,6 @@ struct Resized {
     id: String,
     rows: u16,
     cols: u16,
-}
-
-#[derive(Deserialize)]
-struct Installing {
-    agent: door::Agent,
 }
 
 #[derive(Deserialize)]
@@ -560,99 +495,15 @@ pub fn detach(command: &mut Command) {
 mod tests {
     use super::*;
     use crate::talk::Link;
-    use serde_json::json;
-    use std::sync::mpsc;
-
-    #[test]
-    fn a_slow_download_leaves_requests_free_and_refuses_another_download() {
-        let listener = TcpListener::bind((LOOPBACK, 0)).unwrap();
-        let url = format!("http://{}/release", listener.local_addr().unwrap());
-        let (started, downloading) = mpsc::channel();
-        let (release, finish) = mpsc::channel();
-        let server = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            stream
-                .set_read_timeout(Some(Duration::from_secs(5)))
-                .unwrap();
-            let mut reading = BufReader::new(stream.try_clone().unwrap());
-            loop {
-                let mut line = String::new();
-                assert!(reading.read_line(&mut line).unwrap() > 0);
-                if line == "\r\n" {
-                    break;
-                }
-            }
-            stream
-                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nx")
-                .unwrap();
-            started.send(()).unwrap();
-            finish.recv_timeout(Duration::from_secs(5)).unwrap();
-            stream.write_all(b"y").unwrap();
-            finish.recv_timeout(Duration::from_secs(5)).unwrap();
-            stream.write_all(b"z").unwrap();
-        });
-
-        let (temp, _program, _serving, _) = crate::tests::standing("slow-download");
-        let link = Arc::new(Link::connect(temp.path()).unwrap());
-        let taking = json!({ "url": url, "signature": "", "key": "" });
-        let asking = Arc::clone(&link);
-        let first = taking.clone();
-        let (progress, progressed) = mpsc::channel();
-        let download = std::thread::spawn(move || {
-            asking.ask_watching(
-                "take_program",
-                first,
-                Box::new(move |taken, _| {
-                    let _ = progress.send(taken);
-                }),
-            )
-        });
-        downloading.recv_timeout(Duration::from_secs(3)).unwrap();
-        assert_eq!(progressed.recv_timeout(Duration::from_secs(2)).unwrap(), 1);
-
-        let (answered, answers) = mpsc::channel();
-        let asking = Arc::clone(&link);
-        std::thread::spawn(move || {
-            answered.send(asking.ask("sessions", json!({}))).unwrap();
-            answered
-                .send(asking.ask_watching("take_program", taking.clone(), Box::new(|_, _| {})))
-                .unwrap();
-            answered.send(asking.ask("take_program", taking)).unwrap();
-        });
-        assert_eq!(
-            answers
-                .recv_timeout(Duration::from_secs(2))
-                .unwrap()
-                .unwrap(),
-            json!([])
-        );
-        for _ in 0..2 {
-            let duplicate = answers
-                .recv_timeout(Duration::from_secs(2))
-                .unwrap()
-                .unwrap_err();
-            assert!(duplicate.contains("already in progress"), "{duplicate}");
-        }
-        release.send(()).unwrap();
-        assert_eq!(progressed.recv_timeout(Duration::from_secs(2)).unwrap(), 2);
-        release.send(()).unwrap();
-        server.join().unwrap();
-        assert!(
-            download.join().unwrap().is_err(),
-            "the fixture has no signature"
-        );
-        assert_eq!(link.ask("sessions", json!({})).unwrap(), json!([]));
-        assert!(!link.gone());
-    }
 
     #[test]
     fn a_pending_relaunch_keeps_the_service_alive_and_logs_a_failed_spawn() {
         let (temp, _program, serving, ended) = crate::tests::standing("relaunch-lifetime");
         let link = Link::connect(temp.path()).unwrap();
         let missing = temp.path().join("missing-program");
-        link.relaunch(&missing, &[], None).unwrap();
+        link.relaunch(&missing, &[]).unwrap();
         // Replacing a request must not leave an extra hold on the service.
-        link.relaunch(&missing, &[], None).unwrap();
+        link.relaunch(&missing, &[]).unwrap();
 
         // A failed broadcast can forget the window before installation finishes;
         // the last terminal's exit then checks whether the service can end.

@@ -15,7 +15,7 @@ fn local_setup_runs_the_app_registration_without_session_credentials() {
         setup
             .commands
             .opencode
-            .starts_with("opencode mcp add totex -- ")
+            .contains("opencode mcp add totex -- ")
     );
     assert!(!setup.environment.is_empty());
 }

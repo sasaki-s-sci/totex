@@ -31,11 +31,10 @@ use std::sync::{Arc, Mutex};
 
 use portable_pty::{Child, MasterPty};
 
+use crate::lock;
 use backlog::Backlog;
-use totex_host::sync::lock;
 
-pub use model::{Dresser, Event, Follower, Held, Running, Said};
-pub use spawn::shell;
+pub use model::{Event, Follower, Held, Running, Said};
 
 /// One running shell. The master is kept so the session can be resized.
 struct Session {
@@ -66,8 +65,6 @@ pub struct Sessions {
     /// Whatever is following the sessions, registered rather than compiled in —
     /// the door beside them, and the socket a window is at the other end of.
     following: Mutex<Vec<Follower>>,
-    /// Whatever wants a say in the environment of the sessions started here.
-    dressing: Mutex<Vec<Dresser>>,
 }
 
 impl Sessions {
@@ -80,11 +77,6 @@ impl Sessions {
         lock(&self.following).push(follower);
     }
 
-    /// Adds something to the environment of every session started from now on.
-    pub fn dress(&self, dresser: Dresser) {
-        lock(&self.dressing).push(dresser);
-    }
-
     /// How many shells are running.
     pub fn count(&self) -> usize {
         self.lock().len()
@@ -93,20 +85,6 @@ impl Sessions {
     /// What is to go in one session's environment, asked of all of them —
     /// before the session it is for exists, and with nothing of this module's
     /// held, because what answers is the rest of the program.
-    fn dressed(&self, id: &str, cwd: &str) -> Vec<(String, String)> {
-        let dressing: Vec<Dresser> = {
-            let held = lock(&self.dressing);
-            if held.is_empty() {
-                return Vec::new();
-            }
-            held.clone()
-        };
-        dressing
-            .iter()
-            .flat_map(|dresser| dresser(id, cwd))
-            .collect()
-    }
-
     /// Tells them all. The list is copied out before any of it is called: a
     /// follower does its own work here, and holding a lock across that would
     /// put every session behind whatever the slowest of them is doing.

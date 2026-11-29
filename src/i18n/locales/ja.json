@@ -22,6 +22,8 @@
   },
   "page": {
     "statusFromCli": "Terminalから自動取得",
+    "statusFromApi": "Coding agentの状態API",
+    "statusUnavailable": "状態未取得。Canvas設定からagentのhookを登録してください",
     "statusFromAgent": "エージェントからの報告",
     "hideSidebar": "ページのサイドバーを隠す",
     "openSidebar": "ページのサイドバーを開く",
@@ -335,6 +337,7 @@
     "unknown": "不明",
     "estimateValue": "約 {{minutes}} 分 · 確度 {{confidence}}",
     "states": {
+      "loading": "処理待ち",
       "unknown": "不明",
       "running": "実行中",
       "permission": "質問中",
@@ -381,6 +384,7 @@
     "history": "観測の履歴"
   },
   "canvas": {
+    "mcpStatusHooks": "状態通知のhookも登録します。登録後はcoding agentを再起動し、Codexでは /hooks から新しいhookを確認してください。OpenCodeは1.xのplugin APIを使用します。",
     "openResource": "開く",
     "openInFolder": "フォルダ内に表示",
     "tabs": "Canvas",

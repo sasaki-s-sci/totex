@@ -1,7 +1,7 @@
 //! What the sessions have said, and which session said it.
 
-use super::address::token;
 use super::{Door, Report, Reported};
+use totex_host::sync::lock;
 
 /// Which session an address belongs to, out of the ones actually running.
 ///
@@ -12,42 +12,47 @@ pub fn session_of(door: &Door, offered: &str) -> Option<String> {
     // The keys are taken and the lock let go of before the sessions are asked
     // about: this side asks that one what is running and that one asks this side
     // what to put in an environment, so neither may be holding anything.
-    let keys = {
-        door.standing().as_ref()?;
-        door.keys.clone()
-    };
+    door.standing().as_ref()?;
+    let id = lock(&door.tokens)
+        .iter()
+        .find(|(_, token)| token.as_str() == offered)
+        .map(|(id, _)| id.clone())?;
     door.sessions
         .running()
         .into_iter()
-        .find(|session| token(&keys, &session.id) == offered)
+        .find(|session| session.id == id)
         .map(|session| session.id)
 }
 
 /// Keeps what a session said, and tells whoever is listening. An empty report
 /// is a session saying there is nothing to show, which is the same thing to a
 /// window as never having said anything.
-pub fn update(door: &Door, id: &str, change: impl FnOnce(&mut Report)) -> Report {
+pub fn update(door: &Door, id: &str, change: impl FnOnce(&mut Report)) -> Result<Report, String> {
     let (report, kept) = {
         let mut said = door.said();
+        let mut next = said.clone();
         let mut report = said.get(id).cloned().unwrap_or_default();
         change(&mut report);
         if said.get(id) == Some(&report) {
-            return report;
+            return Ok(report);
         }
-        if report.empty() {
-            said.remove(id);
-            (report, None)
+        let kept = if report.empty() {
+            next.remove(id);
+            None
         } else {
-            said.insert(id.to_string(), report.clone());
-            (report.clone(), Some(report))
-        }
+            next.insert(id.to_string(), report.clone());
+            Some(report.clone())
+        };
+        door.sessions.remember("mcp.reports", &next)?;
+        *said = next;
+        (report, kept)
     };
 
     door.tell(&Reported {
         id: id.to_string(),
         report: kept,
     });
-    report
+    Ok(report)
 }
 
 /// Everything being worked on right now.

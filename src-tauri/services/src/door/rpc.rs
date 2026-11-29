@@ -96,8 +96,8 @@ fn hello(params: &Value) -> Value {
 
     json!({
         "protocolVersion": version,
-        "capabilities": { "tools": { "listChanged": false } },
-        "serverInfo": { "name": "totex", "version": env!("CARGO_PKG_VERSION") },
+        "capabilities": { "tools": { "listChanged": false }, "experimental": { "agentStatus": {} } },
+        "serverInfo": { "name": "totex", "version": totex_persistent::VERSION },
         "instructions": "Use the canvas tool to show evidence while you work: running web apps, Playwright screenshots, files, code and explanations. totex identifies the terminal running this conversation automatically; do not ask the user for terminal IDs. Keep existing pane IDs when updating evidence. Read the canvas before replacing user-added material. The user can navigate and remove panes with the keyboard. Use the terminal tool to keep the header title aligned with the user's latest request: the affected target, concrete change and current phase, in the user's language. For example, サイドバーから要約欄を削除中 identifies the work; サイドバーの情報を表示 does not. Update at the start, request or phase changes, and completion. Status appears as an icon beside the title; put evidence in the canvas.",
     })
 }
@@ -140,6 +140,10 @@ fn call(door: &Door, session: &str, params: &Value) -> Value {
         report.doing = line(arguments.get("doing").and_then(Value::as_str).unwrap_or(""));
         report.steps = steps(arguments.get("steps"));
     });
+    let report = match report {
+        Ok(report) => report,
+        Err(why) => return refused(&why),
+    };
     let shown = shown(&report);
 
     json!({ "content": [{ "type": "text", "text": shown }] })

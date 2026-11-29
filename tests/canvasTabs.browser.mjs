@@ -395,6 +395,16 @@ export async function verifyCanvasTabs(page, base = "http://127.0.0.1:18426") {
   const mount = await frame.evaluate(() => window.canvasFixtureMount);
   assert.equal(await page.locator("#cli-sidebar .page__terminal-list").count(), 0);
   const tab = page.locator(".canvas-tab").first();
+  await page.mouse.move(0, 400);
+  const actions = tab.locator(".canvas-add-terminal, .canvas-tab-close");
+  const opacity = () =>
+    actions.evaluateAll((buttons) => buttons.map((button) => getComputedStyle(button).opacity));
+  assert.deepEqual(await opacity(), ["0", "0"]);
+  await tab.hover();
+  assert.deepEqual(await opacity(), ["1", "1"]);
+  await page.mouse.move(0, 400);
+  await tab.getByRole("tab").focus();
+  assert.deepEqual(await opacity(), ["1", "1"], "Keyboard focus reveals the controls too");
   await tab.getByRole("button", { name: "New terminal", exact: true }).click();
   await page.waitForFunction(
     () =>
@@ -513,7 +523,6 @@ export async function verifyCanvasTabs(page, base = "http://127.0.0.1:18426") {
     window.pageWriteRefused = true;
   });
   await draft.fill("Shared draft survives failed tab close");
-  await page.locator('[data-terminal-shown="true"] .xterm-helper-textarea').focus();
   await page.keyboard.press("Control+Shift+x");
   await page.locator(".canvas-error").waitFor();
   assert.equal(await duplicate.count(), 1);
@@ -521,6 +530,7 @@ export async function verifyCanvasTabs(page, base = "http://127.0.0.1:18426") {
   await page.evaluate(() => {
     window.pageWriteRefused = false;
   });
+  await draft.focus();
   await page.keyboard.press("Control+Shift+x");
   await page.waitForFunction(() => document.querySelectorAll(".canvas-tab").length === 3);
   assert.equal(await page.locator(`[data-session-canvas="${duplicateId}"]`).count(), 0);
@@ -547,6 +557,8 @@ export async function verifyGlobalTerminalNavigation(page, base = "http://127.0.
       labels,
       labels.map((_, index) => String(index + 1)),
     );
+    const current = await page.locator('.canvas-tab-terminals [aria-pressed="true"]').textContent();
+    assert.equal(await page.locator("#cli-sidebar .page__terminal-numbers").textContent(), current);
   };
   const select = async (number) => {
     await shown.locator(".xterm-helper-textarea").focus();
@@ -558,6 +570,10 @@ export async function verifyGlobalTerminalNavigation(page, base = "http://127.0.
         document.querySelector('.canvas-tab-terminals [aria-pressed="true"]')?.textContent ===
         String(number),
       number,
+    );
+    assert.equal(
+      await page.locator("#cli-sidebar .page__terminal-numbers").textContent(),
+      String(number),
     );
   };
   await assertNumbers();

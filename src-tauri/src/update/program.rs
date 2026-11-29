@@ -8,7 +8,7 @@ use tauri::utils::config::BundleType;
 use tauri::utils::platform::bundle_type;
 use tauri::{AppHandle, Manager, Runtime};
 
-use totex_persistent::update::{Install, Kind, Taken};
+use totex_services::update::{Install, Kind, Taking};
 
 use crate::release;
 
@@ -81,23 +81,18 @@ pub async fn take_persistent<R: Runtime>(
         return Ok(Took::Held);
     };
 
-    // Brought down by the persistent half, which is the one that will put it
-    // in. The socket is not the event loop's to wait on: the whole of a
-    // release comes back down it.
-    let link = crate::persistent::link(app);
-    let asking = serde_json::json!({
-        "url": download.url,
-        "signature": download.signature,
-        "key": key,
-    });
+    let home =
+        crate::persistent::home(&app.config().identifier).ok_or("No application data directory")?;
+    let taking = Taking {
+        url: download.url.clone(),
+        signature: download.signature.clone(),
+        key,
+    };
     let telling = coming.clone();
-    let taken: Taken = tauri::async_runtime::spawn_blocking(move || {
-        let said = link.ask_watching(
-            "take_program",
-            asking,
-            Box::new(move |taken, length| Coming::say(&telling, taken, length)),
-        )?;
-        serde_json::from_value(said).map_err(|error| format!("the release was not said: {error}"))
+    let taken = tauri::async_runtime::spawn_blocking(move || {
+        totex_services::update::take(&home, &taking, move |taken, length| {
+            Coming::say(&telling, taken, length)
+        })
     })
     .await
     .map_err(|error| format!("the release did not come down: {error}"))??;

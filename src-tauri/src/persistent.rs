@@ -6,14 +6,14 @@
 //! service already running is the one every window goes on with.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-use totex_persistent::door::Reported;
 use totex_persistent::session::Event;
 use totex_persistent::talk::Link;
+use totex_services::door::Reported;
 
 use crate::mcp::REPORT_EVENT;
 use crate::pty::{DATA_EVENT, EXIT_EVENT, Said};
@@ -43,29 +43,22 @@ pub fn home(identifier: &str) -> Option<PathBuf> {
     dirs::data_dir().map(|dir| dir.join(identifier).join("keep"))
 }
 
-/// The link to the program, held so that it can be swapped for a link to
-/// another -- see [`persistent_restart`] -- underneath every command that asks
-/// through it.
+/// One core connection and the replaceable services used by this window.
 pub struct Reached {
-    link: RwLock<Arc<Link>>,
+    link: Arc<Link>,
+    services: Arc<totex_services::Services>,
 }
 
 impl Reached {
-    /// A link already made, held so that it can be swapped.
-    pub fn holding(link: Arc<Link>) -> Arc<Self> {
-        Arc::new(Self {
-            link: RwLock::new(link),
-        })
+    /// Restore application services over an existing core connection.
+    pub fn holding(link: Arc<Link>) -> Result<Arc<Self>, String> {
+        let services = totex_services::Services::new(Arc::clone(&link))?;
+        Ok(Arc::new(Self { link, services }))
     }
 
     /// The link as it stands.
     pub fn link(&self) -> Arc<Link> {
-        Arc::clone(
-            &self
-                .link
-                .read()
-                .unwrap_or_else(|poisoned| poisoned.into_inner()),
-        )
+        Arc::clone(&self.link)
     }
 }
 
@@ -89,12 +82,12 @@ impl Reached {
 pub fn reach(identifier: &str, pinned: Option<&str>) -> Result<Arc<Reached>, String> {
     let home = home(identifier).ok_or_else(|| "this machine has no data directory".to_string())?;
     let program = chosen(&home, pinned)?;
-    let link = if std::env::args().any(|arg| arg == totex_persistent::RESTART_RUNTIME) {
+    let link = if std::env::args().any(|arg| arg == totex_services::update::RESTART_RUNTIME) {
         Link::restart(&home, &program)?
     } else {
         Link::reach(&home, &program)?
     };
-    Ok(Reached::holding(Arc::new(link)))
+    Reached::holding(Arc::new(link))
 }
 
 /// The program to start where none is running.
@@ -188,14 +181,21 @@ pub fn deliver<R: Runtime>(app: &AppHandle<R>) {
     }));
 
     let reporting = app.clone();
-    link.report_to(Arc::new(move |reported: &Reported| {
-        let _ = reporting.emit(REPORT_EVENT, reported.clone());
-    }));
+    services(app)
+        .door
+        .follow(Arc::new(move |reported: &Reported| {
+            let _ = reporting.emit(REPORT_EVENT, reported.clone());
+        }));
 }
 
 /// The link, for the commands that forward through it.
 pub fn link<R: Runtime>(app: &AppHandle<R>) -> Arc<Link> {
     app.state::<Arc<Reached>>().link()
+}
+
+/// Services are rebuilt with the window, while its core connection keeps the PTYs.
+pub fn services<R: Runtime>(app: &AppHandle<R>) -> Arc<totex_services::Services> {
+    Arc::clone(&app.state::<Arc<Reached>>().services)
 }
 
 /// Legacy command name, now using the same whole-runtime update as Settings.
@@ -255,6 +255,7 @@ pub fn persistent_put<R: Runtime>(
 /// What is left to do on the way out: end the shells, unless this window is
 /// leaving so that another can take its place.
 pub fn leaving<R: Runtime>(app: &AppHandle<R>) {
+    services(app).stop();
     let link = link(app);
     if !link.relaunching() {
         link.stop();

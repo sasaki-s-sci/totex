@@ -1,17 +1,20 @@
-//! The door an agent reports through, as this window reaches it.
-//!
-//! What an agent says it is doing arrives through a door of its own rather
-//! than out of anything a session drew, and a report is a thing that was said
-//! once — so the door and what came through it are held by the program beside
-//! this one, see `persistent`, and everything below is one question to it.
+//! Native commands for the MCP services loaded in this window.
+//! Their state survives window replacement as opaque documents held by core.
 
-use serde_json::json;
 use tauri::{AppHandle, Runtime};
 
 mod probe;
 mod register;
 mod setup;
+mod status;
 mod stdio;
+
+pub fn agent_hook(args: &[String]) -> Result<(), String> {
+    status::hook(args)
+}
+pub fn register_agent_status(args: &[String]) -> Result<(), String> {
+    status::register(args)
+}
 
 pub fn mcp_stdio(args: &[String]) -> Result<(), String> {
     stdio::run(args)
@@ -21,7 +24,7 @@ pub fn register_codex(args: &[String]) -> Result<(), String> {
     register::run(args)
 }
 
-pub use totex_persistent::door::Reported;
+pub use totex_services::door::Reported;
 
 /// Carries what a session says it is doing, and its going away again. Sent
 /// whether or not a terminal is being drawn for it: the panel is only one of the
@@ -31,9 +34,7 @@ pub const REPORT_EVENT: &str = "mcp:report";
 /// The port the server is on, or nothing when it is not standing.
 #[tauri::command(async)]
 pub fn mcp_serving<R: Runtime>(app: AppHandle<R>) -> Option<u16> {
-    crate::persistent::link(&app)
-        .asked("door_serving", json!({}))
-        .unwrap_or(None)
+    crate::persistent::services(&app).door.serving()
 }
 
 /// Prepare the selected terminal's registration command without registering an agent.
@@ -42,29 +43,27 @@ pub async fn mcp_setup<R: Runtime>(
     app: AppHandle<R>,
     cwd: Option<String>,
 ) -> Result<Option<setup::Prepared>, String> {
-    let port = crate::persistent::link(&app).asked("door_serve", json!({}))?;
-    probe::ready(&totex_persistent::door::connection::url()?).await?;
+    let port = crate::persistent::services(&app).door.serve()?;
+    probe::ready(&totex_services::door::connection::url()?).await?;
     setup::prepare(cwd.as_deref().unwrap_or(""), port).map(Some)
 }
 
 /// Stands it up, and says which port it took.
 #[tauri::command(async)]
 pub fn mcp_serve<R: Runtime>(app: AppHandle<R>) -> Result<u16, String> {
-    crate::persistent::link(&app).asked("door_serve", json!({}))
+    crate::persistent::services(&app).door.serve()
 }
 
 /// Takes it down.
 #[tauri::command(async)]
 pub fn mcp_stop<R: Runtime>(app: AppHandle<R>) {
-    let _ = crate::persistent::link(&app).ask("door_stop", json!({}));
+    crate::persistent::services(&app).door.unserve();
 }
 
 /// Everything being worked on right now.
 #[tauri::command(async)]
 pub fn mcp_reports<R: Runtime>(app: AppHandle<R>) -> Vec<Reported> {
-    crate::persistent::link(&app)
-        .asked("door_reports", json!({}))
-        .unwrap_or_default()
+    crate::persistent::services(&app).door.reports()
 }
 
 #[tauri::command(async)]
@@ -72,31 +71,32 @@ pub fn canvas_open<R: Runtime>(
     app: AppHandle<R>,
     id: String,
     cwd: String,
-) -> Result<totex_persistent::door::canvas::Canvas, String> {
-    crate::persistent::link(&app).asked("canvas_open", json!({ "id": id, "cwd": cwd }))
+) -> Result<totex_services::door::canvas::Canvas, String> {
+    crate::persistent::services(&app)
+        .door
+        .open_canvas(&id, &cwd)
 }
 
 #[tauri::command(async)]
 pub fn canvas_close<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), String> {
-    crate::persistent::link(&app).asked("canvas_close", json!({ "id": id }))
+    crate::persistent::services(&app).door.close_canvas(&id)
 }
 
 #[tauri::command(async)]
 pub fn canvas_read<R: Runtime>(
     app: AppHandle<R>,
-) -> Result<Vec<totex_persistent::door::canvas::Canvas>, String> {
-    crate::persistent::link(&app).asked("canvas_read", json!({}))
+) -> Result<Vec<totex_services::door::canvas::Canvas>, String> {
+    Ok(crate::persistent::services(&app).door.canvases())
 }
 
 #[tauri::command(async)]
 pub fn canvas_write<R: Runtime>(
     app: AppHandle<R>,
     id: String,
-    panes: Vec<totex_persistent::door::canvas::Pane>,
+    panes: Vec<totex_services::door::canvas::Pane>,
     revision: u64,
-) -> Result<totex_persistent::door::canvas::Canvas, String> {
-    crate::persistent::link(&app).asked(
-        "canvas_write",
-        json!({ "id": id, "panes": panes, "revision": revision }),
-    )
+) -> Result<totex_services::door::canvas::Canvas, String> {
+    crate::persistent::services(&app)
+        .door
+        .draw(&id, panes, Some(revision))
 }

@@ -22,6 +22,8 @@
   },
   "page": {
     "statusFromCli": "Detected from the terminal",
+    "statusFromApi": "Coding agent lifecycle API",
+    "statusUnavailable": "Waiting for coding agent status; register its hooks in Canvas settings",
     "statusFromAgent": "Reported by the agent",
     "hideSidebar": "Hide page sidebar",
     "openSidebar": "Show page sidebar",
@@ -335,6 +337,7 @@
     "unknown": "Unknown",
     "estimateValue": "≈ {{minutes}} min · {{confidence}} confidence",
     "states": {
+      "loading": "Loading",
       "unknown": "Unknown",
       "running": "Running",
       "permission": "Asking",
@@ -381,6 +384,7 @@
     "history": "Observation history"
   },
   "canvas": {
+    "mcpStatusHooks": "These commands also register status hooks. Restart the coding agent afterward; review the new hooks in Codex /hooks. OpenCode uses its 1.x plugin API.",
     "openResource": "Open",
     "openInFolder": "Show in folder",
     "tabs": "Canvases",

@@ -114,6 +114,10 @@ fn talk(door: Arc<Door>, stream: TcpStream, stopping: Arc<AtomicBool>) -> std::i
     loop {
         match take(&mut reading) {
             Taken::Message(request) => {
+                let _event = totex_host::sync::lock(&door.events);
+                if stopping.load(Ordering::Relaxed) {
+                    return Ok(());
+                }
                 let (status, body) = route(&door, &request);
                 reply(&mut writing, status, body.as_deref())?;
             }

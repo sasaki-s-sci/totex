@@ -1,6 +1,6 @@
 //! The release that came down and is waiting for the restart.
 
-use totex_persistent::update::{Install, Kind};
+use totex_services::update::{Install, Kind};
 
 use crate::update::Ready;
 

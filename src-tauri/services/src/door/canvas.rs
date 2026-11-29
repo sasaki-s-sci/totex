@@ -102,7 +102,7 @@ pub struct Open {
     pub cwd: String,
 }
 
-fn shared_id(session: &crate::session::Running) -> String {
+pub(super) fn shared_id(session: &crate::session::Running) -> String {
     session
         .meta
         .as_deref()
@@ -125,7 +125,10 @@ impl Door {
         if folders.get(id).is_some_and(|folder| folder != cwd) {
             return Err("The canvas belongs to another folder".into());
         }
-        folders.insert(id.to_owned(), cwd.to_owned());
+        let mut next = folders.clone();
+        next.insert(id.to_owned(), cwd.to_owned());
+        self.sessions.remember("mcp.folders", &next)?;
+        *folders = next;
         drop(folders);
         Ok(self.canvas(id))
     }
@@ -139,8 +142,17 @@ impl Door {
         {
             return Err("Close the canvas terminals first".into());
         }
-        lock(&self.canvas_folders).remove(id);
-        lock(&self.canvases).remove(id);
+        let mut folders = lock(&self.canvas_folders);
+        let mut next = folders.clone();
+        next.remove(id);
+        self.sessions.remember("mcp.folders", &next)?;
+        *folders = next;
+        drop(folders);
+        let mut canvases = lock(&self.canvases);
+        let mut next = canvases.clone();
+        next.remove(id);
+        self.sessions.remember("mcp.canvases", &next)?;
+        *canvases = next;
         Ok(())
     }
 
@@ -223,7 +235,10 @@ impl Door {
             revision: current + 1,
             panes,
         };
-        canvases.insert(canvas_id, canvas.clone());
+        let mut next = canvases.clone();
+        next.insert(canvas_id, canvas.clone());
+        self.sessions.remember("mcp.canvases", &next)?;
+        *canvases = next;
         Ok(canvas)
     }
 }

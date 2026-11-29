@@ -165,6 +165,7 @@ export function prepareViews(root) {
     ...filesUnder(resolve(root, "src-tauri/src")),
     ...filesUnder(resolve(root, "src-tauri/host/src")),
     ...filesUnder(resolve(root, "src-tauri/persistent/src")),
+    ...filesUnder(resolve(root, "src-tauri/services/src")),
     resolve(root, "pnpm-lock.yaml"),
     resolve(root, "scripts/ephemeral-build.mjs"),
   ]) {
@@ -176,6 +177,7 @@ export function prepareViews(root) {
     "src-tauri/Cargo.toml",
     "src-tauri/host/Cargo.toml",
     "src-tauri/persistent/Cargo.toml",
+    "src-tauri/services/Cargo.toml",
   ]) {
     const text = readFileSync(resolve(root, name), "utf8").replaceAll("\r\n", "\n");
     parts.push(name, text.replace(/(\[package\][\s\S]*?\nversion\s*=\s*)"[^"]+"/, '$1"release"'));

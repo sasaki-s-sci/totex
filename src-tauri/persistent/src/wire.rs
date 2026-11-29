@@ -18,7 +18,6 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::door::Report;
 use crate::session::Event;
 
 /// The file this program writes saying where it is, beside the store.
@@ -61,29 +60,15 @@ impl Address {
 pub const ANSWERS: &[&str] = &[
     "open",
     "sessions",
-    "monitor_configure",
-    "monitor_snapshots",
-    "monitor_refresh",
-    "monitor_models",
-    "monitor_agents",
     "attach",
     "write",
     "resize",
     "close",
-    "door_serving",
-    "door_serve",
-    "door_stop",
-    "door_reports",
-    "canvas_read",
-    "canvas_open",
-    "canvas_close",
-    "canvas_write",
-    "door_setups",
-    "door_install",
     "store_get",
     "store_put",
     "store_list",
-    "take_program",
+    "memory_get",
+    "memory_put",
     "stop",
     "relaunch",
 ];
@@ -139,19 +124,6 @@ pub enum Told {
     Ended {
         id: String,
     },
-    /// What a session said it was doing through the door, or — with nothing in
-    /// it — that there is nothing to show any more.
-    Report {
-        id: String,
-        report: Option<Report>,
-    },
-    /// How much of a release has come down, said as it arrives. Cumulative
-    /// rather than a chunk at a time, so that a window which missed one
-    /// message draws the same ring as one that missed none.
-    Coming {
-        taken: u64,
-        length: Option<u64>,
-    },
 }
 
 impl Told {
@@ -190,7 +162,6 @@ impl Told {
                 },
             ),
             Told::Ended { id } => (id, Event::Ended),
-            Told::Report { .. } | Told::Coming { .. } => return None,
         })
     }
 }
@@ -209,17 +180,6 @@ mod tests {
             Some(("s1", Event::Said { data: "hi", at: 7 })) => {}
             other => panic!("{other:?}"),
         }
-    }
-
-    #[test]
-    fn a_report_is_not_one_of_the_sessions_events() {
-        let told = Told::Report {
-            id: "s1".to_string(),
-            report: None,
-        };
-        assert!(told.event().is_none());
-        let line = serde_json::to_string(&told).expect("json");
-        assert!(line.contains("\"event\":\"report\""), "{line}");
     }
 
     #[test]

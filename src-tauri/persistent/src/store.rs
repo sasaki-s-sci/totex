@@ -15,8 +15,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use crate::lock;
 use serde_json::Value;
-use totex_host::sync::lock;
 
 /// The longest a name may be, and the only characters in one: a name is a file
 /// name, and this is what stops it being a path.

@@ -3,7 +3,7 @@ import type { CanvasProps } from "../canvas/CanvasProps";
 import { baseName, displayPath } from "../folder/format";
 import { Frame } from "../marks";
 import { StatusIcon } from "../monitor/MonitorBadge";
-import { shownStatus } from "../monitor/model";
+import { isAgent } from "../monitor/model";
 import { PageHeader, PageTool } from "../page/Page";
 import { PageView } from "../page/PageView";
 import { PagePortal, PageSlot, usePageWorkspace } from "../page/PageWorkspace";
@@ -31,7 +31,8 @@ export function RightSidebar({
   const current = sessions.find((session) => session.id === showing);
   const report = current ? reports[current.id] : undefined;
   const glance = current ? glances[current.id] : undefined;
-  const status = glance ? shownStatus(glance) : (report?.status ?? "unknown");
+  const status =
+    isAgent(glance) && report?.cli?.status !== "exited" ? (report?.cli?.status ?? "unknown") : null;
   const heading = pages ? (
     <>
       <PageTool label={t("page.hideSidebar")} onClick={pages.hide}>
@@ -45,15 +46,17 @@ export function RightSidebar({
             {baseName(current.cwd)}
           </span>
           <span className="page__terminal-numbers">{sessions.indexOf(current) + 1}</span>
-          <span
-            className="monitor-state terminal-heading__status"
-            role="status"
-            data-status={status}
-            aria-label={t(`monitor.states.${status}`)}
-            title={`${t(`monitor.states.${status}`)} · ${t(glance ? "page.statusFromCli" : "page.statusFromAgent")}`}
-          >
-            <StatusIcon status={status} />
-          </span>
+          {status && (
+            <span
+              className="monitor-state terminal-heading__status"
+              role="status"
+              data-status={status}
+              aria-label={t(`monitor.states.${status}`)}
+              title={`${t(`monitor.states.${status}`)} · ${t(report?.cli ? "page.statusFromApi" : "page.statusUnavailable")}`}
+            >
+              <StatusIcon status={status} />
+            </span>
+          )}
           <span className="page__name terminal-heading__title" title={report?.title || undefined}>
             {report?.title}
           </span>

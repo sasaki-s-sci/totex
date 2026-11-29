@@ -18,6 +18,12 @@ export function useTerminalInfo(open: boolean) {
       if (!live) return;
       if (reported.status === "fulfilled")
         setReports(Object.fromEntries(reported.value.map(({ id, report }) => [id, report])));
+      else
+        setReports((before) =>
+          Object.fromEntries(
+            Object.entries(before).map(([id, report]) => [id, report && { ...report, cli: null }]),
+          ),
+        );
       // Do not keep a stale running state if the CLI can no longer be read.
       setGlances(
         standing.status === "fulfilled"

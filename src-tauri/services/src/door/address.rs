@@ -1,7 +1,6 @@
 //! A session's own door, and whether it can reach it at all.
 
-use std::collections::hash_map::RandomState;
-use std::hash::BuildHasher;
+use totex_host::sync::lock;
 
 use totex_host::host::Host;
 
@@ -16,33 +15,28 @@ use super::{Door, LOOPBACK};
 /// and a terminal is dressed before anybody knows which one will be run in it.
 /// Handed to a shell as it starts and never again, so a terminal opened before
 /// the server went up has nothing of this in it.
-pub fn dressing(door: &Door, id: &str, cwd: &str) -> Vec<(String, String)> {
-    let Some((url, token)) = address(door, id, cwd) else {
-        return Vec::new();
+pub fn dressing(door: &Door, id: &str, cwd: &str) -> Result<Vec<(String, String)>, String> {
+    let Some(port) = door.serving() else {
+        return Ok(Vec::new());
     };
-    vec![
-        (super::ADDRESS_VAR.to_string(), url),
-        (super::TOKEN_VAR.to_string(), token),
-    ]
-}
-
-/// A session's own door, as the address it is reached at and as the token that
-/// address is made of, or nothing where this session is to have none.
-///
-/// The global switch enables every folder whose shell can reach this server.
-fn address(door: &Door, id: &str, cwd: &str) -> Option<(String, String)> {
-    let (port, keys) = {
-        let standing = door.standing();
-        (standing.as_ref()?.port, door.keys.clone())
+    let Some(host) = reachable(cwd) else {
+        return Ok(Vec::new());
     };
-    let host = reachable(cwd)?;
-    let token = token(&keys, id);
-    Some((format!("http://{host}:{port}/s/{token}"), token))
-}
-
-/// A session's own door, which is the whole of what an address says.
-pub(super) fn token(keys: &RandomState, id: &str) -> String {
-    format!("{:016x}", keys.hash_one(id))
+    let mut tokens = lock(&door.tokens);
+    if !tokens.contains_key(id) {
+        let mut next = tokens.clone();
+        next.insert(id.to_owned(), super::connection::fresh()?);
+        door.sessions.remember("mcp.tokens", &next)?;
+        *tokens = next;
+    }
+    let token = &tokens[id];
+    Ok(vec![
+        (
+            super::ADDRESS_VAR.to_string(),
+            format!("http://{host}:{port}/s/{token}"),
+        ),
+        (super::TOKEN_VAR.to_string(), token.clone()),
+    ])
 }
 
 /// The address a session working in `cwd` can reach this server at, or nothing

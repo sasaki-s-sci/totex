@@ -1,5 +1,10 @@
 {
-  "directories": ["src-tauri/src", "src-tauri/host/src", "src-tauri/persistent/src"],
+  "directories": [
+    "src-tauri/src",
+    "src-tauri/host/src",
+    "src-tauri/persistent/src",
+    "src-tauri/services/src"
+  ],
   "files": [
     "src/shell/main.ts",
     "src/shell/protocol.ts",
@@ -11,6 +16,7 @@
     "src-tauri/Cargo.toml",
     "src-tauri/host/Cargo.toml",
     "src-tauri/persistent/Cargo.toml",
+    "src-tauri/services/Cargo.toml",
     "src-tauri/Cargo.lock"
   ]
 }

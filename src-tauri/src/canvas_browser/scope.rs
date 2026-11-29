@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use base64::Engine;
 use serde_json::Value;
-use totex_persistent::door::canvas::{Canvas, Content};
+use totex_services::door::canvas::{Canvas, Content};
 
 use crate::{fs_browse, host::Host};
 
@@ -374,7 +374,7 @@ fn settled(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use totex_persistent::door::canvas::Pane;
+    use totex_services::door::canvas::Pane;
 
     #[test]
     fn only_canvas_files_and_actual_document_references_are_readable() {

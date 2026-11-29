@@ -69,7 +69,7 @@ fn a_window_starts_the_program_and_the_next_window_finds_it() {
     first
         .ask(
             "open",
-            json!({ "id": "held", "cwd": std::env::temp_dir(), "rows": 24, "cols": 80 }),
+            json!({ "command": {"program": "/bin/sh"}, "id": "held", "cwd": std::env::temp_dir(), "rows": 24, "cols": 80 }),
         )
         .expect("a shell starts");
     first
@@ -130,7 +130,7 @@ fn a_window_can_restart_the_program_and_the_shells_go_with_the_old_one() {
     first
         .ask(
             "open",
-            json!({ "id": "held", "cwd": std::env::temp_dir(), "rows": 24, "cols": 80 }),
+            json!({ "command": {"program": "/bin/sh"}, "id": "held", "cwd": std::env::temp_dir(), "rows": 24, "cols": 80 }),
         )
         .expect("a shell starts");
     first

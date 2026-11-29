@@ -1,0 +1,29 @@
+[package]
+name = "totex-services"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+
+[dependencies]
+totex-persistent = { path = "../persistent" }
+totex-host = { path = "../host" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+getrandom = "0.3.4"
+base64 = "0.22.1"
+flate2 = "1.1.9"
+tar = "0.4.46"
+minisign-verify = "0.2.5"
+reqwest = { version = "0.13.4", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23.43", default-features = false, features = ["ring"] }
+tokio = { version = "1.53.1", default-features = false, features = ["rt", "time", "macros", "process", "io-util"] }
+agent-client-protocol = { version = "3.3.0", features = ["process"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rusqlite = { version = "0.40.1", default-features = false, features = ["bundled"] }
+
+[dev-dependencies]
+minisign = "0.9.1"
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2.189"

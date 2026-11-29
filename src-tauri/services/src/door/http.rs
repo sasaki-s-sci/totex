@@ -145,6 +145,24 @@ pub(super) fn route(door: &Door, request: &Request) -> (&'static str, Option<Vec
     }
 
     let target = request.target.split('?').next().unwrap_or("");
+    if let Some((address, agent)) = target.rsplit_once("/status/") {
+        if request.method != "POST" {
+            return ("405 Method Not Allowed", None);
+        }
+        let shared = address
+            .strip_prefix("/mcp/")
+            .is_some_and(|token| lock(&door.credential).as_deref() == Some(token));
+        let terminal = address
+            .strip_prefix("/s/")
+            .and_then(|token| super::report::session_of(door, token));
+        if door.serving().is_none() || (!shared && terminal.is_none()) {
+            return ("404 Not Found", None);
+        }
+        return match super::agent::receive(door, terminal.as_deref(), agent, &request.body) {
+            Ok(()) => ("200 OK", Some(b"{}".to_vec())),
+            Err(_) => ("400 Bad Request", None),
+        };
+    }
     let shared = target
         .strip_prefix("/mcp/")
         .is_some_and(|token| lock(&door.credential).as_deref() == Some(token));
@@ -244,7 +262,7 @@ mod tests {
 
     #[test]
     fn browser_origin_and_non_loopback_hosts_are_rejected() {
-        let door = Door::new(std::sync::Arc::new(crate::session::Sessions::default()));
+        let door = Door::new(std::sync::Arc::new(crate::session::Sessions::default())).unwrap();
         for headers in [
             "Host: localhost:26374\r\nOrigin: https://example.com\r\nOrigin: \r\n",
             "Host: attacker.example:26374\r\n",

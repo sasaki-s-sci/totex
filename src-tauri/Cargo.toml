@@ -1,8 +1,6 @@
 [workspace]
-# Shared machine primitives live in host; window-only browsing and settings
-# stay in this crate so they can update without replacing the service.
-# See host/src/lib.rs.
-members = ["host", "persistent"]
+# Host and application services update with the window; only persistent owns PTYs.
+members = ["host", "persistent", "services"]
 # Built whenever the app is, so that the program the window starts beside
 # itself is beside it in the target directory too.
 default-members = [".", "persistent"]
@@ -35,6 +33,7 @@ totex-host = { path = "host" }
 # The half of the app that cannot be dropped, linked for the client end of
 # its socket and the shapes both ends share -- see persistent/src/lib.rs.
 totex-persistent = { path = "persistent" }
+totex-services = { path = "services" }
 
 notify = "8.2.0"
 notify-debouncer-full = "0.7.0"
@@ -87,5 +86,6 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["NSD
 objc2-web-kit = { version = "0.3", default-features = false, features = ["WKWebView", "WKSnapshotConfiguration", "block2", "objc2-app-kit"] }
 
 [dev-dependencies]
+minisign = "0.9.1"
 # `test` brings in tauri's headless mock runtime, which the window tests drive.
 tauri = { version = "2.11.5", features = ["test"] }

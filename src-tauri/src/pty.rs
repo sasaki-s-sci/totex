@@ -10,7 +10,8 @@ use serde::Serialize;
 use serde_json::json;
 use tauri::{AppHandle, Runtime};
 
-pub use totex_persistent::session::{Event, Held, Running, Said, shell};
+pub use totex_persistent::session::{Event, Held, Running, Said};
+pub use totex_services::session::shell;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -67,10 +68,9 @@ pub fn pty_open<R: Runtime>(
     meta: Option<String>,
 ) -> Result<(), String> {
     let link = crate::persistent::link(&app);
-    link.ask(
-        "open",
-        json!({ "id": id, "cwd": cwd, "rows": rows, "cols": cols, "meta": meta }),
-    )?;
+    crate::persistent::services(&app)
+        .sessions
+        .open(&id, &cwd, rows, cols, meta)?;
     // Known from here, so that the program going away reads as this session
     // ending even to a window that was never told it opened.
     link.know(&id);

@@ -11,6 +11,7 @@ export async function verifyTerminalInfo(page, baseURL) {
         report: {
           title: "Remove summary fields from sidebar",
           status: "running",
+          cli: { agent: "codex", sessionId: "codex-one", status: "loading" },
           name: "Old name",
           doing: "Old summary",
           updatedAt: 1795910400000,
@@ -18,9 +19,21 @@ export async function verifyTerminalInfo(page, baseURL) {
       },
       {
         id: "terminal-two",
-        report: { title: "Verify removal of sidebar summary fields", status: "success" },
+        report: {
+          title: "Verify removal of sidebar summary fields",
+          status: "success",
+          cli: { agent: "claude", sessionId: "claude-two", status: "idle" },
+        },
       },
     ];
+    window.pageStanding = ["terminal-one", "terminal-two"].map((id) => ({
+      id,
+      doing: "agent",
+      asking: false,
+      running: "codex",
+      said: "work",
+      tail: "prompt",
+    }));
     const native = window.__TAURI_INTERNALS__.invoke;
     window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
       if (cmd === "pty_standing" && window.standingFailed)
@@ -46,7 +59,7 @@ export async function verifyTerminalInfo(page, baseURL) {
     assert.equal(await state.locator("svg").count(), 1);
   };
   await title.getByText("Remove summary fields from sidebar", { exact: true }).waitFor();
-  await waitStatus("running", "Running");
+  await waitStatus("loading", "Loading");
   assert.deepEqual(await heading.locator(":scope > *").allTextContents(), [
     "tmp",
     "1",
@@ -80,6 +93,7 @@ export async function verifyTerminalInfo(page, baseURL) {
     window.originalTerminal = document.querySelector('[data-terminal="terminal-one"] .xterm');
     window.originalAttaches = window.pageCalls.filter((call) => call.cmd === "pty_attach").length;
     window.pageReports[0].report.title = 'Remove <img src="bad" onerror="alert(1)"> from header';
+    window.pageReports[0].report.cli.status = "idle";
     window.pageStanding = [
       {
         id: "terminal-one",
@@ -91,32 +105,45 @@ export async function verifyTerminalInfo(page, baseURL) {
       },
     ];
   });
-  await waitStatus("stopped", "Stopped");
+  await waitStatus("idle", "Idle");
   await title
     .getByText('Remove <img src="bad" onerror="alert(1)"> from header', { exact: true })
     .waitFor();
   assert.equal(await heading.locator("img").count(), 0);
-  assert.equal(await state.getAttribute("title"), "Stopped · Detected from the terminal");
-  for (const [doing, asking, running, status, label] of [
-    ["working", false, "codex", "running", "Running"],
-    ["working", true, "codex", "permission", "Asking"],
-    ["idle", false, "pnpm test", "running", "Running"],
-    ["idle", false, null, "idle", "Idle"],
+  assert.equal(await state.getAttribute("title"), "Idle · Coding agent lifecycle API");
+  for (const [status, label] of [
+    ["running", "Running"],
+    ["permission", "Asking"],
+    ["failure", "Failed"],
+    ["idle", "Idle"],
   ]) {
-    await page.evaluate(
-      ({ doing, asking, running }) =>
-        Object.assign(window.pageStanding[0], { doing, asking, running }),
-      { doing, asking, running },
-    );
+    await page.evaluate((status) => {
+      window.pageReports[0].report.cli.status = status;
+    }, status);
     await waitStatus(status, label);
   }
   await page.evaluate(() => {
+    window.reportsFailed = true;
+  });
+  await waitStatus("unknown", "Unknown");
+  await page.evaluate(() => {
+    window.reportsFailed = false;
     window.standingFailed = true;
     window.pageReports[0].report.status = "success";
   });
-  await waitStatus("success", "Success");
-  assert.equal(await state.getAttribute("title"), "Success · Reported by the agent");
+  await state.waitFor({ state: "detached" });
+  await page.evaluate(() => {
+    window.standingFailed = false;
+    window.pageReports[0].report.cli = null;
+  });
+  await waitStatus("unknown", "Unknown");
   assert.equal(await state.locator(".monitor-spin").count(), 0);
+  for (const running of ["pnpm test", null]) {
+    await page.evaluate((running) => {
+      Object.assign(window.pageStanding[0], { doing: "idle", running });
+    }, running);
+    await state.waitFor({ state: "detached" });
+  }
   await page.keyboard.press("Control+2");
   await title.getByText("Verify removal of sidebar summary fields", { exact: true }).waitFor();
   await page.evaluate(() => {
@@ -177,7 +204,7 @@ export async function verifyTerminalInfo(page, baseURL) {
   await page.waitForFunction(
     () => document.querySelector(".terminal-heading__title")?.textContent === "",
   );
-  await waitStatus("unknown", "Unknown");
+  await state.waitFor({ state: "detached" });
   assert.equal(await heading.locator(".terminal-heading__folder").innerText(), "tmp");
   return {
     contextualTitle: true,

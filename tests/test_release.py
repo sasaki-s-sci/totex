@@ -82,7 +82,6 @@ testing = "1"
 name = "totex-persistent"
 version = "1.2.3"
 [dependencies]
-totex-host = { path = "../host" }
 runtime = "1"
 [dev-dependencies]
 testing = "1"
@@ -103,11 +102,11 @@ shared = "1"
 [[package]]
 name = "totex"
 version = "1.2.3"
-dependencies = ["totex-persistent", "window", "testing"]
+dependencies = ["totex-persistent", "totex-host", "window", "testing"]
 [[package]]
 name = "totex-persistent"
 version = "1.2.3"
-dependencies = ["totex-host", "runtime", "testing"]
+dependencies = ["runtime", "testing"]
 [[package]]
 name = "totex-host"
 version = "0.0.0"
@@ -186,11 +185,28 @@ version = "1.0.0"
         self.commit()
         self.assertEqual(self.plan()["part"], "patch")
 
-    def test_shared_host_is_on_the_line(self):
-        # Shared machine primitives are compiled into the running service.
+    def test_host_policy_is_a_program_patch(self):
+        # Host and remote-shell policy live outside the PTY binary.
         self.write("src-tauri/host/src/host/file.rs", "updated\n")
         self.commit()
-        self.assertEqual(self.plan()["part"], "minor")
+        self.assertEqual(self.plan()["part"], "patch")
+
+    def test_application_services_are_program_patches(self):
+        paths = [
+            "src-tauri/services/src/door/rpc.rs",
+            "src-tauri/services/src/door/agent.rs",
+            "src-tauri/services/src/door/canvas.rs",
+            "src-tauri/services/src/monitor/mod.rs",
+            "src-tauri/services/src/session/command.rs",
+            "src-tauri/services/src/update.rs",
+            "src-tauri/services/src/monitor/prompt.md",
+            "src-tauri/services/Cargo.toml",
+        ]
+        for path in paths:
+            self.write(path, "application behavior\n")
+        self.commit()
+        self.assertEqual(self.plan()["part"], "patch")
+        self.assertEqual(self.changes(), ([], sorted(paths), []))
 
     def test_window_file_operations_settings_and_themes_are_program_patches(self):
         paths = [
@@ -391,7 +407,7 @@ version = "1.0.0"
         # `testing` under both packages; `window` is the app's alone.
         for name, part in (
             ("leaf", "minor"),
-            ("shared", "minor"),
+            ("shared", "patch"),
             ("testing", "minor"),
             ("window", "patch"),
         ):
@@ -410,8 +426,8 @@ version = "1.0.0"
             ('dependencies = ["leaf"]', 'dependencies = ["leaf", "window"]', "minor"),
             ('dependencies = ["leaf"]', 'dependencies = []', "minor"),
             (
-                'dependencies = ["totex-persistent", "window", "testing"]',
-                'dependencies = ["totex-persistent", "window", "testing", "leaf"]',
+                'dependencies = ["totex-persistent", "totex-host", "window", "testing"]',
+                'dependencies = ["totex-persistent", "totex-host", "window", "testing", "leaf"]',
                 "patch",
             ),
         ):
@@ -430,7 +446,7 @@ version = "1.0.0"
         for path, part in (
             ("src-tauri/Cargo.toml", "patch"),
             ("src-tauri/persistent/Cargo.toml", "minor"),
-            ("src-tauri/host/Cargo.toml", "minor"),
+            ("src-tauri/host/Cargo.toml", "patch"),
         ):
             with self.subTest(path=path):
                 original = (self.root / path).read_text()

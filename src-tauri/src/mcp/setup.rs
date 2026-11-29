@@ -67,12 +67,37 @@ fn commands(executable: &str, windows: bool, distro: Option<&str>) -> Result<Com
     } else {
         format!("{} --mcp-stdio", quote(executable))
     };
+    let status = |agent: &str| {
+        let command = if windows {
+            format!("& '{}'", executable.replace('\'', "''"))
+        } else {
+            quote(executable)
+        };
+        let destination = distro
+            .map(|distro| {
+                format!(
+                    " --wsl {} --home {}",
+                    quote(distro),
+                    if agent == "claude" {
+                        "\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}\""
+                    } else {
+                        "\"${XDG_CONFIG_HOME:-$HOME/.config}/opencode\""
+                    }
+                )
+            })
+            .unwrap_or_default();
+        format!(
+            "{command} --register-agent-status {agent}{destination}{}",
+            if windows { " | Out-Host" } else { "" }
+        )
+    };
     Ok(Commands {
         codex,
         claude: format!(
-            "claude mcp remove --scope user totex\nclaude mcp add --scope user --transport stdio totex -- {relay}"
+            "{}\nclaude mcp remove --scope user totex\nclaude mcp add --scope user --transport stdio totex -- {relay}",
+            status("claude")
         ),
-        opencode: format!("opencode mcp add totex -- {relay}"),
+        opencode: format!("{}\nopencode mcp add totex -- {relay}", status("opencode")),
     })
 }
 

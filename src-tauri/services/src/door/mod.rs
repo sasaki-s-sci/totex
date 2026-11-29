@@ -3,6 +3,7 @@
 //! Legacy per-terminal URLs remain valid for clients registered that way.
 
 mod address;
+pub mod agent;
 mod binding;
 pub mod canvas;
 pub mod connection;
@@ -16,8 +17,7 @@ mod terminal;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
-use std::collections::hash_map::RandomState;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -71,6 +71,8 @@ pub struct Report {
     /// plan — which is most of the time, and is a card with one line on it.
     pub steps: Vec<Step>,
     pub status: crate::monitor::Status,
+    /// Native lifecycle events, kept separately from the model's reported status.
+    pub cli: Option<agent::State>,
 }
 
 impl Report {
@@ -81,6 +83,7 @@ impl Report {
             && self.doing.is_empty()
             && self.steps.is_empty()
             && self.status == crate::monitor::Status::Unknown
+            && self.cli.is_none()
     }
 }
 
@@ -115,7 +118,7 @@ pub struct Door {
     /// What a session's address is made with, for as long as this program
     /// runs. Seeded by the machine, so an address cannot be worked out from
     /// the name of a session by anything that did not open it.
-    keys: RandomState,
+    tokens: Mutex<HashMap<String, String>>,
     credential: Mutex<Option<String>>,
     bindings: Mutex<binding::Binding>,
     /// The port the last server took, asked for again when the server is stood
@@ -129,6 +132,8 @@ pub struct Door {
     /// whether an address is anybody's.
     sessions: Arc<Sessions>,
     reporting: Mutex<Vec<Reporter>>,
+    events: Mutex<()>,
+    stopped: AtomicBool,
 }
 
 impl Door {
@@ -139,51 +144,126 @@ impl Door {
     /// when one has ended. A report is kept for exactly as long as the session
     /// is there to correct it — after that it is a claim about a process that
     /// no longer exists, which is worse than nothing.
-    pub fn new(sessions: Arc<Sessions>) -> Arc<Self> {
+    pub fn new(sessions: Arc<Sessions>) -> Result<Arc<Self>, String> {
         let door = Arc::new(Self {
-            keys: RandomState::new(),
+            tokens: Mutex::new(sessions.memory("mcp.tokens")?),
             credential: Mutex::new(None),
-            bindings: Mutex::new(binding::Binding::default()),
-            last: AtomicU16::new(0),
+            bindings: Mutex::new(sessions.memory("mcp.bindings")?),
+            last: AtomicU16::new(sessions.memory("mcp.port")?),
             standing: Mutex::new(None),
-            said: Mutex::new(HashMap::new()),
-            canvases: Mutex::new(HashMap::new()),
-            canvas_folders: Mutex::new(HashMap::new()),
+            said: Mutex::new(sessions.memory("mcp.reports")?),
+            canvases: Mutex::new(sessions.memory("mcp.canvases")?),
+            canvas_folders: Mutex::new(sessions.memory("mcp.folders")?),
             sessions: Arc::clone(&sessions),
             reporting: Mutex::new(Vec::new()),
+            events: Mutex::new(()),
+            stopped: AtomicBool::new(false),
         });
 
-        let dressing = Arc::clone(&door);
+        let dressing = Arc::downgrade(&door);
         sessions.dress(Arc::new(move |id, cwd| {
-            // Nothing at all while the server is down, or where the session
-            // could not reach it: an agent told an address it cannot use is an
-            // agent that reports a connection nobody asked it to make.
-            address::dressing(&dressing, id, cwd)
+            dressing
+                .upgrade()
+                .map_or_else(|| Ok(Vec::new()), |door| address::dressing(&door, id, cwd))
         }));
 
-        let ending = Arc::clone(&door);
+        let ending = Arc::downgrade(&door);
         sessions.follow(Arc::new(move |id, event| {
-            if let Event::Said { data, .. } = event {
-                lock(&ending.bindings).observe(id, data);
+            let Some(door) = ending.upgrade() else { return };
+            let _event = lock(&door.events);
+            if door.stopped.load(Ordering::Relaxed) {
                 return;
             }
-            if !matches!(event, Event::Ended) {
-                return;
+            match event {
+                Event::Said { data, at } => {
+                    let mut bindings = lock(&door.bindings);
+                    if bindings.output(id, data, at)
+                        && let Err(error) = door.sessions.remember("mcp.bindings", &*bindings)
+                    {
+                        eprintln!("Cannot preserve agent identities: {error}");
+                    }
+                }
+                Event::Ended => door.ended(id),
+                _ => {}
             }
-            lock(&ending.bindings).forget(id);
-            if !lock(&ending.canvas_folders).contains_key(id) {
-                lock(&ending.canvases).remove(id);
-            }
-            if ending.said().remove(id).is_none() {
-                return;
-            }
-            ending.tell(&Reported {
-                id: id.to_string(),
-                report: None,
-            });
         }));
+        // Subscribe before replaying retained output; sequence numbers discard duplicates.
+        let _event = lock(&door.events);
+        let running: Vec<crate::session::Running> =
+            sessions.link.asked("sessions", serde_json::json!({}))?;
+        let live: HashSet<String> = running.iter().map(|session| session.id.clone()).collect();
+        lock(&door.tokens).retain(|id, _| live.contains(id));
+        door.said().retain(|id, _| live.contains(id));
+        lock(&door.bindings).retain(&live);
+        let canvases: HashSet<String> = running.iter().map(canvas::shared_id).collect();
+        let folders = lock(&door.canvas_folders);
+        lock(&door.canvases).retain(|id, _| canvases.contains(id) || folders.contains_key(id));
+        drop(folders);
+        for session in running {
+            let mut bindings = lock(&door.bindings);
+            if let Some(held) = sessions.attach(&session.id) {
+                bindings.output(
+                    &session.id,
+                    &held.text,
+                    held.upto.saturating_sub(held.text.len()),
+                );
+            }
+        }
+        sessions.remember("mcp.tokens", &*lock(&door.tokens))?;
+        sessions.remember("mcp.reports", &*door.said())?;
+        sessions.remember("mcp.bindings", &*lock(&door.bindings))?;
+        sessions.remember("mcp.canvases", &*lock(&door.canvases))?;
+        drop(_event);
+        Ok(door)
+    }
 
-        door
+    fn ended(&self, id: &str) {
+        let result = (|| -> Result<(), String> {
+            let mut bindings = lock(&self.bindings);
+            bindings.forget(id);
+            self.sessions.remember("mcp.bindings", &*bindings)?;
+            drop(bindings);
+            if !lock(&self.canvas_folders).contains_key(id) {
+                let mut canvases = lock(&self.canvases);
+                canvases.remove(id);
+                self.sessions.remember("mcp.canvases", &*canvases)?;
+            }
+            let mut tokens = lock(&self.tokens);
+            tokens.remove(id);
+            self.sessions.remember("mcp.tokens", &*tokens)?;
+            drop(tokens);
+            let mut reports = self.said();
+            let removed = reports.remove(id).is_some();
+            self.sessions.remember("mcp.reports", &*reports)?;
+            drop(reports);
+            if removed {
+                self.tell(&Reported {
+                    id: id.into(),
+                    report: None,
+                });
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            eprintln!("Cannot preserve ended terminal state: {error}");
+        }
+    }
+
+    /// Stop the replaceable endpoint while keeping its state and every PTY.
+    pub fn suspend(&self) {
+        let _event = lock(&self.events);
+        if self.stopped.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        if let Some(up) = self.standing().take() {
+            up.stopping.store(true, Ordering::Relaxed);
+        }
+        if let Err(error) = self
+            .sessions
+            .remember("mcp.bindings", &*lock(&self.bindings))
+        {
+            eprintln!("Cannot preserve agent identities: {error}");
+        }
     }
 
     fn standing(&self) -> MutexGuard<'_, Option<Standing>> {
@@ -215,6 +295,7 @@ impl Door {
     ///
     /// Existing terminals can connect too; Codex's title supplies their identity.
     pub fn serve(self: &Arc<Self>) -> Result<u16, String> {
+        self.stopped.store(false, Ordering::Relaxed);
         let mut standing = self.standing();
         if let Some(up) = standing.as_ref() {
             return Ok(up.port);
@@ -230,6 +311,10 @@ impl Door {
         *lock(&self.credential) = Some(credential);
         let up = serve::listen(Arc::clone(self), self.last.load(Ordering::Relaxed))?;
         let port = up.port;
+        if let Err(error) = self.sessions.remember("mcp.port", port) {
+            up.stopping.store(true, Ordering::Relaxed);
+            return Err(error);
+        }
         self.last.store(port, Ordering::Relaxed);
         *standing = Some(up);
         Ok(port)
@@ -255,6 +340,9 @@ impl Door {
         }
 
         let dropped: Vec<String> = self.said().drain().map(|(id, _)| id).collect();
+        if let Err(error) = self.sessions.remember("mcp.reports", &*self.said()) {
+            eprintln!("Cannot clear agent reports: {error}");
+        }
         for id in dropped {
             self.tell(&Reported { id, report: None });
         }

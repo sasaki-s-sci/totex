@@ -294,7 +294,7 @@ export function Window() {
           <RightSidebar
             workspace={workspace ?? EMPTY_WORKSPACE}
             folders={graphed}
-            sessions={sessions.sessions}
+            sessions={tabs.terminals}
             showing={terminal?.id ?? null}
             onOpenWork={work.openWork}
             onEndSession={sessions.end}

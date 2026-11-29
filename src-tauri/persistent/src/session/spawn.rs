@@ -1,116 +1,13 @@
 //! Starting a shell, and the environment it starts in.
 
-use std::path::Path;
 use std::sync::{Arc, Mutex, Weak};
 
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 
-use totex_host::host::Host;
-use totex_host::sync::lock;
-use totex_host::{ssh, wsl};
+use crate::lock;
 
 use super::backlog::Backlog;
 use super::{Event, Session, Sessions};
-
-/// The shell to run: whatever the user has chosen, falling back to something
-/// every platform is known to have. The agent side runs its one-shot turns
-/// through a login shell of the same name, so this is the app's one answer to
-/// "which shell".
-pub fn shell() -> String {
-    #[cfg(windows)]
-    let fallback = "powershell.exe";
-    #[cfg(not(windows))]
-    let fallback = "/bin/sh";
-
-    std::env::var("SHELL")
-        .ok()
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| fallback.to_string())
-}
-
-/// The command a session runs.
-///
-/// A folder on this machine gets the user's shell, started in it. A folder
-/// inside a WSL distribution gets that distribution's own login shell, started
-/// inside it. Not the share: `cmd` refuses a UNC directory to run in,
-/// PowerShell in one is a Windows shell looking at Linux files, and the tools
-/// somebody opens a terminal to reach are installed in the distribution. A
-/// folder on a machine reached over ssh gets `ssh` itself, holding a terminal
-/// open to the login shell of whichever account it landed as, in that folder:
-/// the terminal is the one place a passphrase or a host-key question can be
-/// typed at, so nothing here tells `ssh` not to ask.
-fn session_command(cwd: &str, dressing: &[(String, String)]) -> CommandBuilder {
-    match Host::of_str(cwd) {
-        Host::Local => {
-            let mut command = CommandBuilder::new(shell());
-            command.cwd(cwd);
-            // A shell started outside a terminal emulator inherits no answer for
-            // this, and without one falls back to a dumb terminal with no colour.
-            command.env("TERM", "xterm-256color");
-            for (name, value) in dressing {
-                command.env(name, value);
-            }
-            command
-        }
-        Host::Wsl(distro) => {
-            let host = Host::Wsl(distro.clone());
-            let mut command = CommandBuilder::new(wsl::program());
-            command.arg("-d");
-            command.arg(&distro);
-            command.arg("--cd");
-            command.arg(host.native(Path::new(cwd)));
-            // `wsl.exe` with nothing to run starts the user's login shell.
-            command.env("TERM", "xterm-256color");
-            for (name, value) in dressing {
-                command.env(name, value);
-            }
-            // The one way a variable crosses into a distribution: `WSLENV` names
-            // which of them to carry, and `/u` says this direction only.
-            let mut crossing = vec!["TERM"];
-            crossing.extend(dressing.iter().map(|(name, _)| name.as_str()));
-            command.env("WSLENV", carried(&crossing));
-            command
-        }
-        Host::Ssh(host) => {
-            let far = Host::Ssh(host.clone());
-            let mut command = CommandBuilder::new(ssh::program());
-            // `-t` asks for a terminal at the far end, which is what the login
-            // shell there is being handed; `--` keeps a host whose name begins
-            // with a dash from being read as an option. Not `BatchMode`: a
-            // terminal is exactly where a passphrase or a host-key prompt
-            // belongs, and this is the one place `ssh` may ask. A port in the
-            // host's spelling goes over as `-p`, which is the only way `ssh`
-            // takes one.
-            command.arg("-t");
-            for word in ssh::destination(&host) {
-                command.arg(word);
-            }
-            command.arg("--");
-            command.arg(ssh::login_line(&far.native(Path::new(cwd))));
-            // `ssh` forwards the client's TERM, so this is what the far shell
-            // sees too.
-            command.env("TERM", "xterm-256color");
-            // The dressing is not handed over: it names this server's loopback,
-            // which another machine cannot reach — see `door::address` — and
-            // ssh carries no environment across anyway short of a `SendEnv` the
-            // far sshd would also have to accept.
-            command
-        }
-    }
-}
-
-/// `WSLENV` with these names on it too, keeping whatever was already there.
-fn carried(names: &[&str]) -> String {
-    let crossing = names
-        .iter()
-        .map(|name| format!("{name}/u"))
-        .collect::<Vec<String>>()
-        .join(":");
-    match std::env::var("WSLENV") {
-        Ok(existing) if !existing.trim().is_empty() => format!("{existing}:{crossing}"),
-        _ => crossing,
-    }
-}
 
 impl Sessions {
     /// Starts a shell in `cwd` under the name `id`, and leaves it running.
@@ -126,15 +23,10 @@ impl Sessions {
         rows: u16,
         cols: u16,
         meta: Option<String>,
+        command: CommandBuilder,
     ) -> Result<(), String> {
         let rows = rows.max(1);
         let cols = cols.max(1);
-
-        // Asked for out here rather than beside the spawn: whatever answers is
-        // the rest of the program, and it would find the map below held
-        // against it.
-        let dressing = self.dressed(id, cwd);
-
         {
             let mut sessions = self.lock();
             if sessions.contains_key(id) {
@@ -152,7 +44,7 @@ impl Sessions {
 
             let child = pty
                 .slave
-                .spawn_command(session_command(cwd, &dressing))
+                .spawn_command(command)
                 .map_err(|error| error.to_string())?;
             let writer = pty
                 .master

@@ -92,6 +92,17 @@ fn a_handshake_without_canvas_tools_is_not_ready() {
 }
 
 #[test]
+fn hooks_are_not_installed_against_an_older_service_without_status_support() {
+    let error = check(vec![
+        response("200 OK", r#"{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"totex"}}}"#),
+        response("202 Accepted", ""),
+        response("200 OK", r#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"canvas","inputSchema":{"type":"object"}}]}}"#),
+    ]).unwrap_err();
+    assert!(error.contains("no agent status API"));
+    assert!(!error.contains(SECRET));
+}
+
+#[test]
 fn response_size_is_bounded_with_or_without_content_length() {
     let sized = format!(
         "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",

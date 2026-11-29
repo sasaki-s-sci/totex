@@ -63,7 +63,7 @@ fn endpoint(status: &'static str, calls: usize) -> (String, std::thread::JoinHan
             let result = if request["method"] == "initialize" {
                 serde_json::json!({
                     "protocolVersion": "2025-06-18",
-                    "capabilities": {"tools": {}},
+                    "capabilities": {"tools": {}, "experimental": {"agentStatus": {}}},
                     "serverInfo": {"name": "totex", "version": "test"}
                 })
             } else {
@@ -189,7 +189,8 @@ fn writes_are_atomic_private_and_refuse_external_changes() {
         std::fs::read_to_string(&config).unwrap(),
         "model = 'external'"
     );
-    assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 1);
+    assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 2);
+    assert!(dir.0.join("hooks.json").is_file());
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

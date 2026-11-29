@@ -115,6 +115,22 @@
   color: var(--mui-palette-primary-main);
   text-shadow: 0 0 4px var(--mui-palette-primary-main);
 }
+@media (hover: hover) {
+  .canvas-add-terminal,
+  .canvas-tab-close,
+  .canvas-add-tab {
+    opacity: 0;
+  }
+  .canvas-tab:hover .canvas-add-terminal,
+  .canvas-tab:hover .canvas-tab-close,
+  .canvas-tab:focus-within .canvas-add-terminal,
+  .canvas-tab:focus-within .canvas-tab-close,
+  .canvas-header:hover .canvas-add-tab,
+  .canvas-add-tab:focus-visible,
+  .canvas-add-tab[aria-expanded="true"] {
+    opacity: 1;
+  }
+}
 .canvas-header button:disabled {
   color: var(--mui-palette-text-disabled);
   cursor: default;

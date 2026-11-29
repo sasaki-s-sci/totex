@@ -23,7 +23,7 @@ mod themes;
 mod update;
 mod usage;
 
-pub use mcp::{mcp_stdio, register_codex};
+pub use mcp::{agent_hook, mcp_stdio, register_agent_status, register_codex};
 
 /// The machine, as the app knows it.
 ///

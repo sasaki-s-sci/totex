@@ -18,8 +18,8 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use serde_json::json;
-use totex_persistent::talk::{Link, Missing};
-use totex_persistent::update::{Install, Kind, Taken};
+use totex_persistent::talk::Link;
+use totex_services::update::{self, Install, Kind, Taking};
 
 /// A temporary directory that removes itself, so a failing test cannot leave
 /// an address file behind for a real window to find.
@@ -48,7 +48,7 @@ impl Drop for TempDir {
 
 /// The program cargo built beside this test.
 fn program() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_totex-persistent"))
+    PathBuf::from(env!("CARGO_BIN_EXE_totex"))
 }
 
 /// A release page on the loopback address, holding one file under every path.
@@ -124,23 +124,29 @@ fn a_release_goes_in_after_the_window_has_gone_and_the_shell_is_still_there() {
     let (key, signature) = signed(new.as_bytes());
     let url = page(new.clone().into_bytes());
 
-    let first = Link::reach(home, &program()).expect("the program comes up");
+    let core = totex_persistent::Persistent::new(None);
+    let _serving = totex_persistent::serve::stand(core.clone(), home, Box::new(|| {})).unwrap();
+    let first = Link::connect(home).expect("the core comes up");
     first
         .ask(
             "open",
-            json!({ "id": "kept", "cwd": std::env::temp_dir(), "rows": 24, "cols": 80 }),
+            json!({ "command": {"program": "/bin/sh"}, "id": "kept", "cwd": std::env::temp_dir(), "rows": 24, "cols": 80 }),
         )
         .expect("a shell starts");
 
     // A release signed by somebody else is turned down before a byte of it is
     // kept, whatever the page says.
     let (_, another) = signed(b"something else");
-    let refused = first
-        .ask(
-            "take_program",
-            json!({ "url": url, "signature": another, "key": key }),
-        )
-        .expect_err("not our release");
+    let refused = update::take(
+        home,
+        &Taking {
+            url: url.clone(),
+            signature: another,
+            key: key.clone(),
+        },
+        |_, _| {},
+    )
+    .expect_err("not our release");
     assert!(refused.contains("signed"), "{refused}");
     assert!(
         std::fs::read_dir(home.join("release"))
@@ -152,15 +158,16 @@ fn a_release_goes_in_after_the_window_has_gone_and_the_shell_is_still_there() {
 
     // The release itself, brought down and checked by the program that will
     // put it in.
-    let taken: Taken = serde_json::from_value(
-        first
-            .ask(
-                "take_program",
-                json!({ "url": url, "signature": signature, "key": key }),
-            )
-            .expect("the release comes down"),
+    let taken = update::take(
+        home,
+        &Taking {
+            url,
+            signature,
+            key,
+        },
+        |_, _| {},
     )
-    .expect("where it was kept");
+    .expect("a signed release");
     assert_eq!(
         std::fs::read_to_string(&taken.path).expect("the release"),
         new,
@@ -179,9 +186,17 @@ fn a_release_goes_in_after_the_window_has_gone_and_the_shell_is_still_there() {
         download: taken.path.clone(),
         target: target.clone(),
     };
-    first
-        .relaunch(&target, &[], Some(&install))
-        .expect("the program hears what to start");
+    update::restart(
+        &first,
+        home,
+        &program(),
+        totex_persistent::serve::Relaunch {
+            program: target.clone(),
+            args: vec![],
+        },
+        install,
+    )
+    .expect("the core hears what to start");
     drop(first);
 
     // What was started is the release, in the place the old program was.
@@ -215,16 +230,117 @@ fn a_release_goes_in_after_the_window_has_gone_and_the_shell_is_still_there() {
     );
 
     second.stop();
-    assert!(
-        second.wait_gone(Duration::from_secs(5)),
-        "stop did not end it"
-    );
     let deadline = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < deadline {
-        if matches!(Link::connect(home), Err(Missing::Nobody)) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(50));
+    while core.sessions.count() != 0 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
     }
-    panic!("the program is still answering after stop");
+    assert_eq!(core.sessions.count(), 0, "stop must close the retained PTY");
+}
+
+#[test]
+#[cfg(unix)]
+fn a_runtime_update_installs_then_relaunches_with_the_bundled_service_requested() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = TempDir::new("runtime-install");
+    let core = totex_persistent::Persistent::new(None);
+    let _serving = totex_persistent::serve::stand(core, &temp.0, Box::new(|| {})).unwrap();
+    let target = temp.0.join("totex");
+    let download = temp.0.join("download");
+    let marker = temp.0.join("restarted");
+    std::fs::write(&target, "#!/bin/sh\nprintf 'old' > \"$2\"\n").unwrap();
+    std::fs::write(&download, "#!/bin/sh\nprintf 'new:%s' \"$1\" > \"$2\"\n").unwrap();
+    std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::set_permissions(&download, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let link = Link::connect(&temp.0).unwrap();
+    update::restart(
+        &link,
+        &temp.0,
+        &program(),
+        totex_persistent::serve::Relaunch {
+            program: target.clone(),
+            args: vec![
+                totex_services::update::RESTART_RUNTIME.to_string(),
+                marker.to_string_lossy().into_owned(),
+            ],
+        },
+        Install {
+            kind: Kind::AppImage,
+            download,
+            target,
+        },
+    )
+    .unwrap();
+    assert!(
+        !marker.exists(),
+        "installation waits for the old window to exit"
+    );
+    drop(link);
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Ok(text) = std::fs::read_to_string(&marker)
+            && !text.is_empty()
+        {
+            assert_eq!(
+                text,
+                format!("new:{}", totex_services::update::RESTART_RUNTIME)
+            );
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the installed app must restart"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn a_failed_install_reopens_the_old_app_without_restarting_its_core() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = TempDir::new("failed-install");
+    let core = totex_persistent::Persistent::new(None);
+    let _serving = totex_persistent::serve::stand(core.clone(), &temp.0, Box::new(|| {})).unwrap();
+    let target = temp.0.join("totex");
+    let marker = temp.0.join("restarted");
+    std::fs::write(
+        &target,
+        format!("#!/bin/sh\nprintf '%s' \"$1\" > '{}'\n", marker.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let first = Link::connect(&temp.0).unwrap();
+    first.ask("open", json!({"id":"kept", "cwd":"/tmp", "rows":24, "cols":80, "command":{"program":"/bin/sh"}})).unwrap();
+    let pid = core.sessions.running()[0].pid;
+    update::restart(
+        &first,
+        &temp.0,
+        &program(),
+        totex_persistent::serve::Relaunch {
+            program: target.clone(),
+            args: vec![totex_services::update::RESTART_RUNTIME.into()],
+        },
+        Install {
+            kind: Kind::AppImage,
+            download: temp.0.join("missing"),
+            target,
+        },
+    )
+    .unwrap();
+    drop(first);
+    assert!(
+        appears(&marker, Duration::from_secs(10)),
+        "old app should reopen"
+    );
+    assert_eq!(
+        std::fs::read_to_string(marker).unwrap(),
+        "",
+        "failed update must not restart the core"
+    );
+    assert!(
+        std::fs::read_to_string(temp.0.join("relaunch.log"))
+            .unwrap()
+            .contains("did not go in")
+    );
+    assert_eq!(core.sessions.running()[0].pid, pid);
+    core.sessions.close_all();
 }

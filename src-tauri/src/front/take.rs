@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager, Runtime};
 use super::{Serving, TAKEN, Taken, Unpacked};
 use crate::release;
 use crate::update::{Coming, Took};
-pub(crate) use totex_persistent::update::ours;
+pub(crate) use totex_services::update::ours;
 
 /// The most of a front that will be read off the network.
 ///

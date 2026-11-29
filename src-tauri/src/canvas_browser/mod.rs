@@ -13,8 +13,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager, Runtime};
-use totex_persistent::door::canvas::{Canvas, Pane};
 use totex_persistent::session::Running;
+use totex_services::door::canvas::{Canvas, Pane};
 
 #[derive(Default)]
 pub struct Browser(Mutex<Option<Arc<Serving>>>);
@@ -145,8 +145,9 @@ fn canvas<R: Runtime>(app: &AppHandle<R>, running: &Running) -> Result<Canvas, S
         .and_then(|meta| meta["canvas"].as_str())
         .filter(|id| !id.is_empty())
         .unwrap_or(&running.id);
-    crate::persistent::link(app)
-        .asked::<Vec<Canvas>>("canvas_read", json!({}))?
+    crate::persistent::services(app)
+        .door
+        .canvases()
         .into_iter()
         .find(|canvas| canvas.id == id)
         .map(Ok)
@@ -211,10 +212,10 @@ fn invoke<R: Runtime>(app: &AppHandle<R>, grant: &mut Grant, call: Call) -> Resu
             {
                 return Err("Add local files from the native canvas or its MCP tool first".into());
             }
-            let next: Canvas = crate::persistent::link(app).asked(
-                "canvas_write",
-                json!({"id":id,"panes":next.panes,"revision":revision}),
-            )?;
+            let next =
+                crate::persistent::services(app)
+                    .door
+                    .draw(id, next.panes, Some(revision))?;
             // Browser-originated Markdown must not grant itself new filesystem access.
             grant.access.update(&next, &running.cwd, false);
             encode(next)

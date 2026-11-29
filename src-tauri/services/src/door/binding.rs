@@ -2,36 +2,58 @@
 
 use std::collections::{HashMap, HashSet};
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 const OSC_LIMIT: usize = 1024;
 const THREAD_LIMIT: usize = 4096;
 
-#[derive(Default)]
+#[derive(Default, Deserialize, Serialize)]
 pub(super) struct Binding {
     terminals: HashMap<String, Terminal>,
 }
 
-#[derive(Default)]
+#[derive(Default, Deserialize, Serialize)]
 struct Terminal {
     parser: Parser,
     threads: HashSet<String>,
+    upto: usize,
 }
 
 impl Binding {
+    #[cfg(test)]
     pub fn observe(&mut self, terminal: &str, chunk: &str) {
+        let at = self
+            .terminals
+            .get(terminal)
+            .map_or(0, |terminal| terminal.upto);
+        self.output(terminal, chunk, at);
+    }
+
+    pub fn output(&mut self, terminal: &str, chunk: &str, at: usize) -> bool {
         let terminal = self.terminals.entry(terminal.to_string()).or_default();
-        for byte in chunk.bytes() {
+        if at > terminal.upto {
+            terminal.parser = Parser::default();
+        }
+        let skip = terminal.upto.saturating_sub(at);
+        terminal.upto = terminal.upto.max(at + chunk.len());
+        let mut changed = false;
+        for byte in chunk.bytes().skip(skip) {
             if let Some(thread) = terminal.parser.push(byte)
                 && terminal.threads.len() < THREAD_LIMIT
             {
-                terminal.threads.insert(thread);
+                changed |= terminal.threads.insert(thread);
             }
         }
+        changed
     }
 
     pub fn forget(&mut self, terminal: &str) {
         self.terminals.remove(terminal);
+    }
+
+    pub fn retain(&mut self, live: &HashSet<String>) {
+        self.terminals.retain(|id, _| live.contains(id));
     }
 
     pub fn resolve(&self, meta: &Value) -> Result<String, String> {
@@ -54,13 +76,13 @@ impl Binding {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, Deserialize, Serialize)]
 struct Parser {
     state: State,
     bytes: Vec<u8>,
 }
 
-#[derive(Default)]
+#[derive(Default, Deserialize, Serialize)]
 enum State {
     #[default]
     Text,

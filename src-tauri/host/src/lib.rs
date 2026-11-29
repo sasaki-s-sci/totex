@@ -1,6 +1,6 @@
 //! The machine, as the app knows it.
 //!
-//! Shared machine primitives for the window and the persistent service: local,
+//! Shared machine primitives for the window and replaceable services: local,
 //! WSL and SSH paths, file transport and process startup. Window-only browsing,
 //! file operations, preferences and themes live in the window crate so that
 //! updating them never requires replacing the service.

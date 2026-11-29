@@ -48,7 +48,7 @@ fn closing_terminal_ends_background_jobs_that_ignore_hangup() {
         sessions: Arc::clone(&sessions),
     };
     sessions
-        .open("termination", home.to_str().unwrap(), 24, 80, None)
+        .open_shell("termination", home.to_str().unwrap(), 24, 80, None)
         .unwrap();
     // The background shell and its sleep both ignore HUP and occupy a job
     // control group different from the interactive shell's root process group.

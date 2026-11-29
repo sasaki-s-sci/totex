@@ -151,26 +151,31 @@ export function CanvasTabs({
         fail,
       } = latest.current;
       const editing = typing(event.target) && !terminal(event.target);
-      if (document.querySelector('[data-selecting="true"]')) return;
       if (
         event.target instanceof Element &&
         event.target.closest('[role="dialog"], [role="menu"]') &&
         !offerList.current?.contains(event.target)
       )
         return;
+      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "x") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (event.repeat) return;
+        closeOffer();
+        if (tabs.current) void tabs.close(tabs.current.id).catch(fail);
+        return;
+      }
+      if (document.querySelector('[data-selecting="true"]')) return;
       if (event.ctrlKey && !editing) {
         const letter = event.key.toLowerCase();
-        if (letter === "a" || (event.shiftKey && letter === "x")) {
+        if (letter === "a") {
           event.preventDefault();
           event.stopImmediatePropagation();
           if (event.repeat) return;
           if (!event.shiftKey) addTerminal();
-          else if (letter === "a") {
+          else {
             const cwd = offered ?? tabs.current?.cwd ?? choices[0]?.cwd;
             if (cwd) create(cwd);
-          } else {
-            closeOffer();
-            if (tabs.current) void tabs.close(tabs.current.id).catch(fail);
           }
           return;
         }
@@ -370,6 +375,7 @@ export function CanvasTabs({
                 })}
                 <button
                   type="button"
+                  className="canvas-add-terminal"
                   aria-label={t("canvas.openTerminal")}
                   onClick={() => {
                     pages?.openSidebar();

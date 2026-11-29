@@ -90,6 +90,9 @@ function SetupCommand({ cwd }: { cwd?: string }) {
           command={setup.commands[agent]}
         />
       ))}
+      <Typography variant="caption" color="text.secondary">
+        {t("canvas.mcpStatusHooks")}
+      </Typography>
     </Stack>
   );
 }

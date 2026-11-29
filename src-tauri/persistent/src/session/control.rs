@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use portable_pty::PtySize;
 
-use totex_host::sync::lock;
+use crate::lock;
 
 use super::model::{Held, Running};
 use super::{Event, Sessions};

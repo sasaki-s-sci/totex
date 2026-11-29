@@ -8,7 +8,7 @@
 //! shells where they were. A minor turns the line over, and that is the
 //! release that puts another service in place and closes them -- the one
 //! install that asks for the replacement outright, see
-//! [`totex_persistent::RESTART_RUNTIME`] and [`update_restart`], because what
+//! [`totex_services::update::RESTART_RUNTIME`] and [`update_restart`], because what
 //! it installed is the program that is to hold them from here.
 
 mod kept;
@@ -182,18 +182,31 @@ pub fn update_restart<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     let args = if totex_persistent::line_of(&version) == Some(totex_persistent::LINE) {
         Vec::new()
     } else {
-        vec![totex_persistent::RESTART_RUNTIME.to_string()]
+        vec![totex_services::update::RESTART_RUNTIME.to_string()]
     };
     let program = match install.kind {
         // What the runtime mounted is what is started again, not the program
         // inside the mount that is about to go away.
-        totex_persistent::update::Kind::AppImage => install.target.clone(),
-        totex_persistent::update::Kind::App => install.target.join("Contents/MacOS/totex"),
-        totex_persistent::update::Kind::Nsis | totex_persistent::update::Kind::Msi => {
+        totex_services::update::Kind::AppImage => install.target.clone(),
+        totex_services::update::Kind::App => install.target.join("Contents/MacOS/totex"),
+        totex_services::update::Kind::Nsis | totex_services::update::Kind::Msi => {
             install.target.clone()
         }
     };
-    crate::persistent::link(&app).relaunch(&program, &args, Some(&install))?;
+    let home =
+        crate::persistent::home(&app.config().identifier).ok_or("No application data directory")?;
+    let executable = if install.kind == totex_services::update::Kind::AppImage {
+        install.target.clone()
+    } else {
+        std::env::current_exe().map_err(|error| error.to_string())?
+    };
+    totex_services::update::restart(
+        &crate::persistent::link(&app),
+        &home,
+        &executable,
+        totex_persistent::serve::Relaunch { program, args },
+        install,
+    )?;
     // The new runtime starts with the views shipped with it. The pin stays: a
     // row pointed at the release just installed is pointed at what is drawn.
     app.state::<std::sync::Arc<Serving>>().drop_front();

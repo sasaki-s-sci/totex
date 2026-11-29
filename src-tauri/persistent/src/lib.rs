@@ -1,6 +1,7 @@
 //! The CLI service within the persistent runtime.
 //!
-//! It owns running shells, their output, agent reports and stored documents.
+//! It owns running shells, their output and opaque documents. Application services
+//! live in the replaceable window, in the services crate.
 //! Ephemeral rendering updates leave both this service and the native window
 //! host alive. A patch release shares the line, and with it this service: the
 //! window that arrives goes on with the service already running and the shells
@@ -9,8 +10,6 @@
 //! socket protocol; view compatibility is determined by the frontend host
 //! identity, not that number.
 
-pub mod door;
-pub mod monitor;
 pub mod serve;
 pub mod session;
 pub mod store;
@@ -18,13 +17,12 @@ mod stream;
 pub mod talk;
 #[cfg(test)]
 mod tests;
-pub mod update;
 pub mod wire;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
-pub use door::Door;
 pub use session::Sessions;
 pub use store::Store;
 
@@ -74,8 +72,7 @@ pub fn line_of(version: &str) -> Option<u32> {
 /// Everything this program holds.
 pub struct Persistent {
     pub sessions: Arc<Sessions>,
-    pub monitor: Arc<monitor::Monitor>,
-    pub door: Arc<Door>,
+    pub memory: Mutex<HashMap<String, serde_json::Value>>,
     pub store: Store,
     /// Where the store keeps its documents, or nothing on a machine with no
     /// data directory — which is a machine where nothing is remembered past
@@ -87,24 +84,21 @@ impl Persistent {
     /// Everything, empty, and joined together.
     pub fn new(home: Option<PathBuf>) -> Arc<Self> {
         let sessions = Arc::new(Sessions::default());
-        let monitor = monitor::Monitor::new(Arc::clone(&sessions));
-        let door = Door::new(Arc::clone(&sessions));
         let store = Store::at(home.as_ref().map(|home| home.join("store")));
         Arc::new(Self {
             sessions,
-            monitor,
-            door,
+            memory: Mutex::new(HashMap::new()),
             store,
             home,
         })
     }
 }
 
-/// Passed to the window a whole-runtime installation relaunches into when the
-/// release is on another line: the bundled session service is started in place
-/// of the running one. On the same line nothing is passed, and the window goes
-/// on with the service it left -- a patch never ends a terminal.
-pub const RESTART_RUNTIME: &str = "--totex-update-runtime";
+fn lock<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 #[cfg(test)]
 mod line {

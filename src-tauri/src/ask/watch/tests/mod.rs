@@ -43,7 +43,7 @@ pub(super) fn mock_app() -> tauri::App<MockRuntime> {
     let link = Arc::new(Link::connect(&home).expect("the window connects"));
 
     let app = mock_builder()
-        .manage(crate::persistent::Reached::holding(link))
+        .manage(crate::persistent::Reached::holding(link).unwrap())
         .manage(AskState::default())
         // Held for the life of the app, which is the life of the test.
         .manage(keep)

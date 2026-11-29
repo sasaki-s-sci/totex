@@ -59,7 +59,7 @@ fn real_endpoint_scopes_files_commands_canvas_writes_and_media() {
     let mut context = mock_context(noop_assets());
     context.config_mut().app.security.asset_protocol.enable = true;
     let app = mock_builder()
-        .manage(crate::persistent::Reached::holding(link.clone()))
+        .manage(crate::persistent::Reached::holding(link.clone()).unwrap())
         .build(context)
         .unwrap();
     let handle = app.handle();
@@ -74,21 +74,24 @@ fn real_endpoint_scopes_files_commands_canvas_writes_and_media() {
         )
         .unwrap();
     }
-    let initial: Canvas = link
-        .asked(
-            "canvas_write",
-            json!({"id":"pinned","panes":[
+    let door = crate::persistent::services(handle).door.clone();
+    let initial = door
+        .draw(
+            "pinned",
+            serde_json::from_value(json!([
                 {"id":"note","kind":"file","path":document},
                 {"id":"movie","kind":"video","src":video}
-            ]}),
+            ]))
+            .unwrap(),
+            None,
         )
         .unwrap();
-    let _: Canvas = link
-        .asked(
-            "canvas_write",
-            json!({"id":"other","panes":[{"id":"secret","kind":"file","path":secret}]}),
-        )
-        .unwrap();
+    door.draw(
+        "other",
+        serde_json::from_value(json!([{ "id":"secret", "kind":"file", "path":secret }])).unwrap(),
+        None,
+    )
+    .unwrap();
     let mut access = scope::Access::default();
     access.update(&initial, &dir.to_string_lossy(), true);
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
