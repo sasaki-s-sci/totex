@@ -140,9 +140,8 @@ async function panes(page, id) {
 export async function verifyCanvasDropsWithoutTerminal(page, base = "http://127.0.0.1:18426") {
   await installCanvasNative(page);
   await page.setViewportSize({ width: 1440, height: 900 });
-  for (const action of ["layout", "page", "double-click", "multiple"]) {
+  for (const action of ["page", "double-click", "multiple"]) {
     await page.goto(`${base}/tests/fixtures/pages.html?canvas&onlyterminals&no-sessions`);
-    await page.locator(".layout-bounds").waitFor();
     await page.locator("#folder-sidebar").getByText("tmp", { exact: true }).first().click();
     await page.locator('[data-pick-row="/tmp/sub"]').click();
     const file = page.locator('[data-pick-row="/tmp/sub/child.txt"]');
@@ -156,9 +155,7 @@ export async function verifyCanvasDropsWithoutTerminal(page, base = "http://127.
       ]);
     else {
       const from = await file.boundingBox();
-      const to = await page
-        .locator(action === "layout" ? ".layout-bounds" : "main .canvas-empty")
-        .boundingBox();
+      const to = await page.locator("main .canvas-empty").boundingBox();
       await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
       await page.mouse.down();
       await page.mouse.move(from.x + from.width / 2 + 10, from.y + from.height / 2, { steps: 3 });
@@ -180,7 +177,7 @@ export async function verifyCanvasDropsWithoutTerminal(page, base = "http://127.
       action === "multiple" ? 2 : 1,
     );
   }
-  return { emptyLayoutBox: true, emptyPage: true, doubleClick: true, oneSessionPerDrop: true };
+  return { emptyPage: true, doubleClick: true, oneSessionPerDrop: true };
 }
 
 /** Centers belong to the page; edges add panes for native and explorer file drops. */
@@ -216,7 +213,7 @@ export async function verifyCanvasDrops(page, base = "http://127.0.0.1:18426") {
     const editor = (name) => page.getByRole("textbox", { name, exact: true });
     const reset = async () => {
       await page.goto(fixture);
-      await page.locator('[data-layout-pane="blank"]').waitFor();
+      await first.locator('[data-canvas-pane="blank"]').waitFor();
       await first
         .frameLocator("iframe")
         .frameLocator("iframe")
@@ -283,12 +280,6 @@ export async function verifyCanvasDrops(page, base = "http://127.0.0.1:18426") {
     );
     assert.ok(!upload.isDetached(), "Uploads never reload or replace the running page");
 
-    // The layout map preserves occupied centers too; an empty pane still opens the file.
-    await nativeDrop(page, page.locator('[data-layout-pane="upload"]'), ["/tmp/dropped.txt"]);
-    assert.deepEqual(
-      (await panes(page, "terminal-one")).map((p) => p.id),
-      ["upload", "blank"],
-    );
     const accepted = await internalDrop(page, first.locator('[data-canvas-pane="blank"]'), [
       "/tmp/note.txt",
     ]);
@@ -302,17 +293,16 @@ export async function verifyCanvasDrops(page, base = "http://127.0.0.1:18426") {
     assert.equal(await editor("note.txt").innerText(), "unsaved work");
     assert.equal((await panes(page, "terminal-one")).length, 2);
 
-    // Both drop sources and both surfaces use the same preview and all four root edges.
-    for (const [edge, miniature, native] of [
-      ["left", true, true],
-      ["right", false, true],
-      ["top", true, false],
-      ["bottom", false, false],
+    // Native and explorer file drops use the same preview on all four root edges.
+    for (const [edge, native] of [
+      ["left", true],
+      ["right", true],
+      ["top", false],
+      ["bottom", false],
     ]) {
       await reset();
       const running = page.frame({ url: uploadUrl });
-      const target = miniature ? page.locator(".layout-bounds") : first;
-      const position = await pointAt(target, edge);
+      const position = await pointAt(first, edge);
       await page.evaluate(
         ({ position, native }) => {
           if (native) {
@@ -386,29 +376,25 @@ export async function verifyCanvasDrops(page, base = "http://127.0.0.1:18426") {
       assert.equal(await preview.count(), 0);
     }
 
-    // A pane's inner edge divides only that pane, on the page and in its miniature.
-    for (const miniature of [true, false]) {
-      await reset();
-      const whole = await first.boundingBox();
-      const original = await first.locator('[data-canvas-pane="upload"]').boundingBox();
-      const edge = original.width < whole.width * 0.9 ? "right" : "bottom";
-      const target = miniature
-        ? page.locator('[data-layout-pane="upload"]')
-        : first.locator('[data-canvas-pane="upload"]');
-      await internalDrop(page, target, ["/tmp/dropped.txt"], edge);
-      await editor("dropped.txt").waitFor();
-      await settle(page);
-      const file = await editor("dropped.txt")
-        .locator("xpath=ancestor::*[@data-canvas-pane]")
-        .boundingBox();
-      assert.ok(
-        Math.abs((file.width * file.height) / (original.width * original.height) - 0.5) < 0.02,
-      );
-      const untouched = await first.locator('[data-canvas-pane="blank"]').boundingBox();
-      assert.ok(
-        Math.abs((untouched.width * untouched.height) / (whole.width * whole.height) - 0.5) < 0.02,
-      );
-    }
+    // A pane's inner edge divides only that pane.
+    await reset();
+    const whole = await first.boundingBox();
+    const original = await first.locator('[data-canvas-pane="upload"]').boundingBox();
+    const edge = original.width < whole.width * 0.9 ? "right" : "bottom";
+    const target = first.locator('[data-canvas-pane="upload"]');
+    await internalDrop(page, target, ["/tmp/dropped.txt"], edge);
+    await editor("dropped.txt").waitFor();
+    await settle(page);
+    const file = await editor("dropped.txt")
+      .locator("xpath=ancestor::*[@data-canvas-pane]")
+      .boundingBox();
+    assert.ok(
+      Math.abs((file.width * file.height) / (original.width * original.height) - 0.5) < 0.02,
+    );
+    const untouched = await first.locator('[data-canvas-pane="blank"]').boundingBox();
+    assert.ok(
+      Math.abs((untouched.width * untouched.height) / (whole.width * whole.height) - 0.5) < 0.02,
+    );
 
     // Empty canvases, expanded pages, terminal ownership and terminal path drops.
     await switchTerminal(page, 2, "terminal-two");
@@ -490,7 +476,7 @@ export async function verifyCanvasDrops(page, base = "http://127.0.0.1:18426") {
     assert.equal(await page.locator('[data-canvas-pane="file-0"]').count(), 1);
 
     const before = (await panes(page, "terminal-one")).length;
-    const to = await page.locator(".layout-bounds").boundingBox();
+    const to = await first.boundingBox();
     await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
     await page.mouse.down();
     await page.mouse.move(source.x + source.width / 2 + 10, source.y + source.height / 2, {

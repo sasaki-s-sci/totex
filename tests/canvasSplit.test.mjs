@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  dockSplit,
   dropEdge,
   fitSplit,
   gridBoundaries,
@@ -52,29 +51,9 @@ function coversCanvas(tree, expected = ids) {
   assert.equal(occupied.size, grid.columns * grid.rows);
 }
 
-test("edge docking creates half-screen panes on all four sides without losing content", () => {
-  for (const edge of ["left", "right", "top", "bottom"]) {
-    const next = dockSplit(initial, "c", edge);
-    coversCanvas(next);
-    const rect = splitRects(next).c;
-    assert.equal(rect.width * rect.height, 0.5);
-    if (edge === "left" || edge === "right") {
-      assert.equal(rect.height, 1);
-      assert.equal(rect.left, edge === "left" ? 0 : 0.5);
-    } else {
-      assert.equal(rect.width, 1);
-      assert.equal(rect.top, edge === "top" ? 0 : 0.5);
-    }
-  }
-  assert.equal(dockSplit(initial, "a", "left", "a"), initial);
-  assert.equal(dockSplit(initial, "missing", "left"), initial);
-  assert.equal(dockSplit(initial, "a", "left", "missing"), initial);
-  assert.equal(dockSplit("a", "a", "left"), "a");
-});
-
 test("pane edges support nested splits, spanning panes and spatial keyboard movement", () => {
-  const half = dockSplit(tileSplit(["a", "b", "c"], 1), "a", "left");
-  const split = dockSplit(half, "c", "top", "b");
+  const half = insertSplit("b", "a", "left");
+  const split = insertSplit(half, "c", "top", "b");
   assert.deepEqual(splitRects(split), {
     a: { left: 0, top: 0, width: 0.5, height: 1 },
     c: { left: 0.5, top: 0, width: 0.5, height: 0.5 },
@@ -92,7 +71,7 @@ test("pane edges support nested splits, spanning panes and spatial keyboard move
 });
 
 test("swaps, replacements, removals and additions keep the remaining layout usable", () => {
-  const tree = dockSplit(initial, "c", "left");
+  const tree = insertSplit(tileSplit(["a", "b", "d"], 1), "c", "left");
   const original = splitRects(tree);
   const swapped = reconcileSplit(tree, ids, ["b", "a", "c", "d"]);
   assert.deepEqual(splitRects(swapped).a, original.b);
@@ -104,14 +83,14 @@ test("swaps, replacements, removals and additions keep the remaining layout usab
   assert.equal(reconcileSplit(tree, ids, []), null);
 });
 
-test("resized visible groups retain their proportions around a hidden branch", () => {
+test("resized groups retain saved proportions when a pane has no measurement", () => {
   const resized = fitSplit(initial, {
     a: { left: 0, top: 0, width: 1, height: 0.6 },
     c: { left: 0, top: 0.6, width: 0.7, height: 0.4 },
     d: { left: 0.7, top: 0.6, width: 0.3, height: 0.4 },
   });
   assert.equal(resized.ratio, 0.6);
-  assert.equal(resized.first.ratio, 0.5, "The hidden branch retains its saved ratio");
+  assert.equal(resized.first.ratio, 0.5, "The unmeasured branch retains its saved ratio");
   assert.equal(resized.second.ratio, 0.7);
   const visible = reconcileSplit(resized, [], ["a", "c", "d"]);
   assert.deepEqual(splitRects(visible).a, { left: 0, top: 0, width: 1, height: 0.6 });
@@ -124,8 +103,8 @@ test("snapping uses the current resized proportions of unaffected panes", () => 
     c: { left: 0, top: 0.6, width: 0.7, height: 0.4 },
     d: { left: 0.7, top: 0.6, width: 0.3, height: 0.4 },
   });
-  const next = dockSplit(resized, "a", "left");
-  coversCanvas(next);
+  const next = insertSplit(resized, "new", "left");
+  coversCanvas(next, [...ids, "new"]);
   const rects = splitRects(next);
   assert.ok(Math.abs(rects.c.width / rects.d.width - 7 / 3) < 1e-9);
 });
@@ -143,7 +122,7 @@ test("stored layouts validate shape, unique IDs and finite ratios", () => {
   assert.ok(paneGrid(degenerate, ["a", "b"], 1).cells.every((cell) => cell.span > 0));
 });
 
-test("drop targets distinguish edges, corners, margins and the swap area", () => {
+test("drop targets distinguish edges, corners, margins and pane centers", () => {
   assert.equal(dropEdge(1, 50, 100, 100), "left");
   assert.equal(dropEdge(99, 50, 100, 100), "right");
   assert.equal(dropEdge(50, 1, 100, 100), "top");

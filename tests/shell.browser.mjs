@@ -137,7 +137,7 @@ export async function verifyShell(
           canvases.set(args.id, next);
           return structuredClone(next);
         }
-        if (["pty_doing", "mcp_reports", "list_roots", "describe_folders"].includes(cmd)) return [];
+        if (["pty_doing", "list_roots", "describe_folders"].includes(cmd)) return [];
         if (cmd === "update_standing")
           return ["persistent", "ephemeral"].map((layer) => ({
             layer,

@@ -1,13 +1,6 @@
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
-import {
-  describeFolders,
-  listRoots,
-  type Place,
-  type Root,
-  readDirectory,
-  resolveFolder,
-} from "../../folder/api";
-import { baseName, folderOf, isInside } from "../../folder/format";
+import { describeFolders, listRoots, type Place, type Root, resolveFolder } from "../../folder/api";
+import { isInside } from "../../folder/format";
 import { type Graphed, type GraphedKind, graphedKey, type PaneSeed } from "../../lib/graphed";
 import {
   forgetSshHost,
@@ -129,13 +122,6 @@ export function usePanes(
   }, [panes, held]);
   nextId.current = Math.max(nextId.current, ...panes.map((pane) => pane.id + 1));
   const column = useRef<HTMLDivElement>(null);
-  const [revealedFile, setRevealedFile] = useState<{
-    pane: number;
-    path: string;
-    shown: number;
-  } | null>(null);
-  const currentPanes = useRef(panes);
-  currentPanes.current = panes;
 
   const [roots, setRoots] = useState<Root[] | null>(null);
   const [places, setPlaces] = useState<Place[] | null>(null);
@@ -527,21 +513,6 @@ export function usePanes(
       const box = column.current;
       if (box) box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
     });
-    return id;
-  }
-
-  async function revealFile(path: string) {
-    const folder = folderOf(path);
-    if (!folder) throw new Error("The file has no parent folder");
-    const listing = await readDirectory(folder, true);
-    const index = listing.entries.findIndex((entry) => entry.name === baseName(path));
-    if (index < 0) throw new Error("The file is not in this folder");
-    const existing = currentPanes.current.find(
-      (pane) => pane.kind === "folder" && pane.path === listing.path,
-    );
-    const id = existing?.id ?? addPane(listing.path, "folder");
-    if (existing) update(id, { open: true });
-    setRevealedFile({ pane: id, path: listing.entries[index].path, shown: index + 1 });
   }
 
   /** Changes once a pane's host is given a password, so the pane is drawn, and read, afresh. */
@@ -575,8 +546,6 @@ export function usePanes(
     openRootMenu,
     closeRootMenu,
     addPane,
-    revealFile,
-    revealedFile,
     dropPlace,
     keepTyped,
     hosts,

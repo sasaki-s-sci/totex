@@ -157,6 +157,7 @@ export function CanvasTabs({
         !offerList.current?.contains(event.target)
       )
         return;
+      if (document.querySelector('[data-selecting="true"]')) return;
       if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "x") {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -165,7 +166,6 @@ export function CanvasTabs({
         if (tabs.current) void tabs.close(tabs.current.id).catch(fail);
         return;
       }
-      if (document.querySelector('[data-selecting="true"]')) return;
       if (event.ctrlKey && !editing) {
         const letter = event.key.toLowerCase();
         if (letter === "a") {

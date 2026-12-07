@@ -24,8 +24,6 @@
   display: flex;
   align-items: center;
   flex: 0 0 auto;
-  width: 200px;
-  max-width: 100%;
   border-right: 1px solid var(--mui-palette-divider);
   color: var(--mui-palette-text-primary);
 }
@@ -36,7 +34,7 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  max-width: 50%;
+  max-width: 100px;
   height: 24px;
   padding-left: 4px;
 }
@@ -78,14 +76,11 @@
 .canvas-tab-terminals {
   margin: 0;
   border: 0;
-  min-width: 0;
   min-height: 0;
   display: flex;
-  flex: 1;
+  flex: none;
   height: 24px;
   padding: 0 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 .canvas-tab-terminals button {
   min-width: 28px;

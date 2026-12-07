@@ -76,9 +76,7 @@ export function useDrops(
     let scale: Promise<number | null> | null = null;
     let latest = 0;
     const targetAt = (target: Element | null, at: { x: number; y: number }) =>
-      target && (main.current?.contains(target) || target.closest(".layout-bounds"))
-        ? canvasDropTarget(target, at)
-        : null;
+      main.current?.contains(target) ? canvasDropTarget(target, at) : null;
     const frameAt = (target: Element | null) =>
       target instanceof HTMLIFrameElement &&
       target.matches(".canvas-frame") &&

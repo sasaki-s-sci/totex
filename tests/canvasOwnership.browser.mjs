@@ -4,6 +4,14 @@ import { installCanvasNative } from "./fixtures/canvas-native.mjs";
 const baseDefault = "http://127.0.0.1:18426";
 const canvasSelector = '[data-session-canvas="terminal-one"]';
 
+function openTerminalUrl(page, sessionId, url) {
+  return page.evaluate(
+    (detail) =>
+      window.dispatchEvent(new CustomEvent("totex:open-page", { cancelable: true, detail })),
+    { sessionId, url },
+  );
+}
+
 export async function verifyBlockedPageLinks(page, base = baseDefault) {
   await installCanvasNative(page);
   await page.addInitScript(() => {
@@ -12,23 +20,6 @@ export async function verifyBlockedPageLinks(page, base = baseDefault) {
     window.pageUrlStatus = { kind: "frame-blocked" };
     const invoke = window.__TAURI_INTERNALS__.invoke;
     window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
-      if (cmd === "persistent_get" && args.name === "totex.relaunch")
-        return {
-          values: {
-            "canvas.pages": [
-              {
-                sessionId: "terminal-one",
-                url: "https://blocked.example/app",
-                command: "serve portal",
-              },
-              {
-                sessionId: "terminal-one",
-                url: "http://127.0.0.1:18424/live",
-                command: "pnpm dev",
-              },
-            ],
-          },
-        };
       if (cmd === "canvas_page_status") {
         if (window.holdPageCheck)
           return new Promise((resolve) => {
@@ -41,17 +32,15 @@ export async function verifyBlockedPageLinks(page, base = baseDefault) {
       return invoke(cmd, args);
     };
   });
-  await page.goto(`${base}/tests/fixtures/pages.html?canvas&onlyterminals&carried`);
-  const blocked = page.getByRole("button", {
-    name: "Open https://blocked.example/app",
-    exact: true,
-  });
-  await blocked.waitFor();
+  await page.goto(`${base}/tests/fixtures/pages.html?canvas&onlyterminals`);
+  const blank = page.locator('[data-canvas-pane="blank"]');
+  await blank.waitFor();
+  const blocked = () => openTerminalUrl(page, "terminal-one", "https://blocked.example/app");
   const before = await page.evaluate(() => window.canvasStates["terminal-one"]);
   await page.evaluate(() => {
     window.holdPageCheck = true;
   });
-  await blocked.click();
+  await blocked();
   await page.waitForFunction(() => typeof window.releasePageCheck === "function");
   assert.deepEqual(
     await page.evaluate(() => window.canvasStates["terminal-one"]),
@@ -75,20 +64,24 @@ export async function verifyBlockedPageLinks(page, base = baseDefault) {
   await page.evaluate(() => {
     window.browserRefused = true;
   });
-  await blocked.click();
+  await blocked();
   await page.getByRole("alert").filter({ hasText: "Could not open the link" }).waitFor();
   assert.deepEqual(await page.evaluate(() => window.canvasStates["terminal-one"]), before);
   await page.evaluate(() => {
     window.browserRefused = false;
     window.pageUrlStatus = { kind: "redirect-blocked" };
   });
-  await blocked.click();
+  await blocked();
   await page.waitForFunction(
     () => window.pageCalls.filter(({ cmd }) => cmd === "plugin:opener|open_url").length === 2,
   );
   assert.deepEqual(await page.evaluate(() => window.canvasStates["terminal-one"]), before);
 
-  await page.getByRole("button", { name: "Open http://127.0.0.1:18424/live", exact: true }).click();
+  await blank.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open URL…", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Open URL", exact: true });
+  await dialog.getByRole("textbox", { name: "URL" }).fill("http://127.0.0.1:18424/live");
+  await dialog.getByRole("button", { name: "Open", exact: true }).click();
   await page.waitForFunction(() =>
     window.canvasStates["terminal-one"].panes.some((pane) => pane.kind === "iframe"),
   );
@@ -97,14 +90,7 @@ export async function verifyBlockedPageLinks(page, base = baseDefault) {
     "terminal-one",
   );
   const embedded = await page.evaluate(() => window.canvasStates["terminal-one"]);
-  await page.evaluate(() => {
-    window.dispatchEvent(
-      new CustomEvent("totex:open-page", {
-        cancelable: true,
-        detail: { url: "https://blocked.example/app", sessionId: "terminal-one" },
-      }),
-    );
-  });
+  await blocked();
   await page.waitForFunction(
     () => window.pageCalls.filter(({ cmd }) => cmd === "plugin:opener|open_url").length === 3,
   );
@@ -141,65 +127,40 @@ export async function verifyCanvasOwnership(page, base = baseDefault) {
       { id: "blank", kind: "empty" },
     ];
     delete window.canvasStates["terminal-two"];
-    const invoke = window.__TAURI_INTERNALS__.invoke;
-    window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
-      if (cmd === "persistent_get" && args.name === "totex.relaunch")
-        return {
-          values: {
-            "sessions.active": "terminal-one",
-            "canvas.active": "terminal-one",
-            "canvas.pages": [
-              { sessionId: "terminal-one", url: "http://127.0.0.1:18424/one", command: "pnpm dev" },
-              { sessionId: "member", url: "http://127.0.0.1:18424/two", command: "pnpm preview" },
-            ],
-          },
-        };
-      return invoke(cmd, args);
-    };
   });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`${base}/tests/fixtures/pages.html?canvas&onlyterminals&carried`);
+  await page.goto(`${base}/tests/fixtures/pages.html?canvas&onlyterminals`);
   const pane = (id) => page.locator(`${canvasSelector} > [data-canvas-pane="${id}"]`);
-  const mini = (id) => page.locator(`[data-layout-pane="${id}"]`);
-  const oneLink = page.getByRole("button", {
-    name: "Open http://127.0.0.1:18424/one",
-    exact: true,
-  });
-  const twoLink = page.getByRole("button", {
-    name: "Open http://127.0.0.1:18424/two",
-    exact: true,
-  });
-  await twoLink.waitFor();
-  const numberOf = (link) =>
-    link.evaluate(
-      (element) => element.closest("section").querySelector("h2").textContent.match(/\d+/)[0],
-    );
-  const oneNumber = await numberOf(oneLink);
-  const twoNumber = await numberOf(twoLink);
-  await page.getByRole("button", { name: `Terminal ${oneNumber}`, exact: true }).click();
+  await page.getByRole("button", { name: "Terminal 2", exact: true }).waitFor();
+  const sessions = await page.evaluate(
+    async () => (await window.pageSnapshot()).values["sessions.list"],
+  );
+  const pick = (id) =>
+    page
+      .getByRole("button", {
+        name: `Terminal ${sessions.findIndex((session) => session.id === id) + 1}`,
+        exact: true,
+      })
+      .click();
+  await pick("terminal-one");
+  await pane("one")
+    .frameLocator(".canvas-frame")
+    .frameLocator("iframe")
+    .getByRole("button", { name: "Count 0", exact: true })
+    .click();
   const frame = page.frame({ url: "http://127.0.0.1:18424/live" });
-  await frame.getByRole("button", { name: "Count 0", exact: true }).click();
   const mount = await frame.evaluate(() => window.canvasFixtureMount);
   assert.equal(await pane("one").getAttribute("data-terminal-owned"), "true");
   assert.equal(await pane("two").getAttribute("data-terminal-owned"), null);
   assert.equal(await pane("legacy").getAttribute("data-terminal-owned"), null);
-  assert.equal(await mini("one").getAttribute("data-terminal-owned"), "true");
-  assert.equal(await oneLink.getAttribute("data-terminal-owned"), "true");
-  assert.equal(await twoLink.getAttribute("data-terminal-owned"), null);
-  const blue = await pane("one").evaluate((element) => getComputedStyle(element).outlineColor);
-  assert.equal(await oneLink.evaluate((element) => getComputedStyle(element).borderTopColor), blue);
   const bounds = await page
     .locator(`${canvasSelector} > [data-canvas-pane]`)
     .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().toJSON()));
-  await page.getByRole("button", { name: `Terminal ${twoNumber}`, exact: true }).click();
+  await pick("member");
   await page.waitForFunction(
     () => document.querySelector('[data-canvas-pane="two"]')?.dataset.terminalOwned === "true",
   );
   assert.equal(await pane("one").getAttribute("data-terminal-owned"), null);
-  assert.equal(await mini("two").getAttribute("data-terminal-owned"), "true");
-  assert.equal(await mini("one").getAttribute("data-terminal-owned"), null);
-  assert.equal(await twoLink.getAttribute("data-terminal-owned"), "true");
-  assert.equal(await oneLink.getAttribute("data-terminal-owned"), null);
   assert.deepEqual(
     await page
       .locator(`${canvasSelector} > [data-canvas-pane]`)
@@ -212,15 +173,7 @@ export async function verifyCanvasOwnership(page, base = baseDefault) {
   assert.equal(await frame.evaluate(() => window.canvasFixtureMount), mount);
   assert.equal(await frame.getByRole("button", { name: "Count 1", exact: true }).count(), 1);
 
-  await mini("two").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Hide", exact: true }).click();
-  const hidden = page.locator('[data-hidden-pane="two"]');
-  await hidden.waitFor();
-  assert.equal(await hidden.getAttribute("data-terminal-owned"), "true");
-  assert.equal(await hidden.evaluate((element) => getComputedStyle(element).borderTopColor), blue);
-  await hidden.click();
-  await mini("two").waitFor();
-  await twoLink.click();
+  await openTerminalUrl(page, "member", "http://127.0.0.1:18424/two");
   await page.waitForFunction(() =>
     window.canvasStates["terminal-one"].panes.some(
       (pane) => pane.url === "http://127.0.0.1:18424/two",
@@ -237,14 +190,7 @@ export async function verifyCanvasOwnership(page, base = baseDefault) {
     "A URL keeps the emitting terminal as its insertion owner",
   );
   assert.equal(await pane(added.id).getAttribute("data-terminal-owned"), "true");
-  await page.evaluate(() =>
-    window.dispatchEvent(
-      new CustomEvent("totex:open-page", {
-        cancelable: true,
-        detail: { sessionId: "terminal-one", url: "http://127.0.0.1:18424/one" },
-      }),
-    ),
-  );
+  await openTerminalUrl(page, "terminal-one", "http://127.0.0.1:18424/one");
   await page.waitForFunction(() =>
     window.canvasStates["terminal-one"].panes.some(
       (pane) => pane.url === "http://127.0.0.1:18424/one",
@@ -257,7 +203,7 @@ export async function verifyCanvasOwnership(page, base = baseDefault) {
   );
   assert.equal(other.terminalId, "terminal-one");
   assert.equal(await pane(other.id).getAttribute("data-terminal-owned"), null);
-  await page.getByRole("button", { name: `Terminal ${oneNumber}`, exact: true }).click();
+  await pick("terminal-one");
   await page.waitForFunction(
     (id) => document.querySelector(`[data-canvas-pane="${id}"]`)?.dataset.terminalOwned === "true",
     other.id,
@@ -266,8 +212,6 @@ export async function verifyCanvasOwnership(page, base = baseDefault) {
   return {
     insertionOwner: true,
     terminalSwitch: true,
-    collectedLinks: true,
-    hiddenResources: true,
     neutralLegacy: true,
     stableGeometry: true,
     retainedFrame: true,

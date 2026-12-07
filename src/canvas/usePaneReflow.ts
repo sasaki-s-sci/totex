@@ -3,12 +3,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 type Bounds = { left: number; top: number; width: number; height: number };
 
 /** Keep surviving content in place while a removed pane's sibling fills its space. */
-export function usePaneReflow(
-  host: RefObject<HTMLElement | null>,
-  attribute: "data-canvas-pane" | "data-layout-pane",
-  id: string | undefined,
-  enabled: boolean,
-) {
+export function usePaneReflow(host: RefObject<HTMLElement | null>, id: string, enabled: boolean) {
   const previous = useRef(new Map<string, Bounds>());
   const pending = useRef<Map<string, Bounds> | null>(null);
   const animations = useRef(new Map<HTMLElement, Animation>());
@@ -21,13 +16,11 @@ export function usePaneReflow(
       canvas.current = id;
     }
     if (!root || !enabled) return;
-    const elements = [
-      ...root.querySelectorAll<HTMLElement>(`:scope > [${attribute}]:not([hidden])`),
-    ];
+    const elements = [...root.querySelectorAll<HTMLElement>(":scope > [data-canvas-pane]")];
     const measure = () => {
       const next = new Map(
         elements.map((element) => [
-          element.getAttribute(attribute) ?? "",
+          element.dataset.canvasPane ?? "",
           {
             left: element.offsetLeft,
             top: element.offsetTop,
@@ -44,7 +37,7 @@ export function usePaneReflow(
       if (before) {
         let moved = false;
         for (const element of elements) {
-          const key = element.getAttribute(attribute) ?? "";
+          const key = element.dataset.canvasPane ?? "";
           const from = before.get(key);
           const to = next.get(key);
           if (
@@ -76,7 +69,6 @@ export function usePaneReflow(
           animations.current.set(element, animation);
           animation.onfinish = () => animations.current.delete(element);
         }
-        // The miniature receives its new geometry one render after the removal.
         if (moved) pending.current = null;
       }
       previous.current = next;

@@ -1,15 +1,4 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AgentStatus } from "../monitor/model";
-
-export type TerminalReport = {
-  title?: string;
-  status?: AgentStatus;
-  cli?: {
-    agent: "codex" | "claude" | "opencode";
-    sessionId: string;
-    status: "loading" | "running" | "permission" | "idle" | "stopped" | "failure" | "exited";
-  } | null;
-};
 
 export type McpSetup = {
   commands: Record<"codex" | "claude" | "opencode", string>;

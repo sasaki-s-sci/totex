@@ -34,7 +34,6 @@ interface LevelProps {
   path: string;
   root: string;
   depth: number;
-  minShown?: number;
   graphed: readonly string[];
   /** The pane's pick, across every level it has open; see `useSelection`. */
   selected: readonly SelectionEntry[];
@@ -66,7 +65,6 @@ export function Level({
   path,
   root,
   depth,
-  minShown,
   graphed,
   selected,
   dropping,
@@ -95,7 +93,7 @@ export function Level({
     allIgnored,
     ignored,
     drawMore,
-  } = useLevel(pane, path, depth, onNavigate, onListing, minShown);
+  } = useLevel(pane, path, depth, onNavigate, onListing);
 
   function toggle(folder: string) {
     setExpanded((held) =>

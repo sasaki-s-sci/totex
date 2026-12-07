@@ -393,7 +393,6 @@ export async function verifyCanvasTabs(page, base = "http://127.0.0.1:18426") {
   const frame = page.frame({ url: "http://127.0.0.1:18424/live" });
   await frame.waitForFunction(() => window.canvasFixtureMount);
   const mount = await frame.evaluate(() => window.canvasFixtureMount);
-  assert.equal(await page.locator("#cli-sidebar .page__terminal-list").count(), 0);
   const tab = page.locator(".canvas-tab").first();
   await page.mouse.move(0, 400);
   const actions = tab.locator(".canvas-add-terminal, .canvas-tab-close");
@@ -557,8 +556,6 @@ export async function verifyGlobalTerminalNavigation(page, base = "http://127.0.
       labels,
       labels.map((_, index) => String(index + 1)),
     );
-    const current = await page.locator('.canvas-tab-terminals [aria-pressed="true"]').textContent();
-    assert.equal(await page.locator("#cli-sidebar .page__terminal-numbers").textContent(), current);
   };
   const select = async (number) => {
     await shown.locator(".xterm-helper-textarea").focus();
@@ -571,13 +568,11 @@ export async function verifyGlobalTerminalNavigation(page, base = "http://127.0.
         String(number),
       number,
     );
-    assert.equal(
-      await page.locator("#cli-sidebar .page__terminal-numbers").textContent(),
-      String(number),
-    );
   };
   await assertNumbers();
+  const singleWidth = (await first.boundingBox()).width;
   await first.getByRole("button", { name: "New terminal", exact: true }).click();
+  assert.ok((await first.boundingBox()).width > singleWidth, "Adding a terminal widens its tab");
   const added = await shown.getAttribute("data-terminal");
   const order = ["terminal-one", added, "terminal-two", "terminal-other"];
   await assertNumbers();
@@ -619,6 +614,12 @@ export async function verifyGlobalTerminalNavigation(page, base = "http://127.0.
     await buttons.nth(count).waitFor();
   }
   await assertNumbers();
+  const wide = (await first.boundingBox()).width;
+  assert.equal(
+    await first.getByRole("toolbar").evaluate((bar) => bar.scrollWidth === bar.clientWidth),
+    true,
+    "All terminal buttons fit without scrolling inside the tab",
+  );
   await select(10);
   await select(12);
   assert.equal(await shown.getAttribute("data-terminal"), "terminal-other");
@@ -635,6 +636,7 @@ export async function verifyGlobalTerminalNavigation(page, base = "http://127.0.
   await page.waitForFunction(
     () => document.querySelectorAll(".canvas-tab-terminals [aria-pressed]").length === 11,
   );
+  assert.ok((await first.boundingBox()).width < wide, "Closing a terminal shortens its tab");
   await assertNumbers();
   return {
     sequentialNumbers: true,

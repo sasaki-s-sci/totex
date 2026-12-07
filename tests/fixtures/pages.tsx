@@ -63,10 +63,7 @@ if (
   ]);
 }
 await loadSettings();
-if (location.search.includes("carried")) {
-  await import("../../src/lib/terminalPages");
-  await takeCarried();
-}
+if (location.search.includes("carried")) await takeCarried();
 const { colors, style } = appearanceNow();
 const theme = themeFrom(colors, style);
 const { Window } = await import("../../src/window/Window");

@@ -6,6 +6,9 @@ import type { Snapshot } from "./protocol";
 
 // Keys and value schemas are an explicit frontend handoff contract, independent of hook order.
 const values: Record<string, unknown> = structuredClone(connection?.snapshot?.values ?? {});
+// Older running fronts can hand over URL history and hidden pane IDs during a live update.
+delete values["canvas.pages"];
+delete values["canvas.hidden"];
 const readers = new Map<string, () => unknown | Promise<unknown>>();
 export function readOnSnapshot(key: string, read: () => unknown | Promise<unknown>): () => void {
   readers.set(key, read);

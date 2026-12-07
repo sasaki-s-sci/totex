@@ -35,6 +35,7 @@ import {
 import type { Repository } from "../types/git";
 import { SshPassword } from "./SshPassword";
 import { useFolderRoots } from "./useFolderRoots";
+import { useSwitchMotion } from "./useSwitchMotion";
 import { useWindowBoot } from "./useWindowBoot";
 import { useWindowMenus } from "./useWindowMenus";
 import { WindowControls } from "./WindowControls";
@@ -61,6 +62,17 @@ export function Window() {
   const terminal =
     sessions.sessions.find((one) => one.id === sessions.selected) ??
     sessions.sessions.find((one) => canvasOf(one) === current?.id);
+  useSwitchMotion(
+    ".session-canvas:not([hidden])",
+    current?.id,
+    current ? tabs.tabs.indexOf(current) : -1,
+  );
+  useSwitchMotion(
+    '#cli-sidebar [data-terminal-shown="true"]',
+    terminal?.id,
+    terminal ? tabs.tabs.findIndex((tab) => tab.id === canvasOf(terminal)) : -1,
+    terminal ? tabs.terminals.indexOf(terminal) : -1,
+  );
   useResumeRuntime(sessions);
 
   const { workspace, folders: graphed } = useWorkspaces(folders.roots);
@@ -187,20 +199,10 @@ export function Window() {
           homes={homes}
           branches={branches}
           onDeletePane={deletePane}
-          layout={
-            current
-              ? {
-                  id: current.id,
-                  terminalId: terminal?.id,
-                  panes: canvas.canvases[current.id]?.panes ?? [],
-                  hidden: canvas.hidden[current.id] ?? [],
-                  setHidden: (paneId, hidden) => canvas.setPaneHidden(current.id, paneId, hidden),
-                  tree: canvas.layouts[current.id],
-                  arrange: (tree) => canvas.arrange(current.id, tree),
-                  change: (update) => canvas.change(current.id, update),
-                  refresh: () => canvas.refresh(current.id),
-                }
-              : null
+          onRefreshCanvas={
+            current && canvas.canvases[current.id]?.panes.some((pane) => pane.kind !== "empty")
+              ? () => void canvas.refresh(current.id)
+              : undefined
           }
         />
 

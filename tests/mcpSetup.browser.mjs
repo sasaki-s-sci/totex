@@ -95,7 +95,7 @@ async function installSetupNative(page) {
           fixture.port = 26374;
           return structuredClone(replies[args.cwd]);
         }
-        if (cmd.startsWith("mcp_") && cmd !== "mcp_reports")
+        if (cmd.startsWith("mcp_"))
           throw new Error("Unexpected MCP credential or registration request");
         if (cmd === "plugin:clipboard-manager|write_text") {
           if (fixture.refuseCopy) throw new Error("Clipboard unavailable");
@@ -115,7 +115,6 @@ async function installSetupNative(page) {
             "canvas_read",
             "pty_doing",
             "pty_standing",
-            "mcp_reports",
             "list_roots",
             "describe_folders",
             "git_readings",
@@ -297,9 +296,6 @@ export async function verifyMcpSetup(page, base = "http://127.0.0.1:18422") {
 
     await switchTerminal(page, 2, "mcp-wsl");
     await assertCommand(page, replies.wsl.environment, replies.wsl.commands.codex);
-    const header = page.locator("#cli-sidebar .session-terminal:not([hidden]) .page__header");
-    assert.equal(await header.locator(".terminal-heading__folder").textContent(), "project");
-    assert.equal(await header.locator(".page__terminal-numbers").textContent(), "2");
     assert.equal(await enabledCheckbox(page).isChecked(), true, "ON applies to another folder");
     await page.setViewportSize({ width: 720, height: 1000 });
     await page.waitForFunction(() => {
@@ -356,9 +352,6 @@ export async function verifyMcpSetup(page, base = "http://127.0.0.1:18422") {
     await savedEnabled(page, true);
     await assertCommand(page, replies.local.environment, replies.local.commands.codex);
 
-    assert.equal(await header.locator(".terminal-heading__folder").textContent(), "local");
-    assert.equal(await header.locator(".page__terminal-numbers").textContent(), "1");
-
     const state = await page.evaluate(async () => {
       const fixture = window.mcpSetupFixture;
       return {
@@ -390,9 +383,7 @@ export async function verifyMcpSetup(page, base = "http://127.0.0.1:18422") {
     assert.ok(
       state.calls
         .filter(({ cmd }) => cmd.startsWith("mcp_"))
-        .every(({ cmd }) =>
-          ["mcp_setup", "mcp_serving", "mcp_serve", "mcp_stop", "mcp_reports"].includes(cmd),
-        ),
+        .every(({ cmd }) => ["mcp_setup", "mcp_serving", "mcp_serve", "mcp_stop"].includes(cmd)),
       "Setup never reads credentials or asks the backend to register Codex",
     );
     await page.reload();

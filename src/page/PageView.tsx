@@ -104,7 +104,6 @@ function TerminalPage({
       kind="cli-page"
       name={name}
       heading={placement === "sidebar" ? (heading ?? false) : undefined}
-      title={displayPath(session.cwd)}
       keepMounted
       toolsAtSide={placement === "canvas"}
       leading={placement === "canvas" && <PageNumber id={terminalPageId(session.id)} name={name} />}

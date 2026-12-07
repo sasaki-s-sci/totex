@@ -55,7 +55,6 @@
 .monitor-badge__row[data-status="running"],
 .monitor-role[data-status="running"],
 .monitor-state[data-status="running"],
-.monitor-state[data-status="loading"],
 .monitor-agent[data-status="running"],
 .monitor-history__row[data-status="running"] {
   color: var(--mui-palette-info-main);

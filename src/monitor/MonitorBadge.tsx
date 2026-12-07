@@ -28,8 +28,8 @@ function summaryOf(
 }
 
 /** Running spins, asking asks and failing crosses; the colour comes from `data-status`. */
-export function StatusIcon({ status }: { status: string }) {
-  if (status === "running" || status === "loading")
+function StatusIcon({ status }: { status: string }) {
+  if (status === "running")
     return (
       <svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13" className="monitor-spin">
         <circle

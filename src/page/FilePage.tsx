@@ -37,7 +37,6 @@ import { Page } from "./Page";
 import { PageNumber } from "./PageNumber";
 import { usePageWorkspace } from "./PageWorkspace";
 import { filePageId, type PagePlacement } from "./placement";
-import { TerminalList } from "./TerminalList";
 
 // `MAX_FILE_HEAD` in src-tauri/src/fs_browse.
 const HEAD_KB = 64;
@@ -168,7 +167,7 @@ export function FilePage({
       name={fileTitle === "path" ? displayPath(data.path) : data.name}
       title={displayPath(data.path)}
       toolsAtSide={placement === "canvas" && data.view !== "settings"}
-      heading={placement === "sidebar" && data.view !== "settings" ? <TerminalList /> : undefined}
+      heading={placement === "sidebar" && data.view !== "settings" ? false : undefined}
       leading={placement === "canvas" && <PageNumber id={pageId} name={data.name} />}
       collapsed={placement === "canvas" && data.collapsed}
       pinned={placement === "canvas" && data.pinnedAt !== null}

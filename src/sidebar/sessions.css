@@ -18,6 +18,10 @@
   visibility: hidden;
   pointer-events: none;
 }
+.session-terminal [data-terminal-shown="true"] {
+  /* Chromium can keep the previous inherited visibility after an interrupted animation. */
+  visibility: visible;
+}
 .session-terminal-empty {
   display: flex;
   height: 100%;
@@ -29,23 +33,6 @@
   font-size: 12px;
   text-align: center;
   padding: 16px;
-}
-
-.terminal-heading {
-  display: grid;
-  grid-template-columns: fit-content(25%) max-content max-content minmax(0, 1fr);
-  gap: 8px;
-}
-.terminal-heading .page__terminal-numbers {
-  font: inherit;
-}
-.terminal-heading__status {
-  color: var(--mui-palette-text-secondary);
-  pointer-events: auto;
-}
-.terminal-heading__status svg {
-  width: 1.2em;
-  height: 1.2em;
 }
 
 .session-terminal .page__window-controls,

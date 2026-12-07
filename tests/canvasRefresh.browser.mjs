@@ -32,7 +32,7 @@ export async function verifyCanvasRefresh(page, base = "http://127.0.0.1:18426")
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${base}/tests/fixtures/pages.html?canvas&grouped&onlyterminals`);
   const refresh = page.getByRole("button", { name: "Refresh canvas pages", exact: true });
-  const trash = page.locator("[data-layout-trash]");
+  const trash = page.locator("[data-folder-trash]");
   const editor = page.getByRole("textbox", { name: "note.txt", exact: true });
   await editor.waitFor();
   await page.locator('[data-canvas-pane="picture"] [role="alert"]').waitFor();
@@ -55,43 +55,18 @@ export async function verifyCanvasRefresh(page, base = "http://127.0.0.1:18426")
     page.evaluate(() =>
       [
         ...document.querySelectorAll(
-          "#folder-sidebar button, .layout-bounds, .session-canvas:not([hidden]) > [data-canvas-pane]",
+          "#folder-sidebar button, .session-canvas:not([hidden]) > [data-canvas-pane]",
         ),
       ].map((element) => element.getBoundingClientRect().toJSON()),
     );
-  const beforeDrag = await layout();
-  const mini = page.locator('[data-layout-pane="live"]');
-  const from = await mini.boundingBox();
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(trashBox.x + 12, trashBox.y + 12, { steps: 8 });
-  await page.locator("[data-layout-trash][data-over]").waitFor();
-  assert.deepEqual(await layout(), beforeDrag, "Trash feedback never moves the toolbar or pages");
-  const feedback = await trash.evaluate((element) => ({
-    outline: getComputedStyle(element).outlineStyle,
-    background: getComputedStyle(element.querySelector("button")).backgroundColor,
-  }));
-  assert.equal(feedback.outline, "none");
-  assert.notEqual(feedback.background, "rgba(0, 0, 0, 0)");
-  const button = await trash.locator("button").elementHandle();
-  await trash.locator("path").first().dispatchEvent("dragleave", { relatedTarget: button });
-  assert.equal(
-    await trash.getAttribute("data-over"),
-    "true",
-    "Moving within the icon keeps feedback",
-  );
-  await page.keyboard.press("Escape");
-  await page.mouse.up();
-  assert.equal(await trash.getAttribute("data-over"), null);
-  assert.deepEqual(await layout(), beforeDrag);
-
   const grip = page.locator('.session-canvas:not([hidden]) [data-canvas-resize="columns"]').first();
-  const miniatureStyle = await mini.getAttribute("style");
+  const initialWidth = (await page.locator('[data-canvas-pane="live"]').boundingBox()).width;
   await grip.focus();
   await page.keyboard.press("ArrowRight");
   await page.waitForFunction(
-    (style) => document.querySelector('[data-layout-pane="live"]').getAttribute("style") !== style,
-    miniatureStyle,
+    (width) =>
+      document.querySelector('[data-canvas-pane="live"]').getBoundingClientRect().width > width,
+    initialWidth,
   );
   const beforeRefresh = await layout();
   const sizes = await page.evaluate(() => localStorage.getItem("totex.canvas.sizes.terminal-one"));
@@ -162,7 +137,6 @@ export async function verifyCanvasRefresh(page, base = "http://127.0.0.1:18426")
     failedSaveRetainsPages: true,
     keyboard: true,
     emptyDisabled: true,
-    stableTrashFeedback: true,
     layoutRetained: true,
     failedImageRetry: true,
   };

@@ -151,10 +151,6 @@ export async function installCanvasNative(page) {
       },
       async invoke(cmd, args = {}) {
         window.pageCalls.push({ cmd, args });
-        if (cmd === "canvas_snapshot") {
-          if (window.pageCaptureSnapshot) return window.pageCaptureSnapshot();
-          throw new Error("No webview capture in this fixture");
-        }
         if (cmd === "mcp_setup")
           return {
             commands: {
@@ -247,7 +243,6 @@ export async function installCanvasNative(page) {
           close();
           return null;
         }
-        if (cmd === "mcp_reports") return structuredClone(window.pageReports ?? []);
         if (cmd === "pty_standing")
           return (
             window.pageStanding ??

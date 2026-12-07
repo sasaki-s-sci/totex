@@ -8,7 +8,7 @@ export type { SelectionEntry } from "../../lib/fileSelection";
 export const PICK_ROW = "data-pick-row";
 export const PICK_DIRECTORY = "data-pick-directory";
 
-export function useSelection(scope: string, reveal?: { path: string }) {
+export function useSelection(scope: string) {
   const [selected, setSelected] = useState<readonly SelectionEntry[]>([]);
   const anchor = useRef<string | null>(null);
   const pane = useRef<HTMLElement | null>(null);
@@ -42,30 +42,6 @@ export function useSelection(scope: string, reveal?: { path: string }) {
     });
     return () => observer.disconnect();
   }, [scope]);
-
-  useEffect(() => {
-    const node = pane.current;
-    if (!node || !reveal) return;
-    let frame = 0;
-    const focus = () => {
-      const row = node.querySelector<HTMLElement>(`[${PICK_ROW}="${CSS.escape(reveal.path)}"]`);
-      if (!row) return;
-      observer.disconnect();
-      setSelected([{ path: reveal.path, isDir: row.getAttribute(PICK_DIRECTORY) === "true" }]);
-      anchor.current = reveal.path;
-      frame = requestAnimationFrame(() => {
-        row.scrollIntoView({ block: "nearest" });
-        row.focus({ preventScroll: true });
-      });
-    };
-    const observer = new MutationObserver(focus);
-    observer.observe(node, { childList: true, subtree: true });
-    focus();
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-    };
-  }, [reveal]);
 
   function pick({ path, isDir }: SelectionEntry, event: MouseEvent<HTMLElement>) {
     const entry = { path, isDir };

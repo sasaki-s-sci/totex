@@ -24,12 +24,12 @@ async function showTerminal(page, number, id) {
 
 async function holdCanvas(page) {
   await page.keyboard.down("Control");
-  await page.keyboard.down("Space");
+  await page.keyboard.down("Tab");
   await page.locator('[data-session-canvas][data-selecting="true"]').waitFor();
 }
 
 async function releaseCanvas(page) {
-  await page.keyboard.up("Space");
+  await page.keyboard.up("Tab");
   await page.keyboard.up("Control");
   await page.waitForFunction(
     () =>
@@ -116,10 +116,8 @@ async function assertSingleTerminalViews(page) {
     0,
   );
   assert.equal(
-    await page
-      .locator("#cli-sidebar .session-terminal:not([hidden]) .page__header .page__terminal-list")
-      .count(),
-    0,
+    await page.locator("#cli-sidebar .session-terminal:not([hidden]) .page__header").innerText(),
+    "",
     "Terminal navigation lives in the canvas tabs",
   );
   assert.equal(
@@ -226,7 +224,7 @@ async function verifyCanvasEditing(page) {
   await page.getByRole("menuitem", { name: "Remove pane", exact: true }).waitFor();
   assert.equal(await page.locator(".canvas-menu-name").innerText(), "live");
   assert.equal(await page.locator(".canvas-menu-path").innerText(), "http://127.0.0.1:18424/live");
-  await page.keyboard.up("Space");
+  await page.keyboard.up("Tab");
   await page.keyboard.up("Control");
   await page.getByRole("menuitem", { name: "Remove pane", exact: true }).waitFor();
   assert.equal(await first.locator("[data-canvas-pane]").count(), before.panes);
@@ -250,6 +248,14 @@ async function verifyCanvasEditing(page) {
       document.querySelector('[data-session-canvas="terminal-one"] [data-selected]')?.dataset
         .canvasPane !== "live",
   );
+  const highlighted = first.locator("[data-selected]");
+  assert.equal(await highlighted.evaluate((pane) => pane === document.activeElement), true);
+  assert.equal(
+    await highlighted
+      .locator(".canvas-select-cover")
+      .evaluate((cover) => getComputedStyle(cover).borderTopStyle),
+    "solid",
+  );
   await page.keyboard.press("ArrowLeft");
   await page.waitForFunction(
     () =>
@@ -267,7 +273,7 @@ async function verifyCanvasEditing(page) {
   assert.equal(
     await page.evaluate(() => window.pageCalls.filter(({ cmd }) => cmd === "pty_write").length),
     before.writes,
-    "Canvas shortcuts never send Control+Space, arrows, A or X to the shell",
+    "Canvas shortcuts never send Control+Tab, arrows, A or X to the shell",
   );
   await page.keyboard.press("ArrowRight");
   await page.waitForFunction(
@@ -279,6 +285,12 @@ async function verifyCanvasEditing(page) {
     blank,
     "Arrows return to the terminal as soon as the chord is released",
   );
+  await holdCanvas(page);
+  await page.keyboard.up("Control");
+  await first.locator(".canvas-select-cover").first().waitFor({ state: "detached" });
+  assert.equal(await highlighted.evaluate((pane) => pane === document.activeElement), false);
+  await page.keyboard.up("Tab");
+
   const transfer = await page.evaluateHandle(() => {
     const data = new DataTransfer();
     data.setData("application/x-totex-file", "/tmp/dropped.txt");
@@ -560,7 +572,7 @@ async function runCanvasChecks(page, base, checks, query = "") {
     assert.deepEqual(errors, [], "Canvas workflows produce no unhandled browser errors");
     return checks.map((check) => check.name).join(", ");
   } finally {
-    await page.keyboard.up("Space");
+    await page.keyboard.up("Tab");
     await page.keyboard.up("Shift");
     await page.keyboard.up("Control");
     page.off("pageerror", report);

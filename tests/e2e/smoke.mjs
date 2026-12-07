@@ -92,7 +92,7 @@ export async function smoke(browser, repository, step) {
     assert.equal((await browser.$$("#cli-sidebar .xterm")).length, 1);
     assert.equal(await browser.$('.canvas-tab [role="tab"]').getAttribute("title"), repository);
     assert.equal(await browser.$('.canvas-tab-terminals [aria-pressed="true"]').getText(), "1");
-    assert.equal((await browser.$$("#cli-sidebar .page__terminal-list")).length, 0);
+    assert.equal(await browser.$("#cli-sidebar .session-terminal .page__header").getText(), "");
     await click(`${terminal} .xterm-screen`);
   });
 
@@ -251,7 +251,7 @@ export async function smoke(browser, repository, step) {
     );
   });
 
-  await step("Ctrl+Space中だけ表示枠を削除し、ファイルとターミナルを保つ", async () => {
+  await step("Ctrl+Tab中だけ表示枠を削除し、ファイルとターミナルを保つ", async () => {
     await click(`${terminal} .xterm-screen`);
     await browser.performActions([
       {
@@ -259,10 +259,10 @@ export async function smoke(browser, repository, step) {
         id: "terminal-keyboard",
         actions: [
           { type: "keyDown", value: "\uE009" },
-          { type: "keyDown", value: " " },
+          { type: "keyDown", value: "\uE004" },
           { type: "keyDown", value: "x" },
           { type: "keyUp", value: "x" },
-          { type: "keyUp", value: " " },
+          { type: "keyUp", value: "\uE004" },
           { type: "keyUp", value: "\uE009" },
         ],
       },

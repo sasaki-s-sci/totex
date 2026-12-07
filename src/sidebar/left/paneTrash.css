@@ -1,0 +1,24 @@
+[data-folder-trash] {
+  flex: none;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}
+[data-folder-trash][data-over] > button {
+  background: var(--mui-palette-error-main);
+  color: var(--mui-palette-error-contrastText);
+  opacity: 1;
+}
+[data-folder-trash] g {
+  transform-origin: 5px 6.5px;
+  transition: transform 120ms ease-out;
+}
+[data-folder-trash][data-over] g {
+  transform: translateY(-1px) rotate(-18deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-folder-trash] g {
+    transition: none;
+  }
+}

@@ -134,7 +134,7 @@ async function openPlaces(page, base, query = "") {
           [
             "canvas_read",
             "pty_doing",
-            "mcp_reports",
+            "pty_standing",
             "list_roots",
             "describe_folders",
             "update_standing",
@@ -322,7 +322,7 @@ export async function verifySidebarPaneTrash(page, base = "http://127.0.0.1:1842
   const repository = sidebar.locator('[data-folder-pane="2"]');
   const folderGrip = folder.locator('[draggable="true"]').first();
   const repositoryGrip = repository.locator('[draggable="true"]').first();
-  const trash = sidebar.locator("[data-layout-trash]");
+  const trash = sidebar.locator("[data-folder-trash]");
   await folderGrip.waitFor();
   await repositoryGrip.waitFor();
 
@@ -342,10 +342,22 @@ export async function verifySidebarPaneTrash(page, base = "http://127.0.0.1:1842
   await page.mouse.move(from.x + from.width / 2 + 6, from.y + from.height / 2, { steps: 3 });
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2);
-  await sidebar.locator("[data-layout-trash][data-over]").waitFor();
+  await sidebar.locator("[data-folder-trash][data-over]").waitFor();
+  assert.deepEqual(await trash.boundingBox(), to, "Drag feedback keeps the toolbar in place");
+  assert.notEqual(
+    await trash.getByRole("button").evaluate((button) => getComputedStyle(button).backgroundColor),
+    "rgba(0, 0, 0, 0)",
+  );
+  await trash
+    .locator("path")
+    .first()
+    .dispatchEvent("dragleave", {
+      relatedTarget: await trash.getByRole("button").elementHandle(),
+    });
+  assert.equal(await trash.getAttribute("data-over"), "true");
   await page.keyboard.press("Escape");
   await page.mouse.up();
-  await sidebar.locator("[data-layout-trash][data-over]").waitFor({ state: "detached" });
+  await sidebar.locator("[data-folder-trash][data-over]").waitFor({ state: "detached" });
   assert.equal(await folder.count(), 1, "Cancelling the drag retains the folder pane");
   assert.equal(await page.evaluate(() => window.nativePlaces.length), 2);
 

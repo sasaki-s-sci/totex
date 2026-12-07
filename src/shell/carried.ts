@@ -1,4 +1,4 @@
-/** Workspace roots, sidebar explorers and collected pages that survive closing the process. */
+/** Workspace roots, sidebar explorers and canvas tabs that survive closing the process. */
 // Named for the update it was first kept for; a program before this one still writes it there.
 export const CARRIED = "totex.relaunch";
 
@@ -7,10 +7,8 @@ export const CARRIES = [
   "window.roots",
   "window.foldersOpen",
   "folders.panes",
-  "canvas.pages",
   "canvas.tabs",
   "canvas.active",
-  "canvas.hidden",
 ] as const;
 
 /** The document to keep: only the carried keys this front holds. */

@@ -1,4 +1,4 @@
-import { dropEdge, type Edge } from "../canvas/layout";
+import { dropEdge } from "../canvas/layout";
 import type { FileDropContext } from "./filePreview";
 
 type Point = { x: number; y: number };
@@ -15,15 +15,13 @@ export function canvasDropTarget(target: Element | null, at: Point): CanvasDrop 
       host: canvas ?? target,
     };
   }
-  const miniature = target?.closest<HTMLElement>(".layout-bounds");
   const canvas =
-    miniature?.querySelector<HTMLElement>(".layout-map") ??
     target?.closest<HTMLElement>("[data-session-canvas]") ??
     target?.closest<HTMLElement>(".terminal-canvases");
   if (!canvas) return null;
-  const sessionId = miniature ? canvas.dataset.layoutCanvas : canvas.dataset.sessionCanvas;
+  const sessionId = canvas.dataset.sessionCanvas;
   if (!sessionId) return { context: {}, host: canvas };
-  const selector = miniature ? "[data-layout-pane]" : "[data-canvas-pane]:not([hidden])";
+  const selector = "[data-canvas-pane]";
   // Divider handles sit above pane edges, so resolve the pane underneath by position too.
   const pane =
     target?.closest<HTMLElement>(selector) ??
@@ -37,22 +35,20 @@ export function canvasDropTarget(target: Element | null, at: Point): CanvasDrop 
       );
     });
   const expanded = pane?.querySelector("dialog[open]");
-  const edgeAt = (element: Element, band: number): Edge | null => {
+  const edgeAt = (element: Element) => {
     const rect = element.getBoundingClientRect();
-    return dropEdge(at.x - rect.left, at.y - rect.top, rect.width, rect.height, band);
+    return dropEdge(at.x - rect.left, at.y - rect.top, rect.width, rect.height, 24);
   };
-  const outerEdge =
-    !expanded && ((miniature && edgeAt(miniature, 4)) || edgeAt(canvas, miniature ? 4 : 24));
+  const outerEdge = !expanded && edgeAt(canvas);
   if (outerEdge) return { context: { sessionId, edge: outerEdge }, host: canvas };
   const host = expanded ?? pane ?? canvas;
-  const edge = pane ? (edgeAt(host, miniature ? 12 : 24) ?? undefined) : undefined;
-  const kind = miniature ? pane?.dataset.layoutKind : pane?.dataset.canvasKind;
+  const edge = pane ? (edgeAt(host) ?? undefined) : undefined;
   // A filled page owns its center; only its edges add another page.
-  if (pane && !edge && kind !== "empty") return null;
+  if (pane && !edge && pane.dataset.canvasKind !== "empty") return null;
   return {
     context: {
       sessionId,
-      paneId: miniature ? pane?.dataset.layoutPane : pane?.dataset.canvasPane,
+      paneId: pane?.dataset.canvasPane,
       replace: false,
       edge,
     },

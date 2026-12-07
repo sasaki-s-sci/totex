@@ -1,4 +1,4 @@
-//! The user's current task, expressed by its agent in the terminal header.
+//! The user's current task, reported by the agent for this terminal.
 
 use serde_json::{Value, json};
 
@@ -8,7 +8,7 @@ use crate::monitor::Status;
 pub fn tool() -> Value {
     json!({
         "name": "terminal",
-        "description": "Set this terminal's current work title in the right sidebar header. Write in the user's language and perspective: name the user-requested target and concrete change, with the current phase. For example: サイドバーから要約欄を削除中, then 要約欄の削除を検証中, then 要約欄を削除済み. Reflect the latest user instruction and its scope; avoid generic labels such as xxxの情報を表示, 作業中, agent names or internal implementation steps that obscure the requested outcome. Update when work begins, the user's request changes, the phase changes or work finishes; do not claim completion early. Identity is automatic, even when terminals share a canvas; never ask for a terminal ID. Omitted fields stay unchanged; {} reads the current values. An empty title clears it. The status field is a legacy agent report; the sidebar status icon uses coding-agent lifecycle hooks, independently of this report.",
+        "description": "Set this terminal's current work title. Write in the user's language and perspective: name the user-requested target and concrete change, with the current phase. For example: サイドバーから要約欄を削除中, then 要約欄の削除を検証中, then 要約欄を削除済み. Reflect the latest user instruction and its scope; avoid generic labels such as xxxの情報を表示, 作業中, agent names or internal implementation steps that obscure the requested outcome. Update when work begins, the user's request changes, the phase changes or work finishes; do not claim completion early. Identity is automatic, even when terminals share a canvas; never ask for a terminal ID. Omitted fields stay unchanged; {} reads the current values. An empty title clears it. The status field records the agent's reported state.",
         "inputSchema": {
             "type": "object",
             "properties": {

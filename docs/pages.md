@@ -3,7 +3,8 @@
 Each canvas tab belongs to a folder and can contain several terminals that share
 its panes. The center displays the selected canvas, filling the available area
 with panes separated by straight lines. The header shows canvas names and terminal
-numbers; the right sidebar displays the selected terminal's output and chat input.
+numbers. Each tab grows to fit its terminal buttons, and the tab row scrolls
+horizontally when needed. The right sidebar displays the selected terminal's output and chat input.
 The same folder can have several independent canvases.
 
 Hold Ctrl+Shift to offer folders for a new canvas. Up/Down choose a folder;
@@ -20,8 +21,10 @@ Explorer entries use ordinary folder/file icons. The placement control is an
 outline circle before placement and a filled circle after it. Ignored entries dim
 both text and icons unless a Git change needs to be highlighted.
 
-Switching terminals changes the canvas and terminal together. Each terminal has
-one xterm instance and keeps its DOM renderer; returning to it redraws the current
+Switching canvases moves the incoming canvas and terminal horizontally in tab
+order. Switching terminals within one canvas moves the terminal vertically and
+keeps the canvas in place. Reduced motion makes both switches immediate.
+Each terminal keeps one xterm instance and its DOM renderer. Returning to it redraws the current
 buffer without changing the PTY size or asking the application to redraw. Inactive
 canvases remain mounted, so an iframe's DOM, JavaScript state and scroll position
 survive a terminal switch. A full page reload or replacing the iframe URL can
@@ -31,38 +34,21 @@ Drag a boundary between canvas panes to change their relative widths or heights.
 The proportions are retained per terminal. Focus a boundary and use arrow keys
 for keyboard resizing; Escape cancels a drag.
 
-Right-click a sidebar layout preview, or focus it and press Shift+F10, to see its
-path or URL with a copy icon at the right edge, followed by open, remove and hide.
-Open sends URLs to the browser and selects files in the left folder sidebar,
-scrolling to the file even when it is beyond the first batch of rows. Selection
-highlights leave the layout unchanged. Hiding keeps the editor draft
-or live page mounted while the other panes fill the available space. A permanent
-strip below the layout spans the full folder-column width, separate from the preview
-frame. It holds hidden resources in the order they were hidden,
-using a small format or web icon and a three-character label. Hover for the full
-name, click to restore, or right-click for open, show, remove and copy actions. Hidden
-choices belong to each canvas and survive restarting the app. Removing a hidden
-resource still saves edited files first and never deletes the source file.
-Drag a layout preview into the strip to hide it, or drag a hidden item back into
-the layout to show it. Dropping at an edge previews and applies that split. An
-empty layout also accepts hidden items; Escape cancels either drag.
-Hidden items also drag directly to the sidebar's trash icon, without showing
-them first. Removal saves edited files first and leaves the source file intact.
+Panes hidden in an earlier version are visible in the main canvas after updating.
 
 Removing a pane preserves the current splits and resized divider proportions.
 Its sibling pane or sibling group fills the removed branch; other branches stay
-in place. The canvas and miniature animate the expansion for 300ms, or apply it
+in place. The canvas animates the expansion for 300ms, or apply it
 immediately when reduced motion is enabled. Live content remains mounted.
 
-Cards inserted by the selected terminal have blue edges in the canvas, layout
-map and hidden strip. Collected URL cards use their emitting terminal. Switching
+Cards inserted by the selected terminal have blue edges in the canvas. Switching
 terminals changes only the color, retaining layout and live content. The service
 assigns each new pane's `terminalId` from the authenticated writing terminal and
 keeps it through later edits and rearrangements. Supplied attribution cannot
 replace the stored owner. Old cards with no recorded owner remain neutral.
 This requires updating the terminal service as well as the frontend.
 
-In the native window, URL-card clicks, terminal links and URL input check the
+In the native window, opening a terminal link or entering a URL checks the
 page's response headers before inserting a pane. A blocked frame policy or
 cross-origin redirect opens the external browser and leaves the canvas unchanged.
 The check sends no browser cookies or credentials and does not read the body.
@@ -84,23 +70,23 @@ behavior; local development servers retain their startup retry and error view.
 | Choose a folder for a new canvas | Hold Ctrl+Shift and use Up/Down |
 | Create a new canvas and terminal | Ctrl+Shift+A (or Enter while a folder is offered) |
 | Close the current canvas and all its terminals | Ctrl+Shift+X |
-| Select a canvas pane | Hold Ctrl+Space and use the arrows |
-| Add an empty pane | Ctrl+A while holding Ctrl+Space |
-| Remove the selected pane | Ctrl+X while holding Ctrl+Space |
+| Select a canvas pane | Hold Ctrl+Tab and use the arrows |
+| Add an empty pane | Ctrl+A while holding Ctrl+Tab |
+| Remove the selected pane | Ctrl+X while holding Ctrl+Tab |
 | Open the selected pane's menu | Shift+F10 or the Context Menu key |
-| Resume typing in the terminal | Release Space or Ctrl |
+| Resume typing in the terminal | Release Tab or Ctrl |
 | Toggle a focused text file's raw/preview view | Ctrl+Shift+V |
 
-Canvas control is active only while Ctrl+Space is held. Releasing it returns
-focus to the current terminal. Removing a pane removes its display, not its
+While Ctrl+Tab is held, the selected pane has a tinted overlay and an inset border.
+Arrow keys move the highlight to the neighboring pane in that direction.
+Releasing either key returns focus to the current terminal. Removing a pane removes its display, not its
 source file. An edited file must save successfully before its pane or terminal
 can be closed. Right-click a pane to see its file name and path (or served URL),
 **Expand**, **Add pane** and **Remove pane**. **Open URL** supplies a borderless
 address field; clicking a terminal URL opens it in that terminal's canvas.
-Empty canvases and panes collect URLs emitted by known shell commands, grouped
-by the terminal numbers in the header. Clicking a URL card opens it in the canvas;
-right-click or Shift+F10 offers the same canvas, browser and copy actions as a
-terminal URL. Terminal file paths also retain their Open and Copy actions.
+Terminal URLs have canvas, browser and copy actions in their context menu.
+Terminal file paths also offer Open and Copy. Empty panes stay blank until content
+is explicitly opened or added.
 
 **Expand** opens the existing file or preview in an overlay. Its editor, iframe
 and media player remain mounted in place, retaining drafts, application state and
@@ -111,7 +97,7 @@ application, use the overlay's **Close** button.
 
 HTML previews and served applications forward right-clicks to the same canvas
 menu through the native window's frame bridge. Left clicks, scrolling, selection
-and application input keep their normal behavior. From the terminal, Ctrl+Space
+and application input keep their normal behavior. From the terminal, Ctrl+Tab
 and Shift+F10 also open the selected pane's menu. A menu opened during held
 selection remains usable after releasing the chord.
 
@@ -235,18 +221,6 @@ Update when work starts, the user's request or work phase changes, and work ends
 For example, change the title to “要約欄の削除を検証中” during verification and
 “要約欄を削除済み” only after completion. Keep distinguishing context first;
 generic labels such as “情報を表示” do not describe the user's task.
-The selected terminal's right sidebar header shows folder name, terminal number,
-status icon and work title in that order. There are no separate name, summary or
-update-time rows. Text shares one size and follows the text-size setting. Long
-folder names and titles truncate with full text in tooltips. Running uses an
-animated SVG; reduced motion keeps it static. Other status icons are static.
-Closing the sidebar pauses reads; reopening it fetches current data.
-The UI reads CLI screen and foreground-process state once a second, independently
-of the optional monitor, and prefers that state over the MCP report. An idle agent
-process does not count as running work. When CLI state is unavailable, the report
-supplies the status; the status tooltip identifies the source. CLI recognition
-depends on the existing prompt/screen detectors and is not a guarantee for every
-CLI or remote environment.
 
 These updates use the same conversation identity checks as `canvas`, but belong
 to the individual terminal even when several terminals share a canvas. Reports
@@ -359,16 +333,9 @@ requires rebuilding the native window.
 
 `src/canvas/Canvas.tsx` renders the terminal canvases; `useCanvases.ts` synchronizes
 revisioned state with the service and guards edited files. `RightSidebar.tsx`
-owns the terminal index and single terminal views.
-`src-tauri/persistent/src/door/canvas.rs` owns the MCP tool and canonical canvas
+hosts the active terminal.
+`src-tauri/services/src/door/canvas.rs` owns the MCP tool and canonical canvas
 state; native `canvas_read` and `canvas_write` commands connect the window to it.
-The sidebar layout cards use `canvas_snapshot` to crop pixels from the existing
-webview. This includes live iframe state without running duplicate pages. The
-images are inert; only card arrangement and removal controls receive input.
-Snapshots refresh while the sidebar is visible and remain in memory.
-While a canvas boundary is dragged, its miniature keeps the previous image and
-geometry; both resume updating after the gesture so capture and sidebar rendering
-do not compete with the pages being resized.
 The refresh button beside the sidebar trash reloads the current canvas's contents
 after saving edited files. A failed save keeps every page mounted; refreshing keeps
 the layout and other canvases intact. The trash uses a filled button and an opening
@@ -424,18 +391,16 @@ and terminal routing through Codex thread identity.
 
 The terminal ordering, input and context-menu browser checks cover insertion,
 renumbering, long IME composition, URL/path actions and retained terminal state.
-`tests/canvasHidden.browser.mjs` covers hide/show menus and drags, the full-width
-strip, empty-layout restoration, edge placement, cancellation and retained content.
+`tests/canvasPages.browser.mjs` checks that terminal URLs stay in the terminal
+and that old URL lists are omitted when restoring and saving the workspace.
+`tests/canvasHidden.browser.mjs` checks that previously hidden panes are accessible on restart.
 `tests/canvasOwnership.browser.mjs` covers pre-insertion URL checks, browser failure,
 terminal attribution, blue edges, neutral legacy cards, geometry and retained frames.
 `tests/canvasLayoutActions.browser.mjs` covers stable split removal, resized tracks,
-sibling groups, animation and reduced motion, path/copy menus, browser opening,
-folder selection beyond the first batch of rows, stable highlights and failures.
-`tests/terminalInfo.browser.mjs` covers contextual work titles, animated status
-icons and reduced motion, automatic CLI state and reported fallback, hidden-sidebar
-refresh, failure recovery, plain-text rendering and retained terminal identity/focus.
-Native door tests cover metadata
-validation, partial updates, legacy compatibility and conversation isolation.
+sibling groups, animation and reduced motion.
+`tests/navigationMotion.browser.mjs` checks direction, interrupted transitions and reduced motion.
+The right sidebar tests cover collapsing the terminal, retaining its input and reopening it.
+Native door tests cover metadata validation, partial updates, legacy compatibility and conversation isolation.
 `tests/canvasDrop.browser.mjs` covers preview boundaries and application uploads;
 `tests/canvasResize.browser.mjs` covers pointer/keyboard resizing and cleanup.
 `tests/browserCanvas.browser.mjs` verifies the separate browser entry, pinned

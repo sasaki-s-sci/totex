@@ -117,7 +117,7 @@ export function fitSplit(tree: CanvasSplit, rects: Record<string, Rectangle>): C
     if (typeof node === "string") return { tree: node, rect: rects[node] };
     const a = visit(node.first);
     const b = visit(node.second);
-    // A hidden branch keeps its ratio; the visible sibling still contributes its bounds.
+    // Unmeasured branches keep their ratio until both siblings have bounds.
     if (!a.rect || !b.rect)
       return { tree: { ...node, first: a.tree, second: b.tree }, rect: a.rect ?? b.rect };
     const size = node.axis === "columns" ? "width" : "height";
@@ -140,24 +140,6 @@ export function fitSplit(tree: CanvasSplit, rects: Record<string, Rectangle>): C
     };
   };
   return visit(tree).tree;
-}
-
-export function dockSplit(
-  tree: CanvasSplit,
-  source: string,
-  edge: Edge,
-  target?: string,
-): CanvasSplit {
-  const rects = splitRects(tree);
-  if (
-    !Object.hasOwn(rects, source) ||
-    target === source ||
-    (target && !Object.hasOwn(rects, target))
-  )
-    return tree;
-  const rest = mapSplit(tree, (id) => (id === source ? null : id));
-  if (!rest) return tree;
-  return insertSplit(rest, source, edge, target);
 }
 
 /** Add new content at an edge without removing any existing pane. */

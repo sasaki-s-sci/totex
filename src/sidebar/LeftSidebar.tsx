@@ -1,7 +1,6 @@
 import { Alert, Box, Divider, Stack } from "@mui/material";
 import { type DragEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type LayoutBoxOptions, useLayoutBox } from "../canvas/useLayoutBox";
 import { createEntry, renameFile } from "../folder/api";
 import { DROP_INTO, folderUnder } from "../folder/dropInto";
 import { baseName, folderOf, isInside } from "../folder/format";
@@ -30,13 +29,14 @@ import {
 } from "./left/usePanes";
 import { useTerminalUsage } from "./left/useTerminalUsage";
 import { Sidebar, type Sizing } from "./Sidebar";
+import "./left/paneTrash.css";
 
 export type { FolderDestination, FolderGraph, Pane } from "./left/usePanes";
 
 const SIZING: Sizing = { min: 200, max: 560, initial: 288, storageKey: "totex.sidebarWidth" };
 
 export interface LeftSidebarProps {
-  layout?: LayoutBoxOptions | null;
+  onRefreshCanvas?: () => void;
   open: boolean;
   onClose: () => void;
   /** Where the panes stood last run. */
@@ -79,7 +79,7 @@ export function LeftSidebar({
   homes,
   branches,
   onDeletePane,
-  layout,
+  onRefreshCanvas,
 }: LeftSidebarProps) {
   const { t } = useTranslation();
   const { terminalUsage } = useAppSettings();
@@ -200,7 +200,7 @@ export function LeftSidebar({
   // A pane picked up by its header goes before the pane the pointer is over; the canvas draws its
   // places in the column's order, so it moves there too.
   const [carried, setCarried] = useState<number | null>(null);
-  const [slot, setSlot] = useState<number | null>(null);
+  const [slot, setSlot] = useState<number | "trash" | null>(null);
   const moving = (transfer: DataTransfer) => transfer.types.includes(PANE_DRAG_TYPE);
 
   function gripOf(id: number): PaneGrip {
@@ -229,18 +229,7 @@ export function LeftSidebar({
   const from = visible.findIndex((pane) => pane.id === carried);
   const marked = slot === null || slot === from || slot === from + 1 ? null : slot;
   const draggedPane = visible.find((pane) => pane.id === carried);
-  const layoutBox = useLayoutBox(
-    layout ?? null,
-    open,
-    draggedPane
-      ? () => {
-          setCarried(null);
-          setSlot(null);
-          deletePane(draggedPane);
-        }
-      : undefined,
-    panes.revealFile,
-  );
+  const trashLabel = t(draggedPane?.kind === "repository" ? "repository.remove" : "folder.remove");
 
   return (
     <Sidebar
@@ -326,11 +315,46 @@ export function LeftSidebar({
                 <SettingsMark />
               </MarkButton>
             )}
-            {layoutBox.trash}
+            <fieldset
+              aria-label={trashLabel}
+              data-folder-trash
+              data-over={slot === "trash" || undefined}
+              onDragOver={(event) => {
+                if (!draggedPane || !moving(event.dataTransfer)) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "move";
+                setSlot("trash");
+              }}
+              onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                  setSlot(null);
+              }}
+              onDrop={(event) => {
+                if (!draggedPane || !moving(event.dataTransfer)) return;
+                event.preventDefault();
+                setCarried(null);
+                setSlot(null);
+                deletePane(draggedPane);
+              }}
+            >
+              <MarkButton
+                label={trashLabel}
+                danger
+                disabled={!draggedPane}
+                onClick={() => draggedPane && deletePane(draggedPane)}
+              >
+                <Frame spill>
+                  <path d="M6.5 8.5 7.5 20h9l1-11.5M10 10v7M14 10v7" />
+                  <g>
+                    <path d="M5 6.5h14M9 6.5V4h6v2.5" />
+                  </g>
+                </Frame>
+              </MarkButton>
+            </fieldset>
             <MarkButton
               label={t("canvas.refreshPages")}
-              disabled={!layout?.panes.some((pane) => pane.kind !== "empty")}
-              onClick={() => void layout?.refresh()}
+              disabled={!onRefreshCanvas}
+              onClick={() => onRefreshCanvas?.()}
             >
               <Frame>
                 <path d="M19 10a7 7 0 1 0-1 7M19 4v6h-6" />
@@ -353,7 +377,6 @@ export function LeftSidebar({
       }
     >
       <RootsMenu {...panes} />
-      {layoutBox.box}
 
       <Box
         ref={panes.column}
@@ -454,12 +477,6 @@ export function LeftSidebar({
             ) : (
               <FolderPane
                 id={pane.id}
-                reveal={
-                  panes.revealedFile?.pane === pane.id &&
-                  folderOf(panes.revealedFile.path) === pane.path
-                    ? panes.revealedFile
-                    : undefined
-                }
                 path={pane.path}
                 open={pane.open}
                 graphed={pane.graphed}
