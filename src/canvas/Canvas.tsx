@@ -21,7 +21,13 @@ import { baseName } from "../folder/format";
 import { guardSessionClose } from "../hooks/useSessions";
 import { canvasDropTarget } from "../lib/canvasDrop";
 import { copyText } from "../lib/clipboard";
-import { type FileDropContext, hasFileDrag, mediaView, readFileDrag } from "../lib/filePreview";
+import {
+  type FileDropContext,
+  hasFileDrag,
+  mediaView,
+  previewView,
+  readFileDrag,
+} from "../lib/filePreview";
 import { OPEN_PAGE, type PageRequest } from "../lib/openPage";
 import { ZOOM_EVENT, type ZoomStep, zoomed, zoomKey } from "../lib/zoom";
 import { markdownPart, mediaPart, settingsPart } from "../parts";
@@ -32,6 +38,7 @@ import { LiveFrame } from "./LiveFrame";
 import { type CanvasSplit, paneGrid } from "./layout";
 import {
   adjacentPane,
+  type CanvasFileView,
   type CanvasGrid,
   type CanvasPane,
   insertFiles,
@@ -50,7 +57,9 @@ export type { CanvasProps } from "./CanvasProps";
 export type { BranchPick } from "./graphActions";
 
 const emptyPanes: CanvasPane[] = [];
-const makeFile = (path: string): CanvasPane => ({ id: crypto.randomUUID(), kind: "file", path });
+function htmlFile(pane?: CanvasPane): pane is Extract<CanvasPane, { kind: "file" }> {
+  return pane?.kind === "file" && previewView(pane.path) === "html";
+}
 
 export function Canvas({
   state,
@@ -90,7 +99,17 @@ export function Canvas({
               .elementFromPoint(request.at.x, request.at.y)
               ?.closest<HTMLElement>("[data-canvas-pane]")?.dataset.canvasPane
           : undefined);
-      const file = { ...makeFile(request.path), id: `file-${request.id}` };
+      const file: CanvasPane = {
+        id: `file-${request.id}`,
+        kind: "file",
+        path: request.path,
+        view:
+          request.view === "text"
+            ? "text"
+            : request.view === previewView(request.path)
+              ? "preview"
+              : undefined,
+      };
       keepFrontValue(`canvas.file.${id}/${file.id}`, request.id);
       void state
         .change(
@@ -130,6 +149,7 @@ export function Canvas({
           tree={state.layouts[session.id]}
           change={state.change}
           registerSave={state.registerSave}
+          saveSession={state.saveSession}
           refresh={state.refreshes[session.id] ?? 0}
           onNewTerminal={() => onNewTerminal(session)}
         />
@@ -163,6 +183,7 @@ type BoardProps = {
   tree?: CanvasSplit;
   change: ReturnType<typeof useCanvases>["change"];
   registerSave: ReturnType<typeof useCanvases>["registerSave"];
+  saveSession: ReturnType<typeof useCanvases>["saveSession"];
   refresh?: number;
   onNewTerminal?: () => void;
 };
@@ -177,6 +198,7 @@ export function SessionCanvas({
   tree,
   change,
   registerSave,
+  saveSession,
   refresh = 0,
   onNewTerminal,
 }: BoardProps) {
@@ -295,7 +317,7 @@ export function SessionCanvas({
   }, [id, members, shown, openPage, terminalId]);
   const open = useCallback(
     (path: string, context: FileDropContext) => {
-      const file = makeFile(path);
+      const file: CanvasPane = { id: crypto.randomUUID(), kind: "file", path };
       void change(
         id,
         (panes) =>
@@ -423,6 +445,15 @@ export function SessionCanvas({
     };
   }, [shown, add, remove]);
   const menuPane = panes.find((pane) => pane.id === menu?.paneId);
+  const setFileView = (file: Extract<CanvasPane, { kind: "file" }>, view: CanvasFileView) => {
+    void change(id, (panes) =>
+      panes.map((pane) =>
+        pane.id === file.id && pane.kind === "file" && pane.path === file.path
+          ? { ...pane, view }
+          : pane,
+      ),
+    ).catch(() => undefined);
+  };
   const menuPath =
     menuPane?.kind === "file"
       ? menuPane.path
@@ -465,7 +496,7 @@ export function SessionCanvas({
               ? event.target.closest<HTMLElement>("[data-canvas-pane]")?.dataset.canvasPane
               : undefined;
           const pane = panes.find((pane) => pane.id === paneId);
-          if (pane && pane.kind !== "empty") return;
+          if (pane && pane.kind !== "empty" && !htmlFile(pane)) return;
           select(paneId ?? null);
           setCopied(null);
           setMenu({ left: event.clientX, top: event.clientY, paneId });
@@ -497,6 +528,7 @@ export function SessionCanvas({
               rangeAnchor={range?.paneId === pane.id ? range : null}
               closeRange={() => setRange(null)}
               registerSave={(save) => registerSave(`${id}/${pane.id}`, save)}
+              onViewChange={pane.kind === "file" ? (view) => setFileView(pane, view) : undefined}
               replace={(update) => {
                 void change(id, (panes) =>
                   panes.map((one) => (one.id === pane.id ? update(one) : one)),
@@ -557,6 +589,19 @@ export function SessionCanvas({
             </IconButton>
           </MenuItem>
         ))}
+        {htmlFile(menuPane) &&
+          (["text", "preview"] as const).map((view) => (
+            <MenuItem
+              key={view}
+              disabled={(menuPane.view ?? "preview") === view}
+              onClick={() => {
+                setMenu(null);
+                setFileView(menuPane, view);
+              }}
+            >
+              {t(view === "text" ? "file.openAsText" : "file.openAsPreviewer")}
+            </MenuItem>
+          ))}
         {onNewTerminal && (
           <MenuItem
             onClick={() => {
@@ -567,11 +612,12 @@ export function SessionCanvas({
             {t("canvas.openTerminal")}
           </MenuItem>
         )}
-        {menuPane?.kind === "iframe" && (
+        {(menuPane?.kind === "iframe" || menuPane?.kind === "file") && (
           <MenuItem
-            onClick={() => {
-              reload((before) => ({ ...before, [menuPane.id]: (before[menuPane.id] ?? 0) + 1 }));
+            onClick={async () => {
               setMenu(null);
+              if (menuPane.kind === "file" && !(await saveSession(id, menuPane.id))) return;
+              reload((before) => ({ ...before, [menuPane.id]: (before[menuPane.id] ?? 0) + 1 }));
             }}
           >
             {t("canvas.reloadPage")}
@@ -741,6 +787,7 @@ function Pane({
   remove,
   rangeAnchor,
   closeRange,
+  onViewChange,
   replace,
   registerSave,
 }: {
@@ -761,6 +808,7 @@ function Pane({
   remove: () => Promise<void>;
   rangeAnchor: { left: number; top: number } | null;
   closeRange: () => void;
+  onViewChange?: (view: CanvasFileView) => void;
   replace: (update: (pane: CanvasPane) => CanvasPane) => void;
   registerSave: (save: () => Promise<boolean>) => () => void;
 }) {
@@ -822,7 +870,7 @@ function Pane({
   const register = useCallback((callback: () => Promise<boolean>) => save.current(callback), []);
   const content =
     pane.kind === "iframe" ? (
-      <LiveFrame url={pane.url} title={title} />
+      <LiveFrame url={pane.url} title={title} reload={reload} />
     ) : pane.kind === "file" || ("src" in pane && localSource) ? (
       <CanvasFile
         zoom={zoom}
@@ -831,16 +879,7 @@ function Pane({
         path={pane.kind === "file" ? pane.path : pane.src}
         format={pane.kind === "file" ? undefined : pane.kind === "image" ? "picture" : pane.kind}
         view={pane.kind === "file" ? pane.view : undefined}
-        onViewChange={
-          pane.kind === "file"
-            ? (view) =>
-                replace((current) =>
-                  current.kind === "file" && current.path === pane.path
-                    ? { ...current, view }
-                    : current,
-                )
-            : undefined
-        }
+        onViewChange={onViewChange}
         playback={"playback" in pane ? pane.playback : undefined}
         onPlaybackChange={
           pane.kind !== "image"
@@ -999,7 +1038,7 @@ function Pane({
             data-zoom={zoom}
             style={{ transform: zoom === 1 ? undefined : `scale(${zoom})` }}
           >
-            <Fragment key={reload}>{content}</Fragment>
+            <Fragment key={pane.kind === "iframe" ? pane.url : reload}>{content}</Fragment>
           </div>
         </div>
       </dialog>

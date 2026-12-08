@@ -151,14 +151,19 @@ export function CanvasTabs({
         fail,
       } = latest.current;
       const editing = typing(event.target) && !terminal(event.target);
+      const closeCanvas = event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "x";
+      const popup =
+        event.target instanceof Element
+          ? event.target.closest('[role="dialog"], [role="menu"]')
+          : null;
       if (
-        event.target instanceof Element &&
-        event.target.closest('[role="dialog"], [role="menu"]') &&
-        !offerList.current?.contains(event.target)
+        popup &&
+        popup !== offerList.current &&
+        !(closeCanvas && popup.matches(".canvas-expanded"))
       )
         return;
       if (document.querySelector('[data-selecting="true"]')) return;
-      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "x") {
+      if (closeCanvas) {
         event.preventDefault();
         event.stopImmediatePropagation();
         if (event.repeat) return;

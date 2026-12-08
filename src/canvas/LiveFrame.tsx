@@ -28,11 +28,12 @@ function frameDocument(address: string): string {
   return `<!doctype html>${page.documentElement.outerHTML}`;
 }
 
-export function LiveFrame({ url, title }: { url: string; title: string }) {
+export function LiveFrame({ url, title, reload }: { url: string; title: string; reload: number }) {
   const { t } = useTranslation();
   const palette = usePalette();
   const half = useHalf();
   const frame = useRef<HTMLIFrameElement>(null);
+  const lastReload = useRef(reload);
   const checkPage = useRef<(() => void) | null>(null);
   const [attempt, retry] = useState(0);
   const [checked, setChecked] = useState<(PageStatus & { url: string; attempt: number }) | null>(
@@ -50,6 +51,34 @@ export function LiveFrame({ url, title }: { url: string; title: string }) {
     source !== null &&
     /^(localhost|127\.[\d.]+|\[::1\])$/.test(new URL(url).hostname) &&
     !("__TOTEX_BROWSER_CANVAS__" in window);
+  useEffect(() => {
+    if (reload === lastReload.current) return;
+    lastReload.current = reload;
+    const inner = frame.current?.contentDocument?.querySelector("iframe");
+    if (
+      inner &&
+      !inner.dispatchEvent(new Event("totex:frame-reload", { bubbles: true, cancelable: true }))
+    )
+      return;
+    if (!inner || !("__TOTEX_BROWSER_CANVAS__" in window)) {
+      retry((value) => value + 1);
+      return;
+    }
+    // A browser tab has no native frame bridge. Revalidate the original URL before reopening it.
+    const request = new AbortController();
+    void fetch(url, {
+      cache: "reload",
+      mode: "no-cors",
+      credentials: "include",
+      referrerPolicy: "no-referrer",
+      signal: request.signal,
+    })
+      .finally(() => {
+        if (!request.signal.aborted) retry((value) => value + 1);
+      })
+      .catch(() => undefined);
+    return () => request.abort();
+  }, [reload, url]);
   const colorFrame = useCallback(() => {
     const root = frame.current?.contentDocument?.documentElement;
     if (!root) return;

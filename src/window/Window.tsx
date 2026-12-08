@@ -192,7 +192,7 @@ export function Window() {
           onPanesChange={folders.keep}
           onBrowsingChange={folders.browse}
           onOpenSettings={menus.openSettings}
-          onOpenFile={(path, folder) => files.openFiles([path], null, folder)}
+          onOpenFile={(path, folder, view) => files.openFiles([path], null, folder, { view })}
           drops={drops}
           destination={destination}
           graph={graph}

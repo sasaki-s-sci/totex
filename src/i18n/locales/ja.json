@@ -85,6 +85,8 @@
     "connect": "接続"
   },
   "file": {
+    "openAsText": "テキストで開く",
+    "openAsPreviewer": "プレビューで開く",
     "newFile": "新しいファイル",
     "newFolder": "新しいフォルダ",
     "copy": "コピー",

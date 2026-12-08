@@ -1,7 +1,8 @@
 # File previews
 
-File cards choose their initial view by extension. Markdown, SVG and HTML open
-in Native; use Preview in the header or Ctrl/Cmd+Shift+V to render them.
+Double-click an HTML or HTM file to open its preview. In the explorer or on the
+HTML pane, right-click and choose **Open as text** or **Open as previewer**.
+Markdown and SVG open as text. Ctrl/Cmd+Shift+V switches the focused file's view.
 CSV/TSV and supported binary formats open rendered.
 
 | Formats | Preview |
@@ -9,7 +10,7 @@ CSV/TSV and supported binary formats open rendered.
 | PNG/APNG, JPEG/JFIF, GIF, WebP, BMP, ICO, AVIF | Webview image decoder |
 | SVG | Image preview beside editable source |
 | Markdown (`md`, `markdown`, `mdx`) | Sanitized Markdown; MDX components are not executed |
-| PDF | PDF.js, with selectable text; redrawn sharp at the canvas zoom |
+| PDF | Continuous scrolling with selectable text, previous/next buttons and zoom |
 | DXF | dxf-viewer |
 | MP4/M4V, MOV, WebM | Native video controls |
 | MP3, M4A, AAC, OGG/OGA/Opus, WAV, FLAC | Native audio controls |
@@ -37,6 +38,9 @@ Every file page follows its file, whatever it draws. A change in the file's fold
 is answered by a stat (`stat_file`); the file is read again only when its size or
 modification time moved, so a PDF or picture is not re-read for a sibling's change.
 Returning to the window looks again, for changes a watcher missed.
+Choose **Reload page** from the file pane's menu to reread it even if its size
+and modification time are unchanged. The pane first saves any edits and stays
+open with its draft if saving fails.
 
 A text page merges a change made elsewhere into what was typed and not yet saved.
 When both changed the same place, the header shows **Conflict** and the page stops

@@ -7,7 +7,7 @@ import { baseName, folderOf, isInside } from "../folder/format";
 import type { Drops } from "../hooks/useDrops";
 import { useAppSettings } from "../lib/appSettings";
 import { pasteMedia } from "../lib/clipboard";
-import { hasFileDrag, readFileDrag } from "../lib/filePreview";
+import { type FilePreviewView, hasFileDrag, readFileDrag } from "../lib/filePreview";
 import type { Graphed, PaneSeed } from "../lib/graphed";
 import { typing } from "../lib/keys";
 import type { Homes } from "../lib/worktrees";
@@ -48,7 +48,7 @@ export interface LeftSidebarProps {
   /** The directories being read: they light the worktrees they stand in. */
   onBrowsingChange?: (paths: string[]) => void;
   onOpenSettings?: () => void;
-  onOpenFile?: (path: string, folder: string) => void;
+  onOpenFile?: (path: string, folder: string, view?: FilePreviewView) => void;
   drops: Drops;
   destination?: FolderDestination | null;
   graph?: FolderGraph | null;
@@ -547,6 +547,7 @@ export function LeftSidebar({
       )}
       <FileContextMenu
         target={menu}
+        onOpenFile={onOpenFile}
         copied={copied}
         onCopy={setCopied}
         onName={(kind) => menu && startName(kind, menu)}

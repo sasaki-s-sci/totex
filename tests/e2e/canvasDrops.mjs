@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { unlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 
 /** Runs after smoke has closed the last terminal; uses real WebKit pointer input and file IO. */
@@ -79,22 +80,79 @@ export async function canvasDrops(browser, repository, step) {
     );
     assert.equal((await browser.$$("[data-session-canvas]")).length, 1);
   });
-  // Leave the next native test at smoke's original state, with no terminal open.
-  await browser.$('#cli-sidebar [data-terminal-shown="true"] .xterm-screen').click();
-  await browser.performActions([
-    {
-      type: "key",
-      id: "close-drop-terminal",
-      actions: [
-        { type: "keyDown", value: "\uE009" },
-        { type: "keyDown", value: "x" },
-        { type: "keyUp", value: "x" },
-        { type: "keyUp", value: "\uE009" },
-      ],
-    },
-  ]);
-  await browser.$(".canvas-tab").moveTo();
-  await browser.$(".canvas-tab-close").click();
-  await browser.$("[data-session-canvas]").waitForExist({ reverse: true });
+  const htmlPath = join(repository, "preview.html");
+  await step("開いた HTML を外部から書き換え、プレビューとソースで確認する", async () => {
+    writeFileSync(htmlPath, "<h1>Before editing</h1>");
+    const row = await browser.$(`[data-pick-row="${htmlPath}"]`);
+    await row.waitForDisplayed();
+    await row.doubleClick();
+    const frame = await browser.$("iframe.html-reading");
+    await frame.waitForDisplayed();
+    await browser.switchFrame(frame);
+    await browser.$("h1=Before editing").waitForDisplayed();
+    const updated = "<h1>Changed on disk</h1>";
+    writeFileSync(htmlPath, updated);
+    const heading = await browser.$("h1=Changed on disk");
+    await heading.waitForDisplayed();
+    await heading.click({ button: "right" });
+    await browser.switchToParentFrame();
+    await browser.$('//li[@role="menuitem" and contains(.,"Open as text")]').click();
+    const editor = await browser.$('[role="textbox"][aria-label="preview.html"]');
+    await editor.waitForDisplayed();
+    assert.equal(await editor.getText(), updated);
+  });
+  await step("URLで開いたページは移動先を保ち、再読み込みで最新のHTMLを表示する", async () => {
+    let version = 1;
+    const server = createServer((request, response) => {
+      response.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "max-age=3600" });
+      response.end(
+        request.url === "/"
+          ? '<a href="/details?view=compact#content">Details</a>'
+          : `<h1>Version ${version}</h1>`,
+      );
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const url = `http://127.0.0.1:${server.address().port}/`;
+    const enterPage = async () => {
+      const wrapper = await browser.$("iframe.canvas-frame");
+      await wrapper.waitForDisplayed();
+      await browser.switchFrame(wrapper);
+      await browser.switchFrame(await browser.$("iframe"));
+    };
+    try {
+      await browser.execute((url) => {
+        window.dispatchEvent(new CustomEvent("totex:open-page", { detail: { url } }));
+      }, url);
+      await enterPage();
+      await browser.$("a=Details").click();
+      await browser.$("h1=Version 1").waitForDisplayed();
+      await browser.switchToParentFrame();
+      await browser.switchToParentFrame();
+      version = 2;
+      await browser.$('[aria-label="Refresh canvas pages"]').click();
+      await enterPage();
+      await browser.$("h1=Version 2").waitForDisplayed();
+      assert.equal(
+        await browser.execute(() => location.href),
+        `${url}details?view=compact#content`,
+      );
+      await browser.switchToParentFrame();
+      await browser.switchToParentFrame();
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+  await step("Ctrl+Shift+X でキャンバスと両方のターミナルを閉じる", async () => {
+    await browser.$(".canvas-tab").moveTo();
+    await browser.$('.canvas-tab [aria-label="New terminal"]').click();
+    const sessions = () => browser.execute(() => window.__TOTEX_NATIVE__.invoke("pty_sessions"));
+    await browser.waitUntil(async () => (await sessions()).length === 2);
+    await browser.$('#cli-sidebar [data-terminal-shown="true"] .xterm-screen').click();
+    await browser.keys(["Control", "Shift", "x"]);
+    await browser.$("[data-session-canvas]").waitForExist({ reverse: true });
+    assert.deepEqual(await sessions(), []);
+  });
   unlinkSync(path);
+  unlinkSync(htmlPath);
 }

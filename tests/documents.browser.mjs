@@ -10,27 +10,57 @@ export async function verifyDocuments(page, base = "http://127.0.0.1:18422") {
   await pdf.getByRole("img", { name: "sample.pdf — 1" }).waitFor();
   await page.waitForFunction(() => !document.querySelector('[role="status"]'));
   assert.equal(
-    await pdf.locator("canvas").evaluate((canvas) => {
+    await pdf.getByRole("img", { name: "sample.pdf — 1" }).evaluate((canvas) => {
       const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
       return pixels.some((value, index) => index % 4 !== 3 && value < 100);
     }),
     true,
   );
-  await pdf.getByRole("button", { name: "Next page" }).click();
-  await pdf.getByRole("img", { name: "sample.pdf — 2" }).waitFor();
-  assert.equal(await pdf.getByRole("button", { name: "Next page" }).isDisabled(), true);
+  const scroller = pdf.locator(".file-preview__pdf-scroll");
+  const next = pdf.getByRole("button", { name: "Next page" });
+  const previous = pdf.getByRole("button", { name: "Previous page" });
+  const first = pdf.getByRole("img", { name: "sample.pdf — 1" });
+  await scroller.hover();
+  await page.mouse.wheel(0, Math.ceil((await first.boundingBox()).height) + 40);
+  await pdf.getByText("2 / 4", { exact: true }).waitFor();
+  const words = pdf.getByText("Second page", { exact: true });
+  assert.ok(
+    await words.evaluate((word) => {
+      const bounds = word.closest(".file-preview__pdf-scroll").getBoundingClientRect();
+      const text = word.getBoundingClientRect();
+      return text.top >= bounds.top && text.bottom <= bounds.bottom;
+    }),
+    "Wheel scrolling brings the selectable text of the next page into view",
+  );
+  await words.dblclick();
+  assert.match(await page.evaluate(() => getSelection()?.toString()), /Second|page/);
+  await page.mouse.wheel(0, 4000);
+  await page.waitForFunction(() => document.querySelector('[aria-label="Next page"]').disabled);
+  await pdf.getByRole("img", { name: "sample.pdf — 4" }).waitFor();
+  assert.equal(await first.count(), 0, "Distant pages release their canvases");
+  await page.mouse.wheel(0, -4000);
+  await page.waitForFunction(() => document.querySelector('[aria-label="Previous page"]').disabled);
+  assert.equal(await next.isEnabled(), true);
+  await next.click();
+  const second = pdf.getByRole("img", { name: "sample.pdf — 2" });
+  await second.waitFor();
+  await pdf.getByText("2 / 4", { exact: true }).waitFor();
+  assert.equal(await previous.isEnabled(), true);
   await page.waitForFunction(() => !document.querySelector('[role="status"]'));
-  const width = await pdf.locator("canvas").evaluate((canvas) => canvas.style.width);
+  const width = await second.evaluate((canvas) => canvas.style.width);
   await pdf.getByRole("button", { name: "Zoom in", exact: true }).click();
   await page.waitForFunction(
-    (previous) =>
-      document.querySelector(".file-preview__pdf-paper canvas").style.width !== previous,
+    (previous) => document.querySelector('[aria-label="sample.pdf — 2"]').style.width !== previous,
     width,
+  );
+  assert.equal(
+    await pdf.getByText("2 / 4", { exact: true }).count(),
+    1,
+    "Zoom keeps the page being read",
   );
   await pdf.getByRole("button", { name: "Fit to width" }).click();
   await page.waitForFunction(
-    (previous) =>
-      document.querySelector(".file-preview__pdf-paper canvas").style.width === previous,
+    (previous) => document.querySelector('[aria-label="sample.pdf — 2"]').style.width === previous,
     width,
   );
   assert.equal(await dxf.locator("canvas").count(), 1);
@@ -60,7 +90,8 @@ export async function verifyDocuments(page, base = "http://127.0.0.1:18422") {
   await page.getByRole("button", { name: "Toggle viewers" }).click();
   await page.waitForFunction(
     () =>
-      document.querySelectorAll("canvas").length === 2 &&
+      document.querySelector('[aria-label="sample.pdf — 1"]') &&
+      document.querySelector(".file-preview__dxf canvas") &&
       !document.querySelector('[role="status"]'),
   );
   await page.getByRole("button", { name: "Toggle broken" }).click();

@@ -8,6 +8,7 @@ import FileCopyOutlinedIcon from "@mui/icons-material/FileCopyOutlined";
 import FolderOutlinedIcon from "@mui/icons-material/FolderOutlined";
 import InsertDriveFileOutlinedIcon from "@mui/icons-material/InsertDriveFileOutlined";
 import NotesOutlinedIcon from "@mui/icons-material/NotesOutlined";
+import PreviewOutlinedIcon from "@mui/icons-material/PreviewOutlined";
 import RouteOutlinedIcon from "@mui/icons-material/RouteOutlined";
 import {
   Alert,
@@ -37,6 +38,7 @@ import {
 } from "../../folder/api";
 import { baseName, displayPath } from "../../folder/format";
 import { copyText } from "../../lib/clipboard";
+import { type FilePreviewView, previewView } from "../../lib/filePreview";
 import { type SelectionEntry, topLevelEntries } from "../../lib/fileSelection";
 import type { Naming } from "./NameField";
 
@@ -59,6 +61,7 @@ export type FileMenuTarget = {
 
 type Props = {
   target: FileMenuTarget | null;
+  onOpenFile?: (path: string, folder: string, view: FilePreviewView) => void;
   /** Held by the column, so what is copied in one pane is pasted in another. */
   copied: readonly string[];
   onCopy: (paths: readonly string[]) => void;
@@ -67,7 +70,15 @@ type Props = {
   onClose: () => void;
 };
 
-export function FileContextMenu({ target, copied, onCopy, onName, removePane, onClose }: Props) {
+export function FileContextMenu({
+  target,
+  onOpenFile,
+  copied,
+  onCopy,
+  onName,
+  removePane,
+  onClose,
+}: Props) {
   const { t } = useTranslation();
   /** Removal is still asked in a box: it cannot be undone and is not visible from the row. */
   const [deleting, setDeleting] = useState(false);
@@ -154,6 +165,22 @@ export function FileContextMenu({ target, copied, onCopy, onName, removePane, on
         transformOrigin={{ vertical: "top", horizontal: "left" }}
         slotProps={{ paper: { sx: { minWidth: 218 } } }}
       >
+        {single &&
+          !isDir &&
+          onOpenFile &&
+          previewView(path) === "html" &&
+          (["text", "html"] as const).map((view) => (
+            <FileItem
+              key={view}
+              icon={view === "text" ? <NotesOutlinedIcon /> : <PreviewOutlinedIcon />}
+              label={t(view === "text" ? "file.openAsText" : "file.openAsPreviewer")}
+              disabled={busy !== null}
+              onClick={() => {
+                onClose();
+                onOpenFile(path, root, view);
+              }}
+            />
+          ))}
         <FileItem
           icon={<InsertDriveFileOutlinedIcon />}
           label={t("file.newFile")}

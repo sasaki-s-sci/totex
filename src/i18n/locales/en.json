@@ -85,6 +85,8 @@
     "connect": "Connect"
   },
   "file": {
+    "openAsText": "Open as text",
+    "openAsPreviewer": "Open as previewer",
     "newFile": "New file",
     "newFolder": "New folder",
     "copy": "Copy",

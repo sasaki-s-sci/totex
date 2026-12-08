@@ -1,9 +1,23 @@
-/* One page: the drawing with its words laid over it, at the same size. */
+.file-preview__pdf-scroll {
+  position: relative;
+}
+
 .pdf-reading__sheet {
   position: relative;
-  margin: auto;
+  margin-inline: auto;
+  aspect-ratio: var(--pdf-page-ratio);
   --scale-round-x: 1px;
   --scale-round-y: 1px;
+}
+
+.pdf-reading__sheet + .pdf-reading__sheet {
+  margin-top: 12px;
+}
+
+.pdf-reading__drawing {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
 }
 
 /* Trimmed from pdfjs-dist/web/pdf_viewer.css: the spans PDF.js positions over each run of text. */

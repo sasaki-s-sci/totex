@@ -57,7 +57,7 @@ export async function verifyCanvasContextMenu(page, base = "http://127.0.0.1:184
       <a href="http://forbidden.invalid/navigation" target="_top">Blocked link</a>
       <form action="http://forbidden.invalid/form"><input><button>Submit</button></form>`;
     window.canvasStates["terminal-one"].panes = [
-      { id: "html", kind: "file", path: "/tmp/context.html", view: "preview" },
+      { id: "html", kind: "file", path: "/tmp/context.html" },
       { id: "live", kind: "iframe", url: "http://127.0.0.1:18424/context" },
     ];
     window.canvasStates["terminal-two"].panes = [
@@ -121,7 +121,23 @@ export async function verifyCanvasContextMenu(page, base = "http://127.0.0.1:184
   await page.keyboard.press("Control+0");
 
   await html.getByRole("heading", { name: "HTML evidence" }).click({ button: "right" });
-  assert.equal(await page.getByRole("menu").count(), 0);
+  await page.getByRole("menuitem", { name: "Open as text", exact: true }).click();
+  const source = page.getByRole("textbox", { name: "context.html", exact: true });
+  await source.waitFor();
+  await page.evaluate(() => {
+    window.pageWriteRefused = true;
+  });
+  await source.fill(`${await source.textContent()}<p>Edited preview</p>`);
+  await source.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open as previewer", exact: true }).click();
+  await page.locator(".canvas-error").waitFor();
+  assert.equal(await source.isVisible(), true, "A failed save keeps the source editor");
+  await page.evaluate(() => {
+    window.pageWriteRefused = false;
+  });
+  await source.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open as previewer", exact: true }).click();
+  await html.getByText("Edited preview", { exact: true }).waitFor();
   await page.locator('[data-canvas-pane="html"]').focus();
   await page.keyboard.press("Shift+F10");
   await page.getByRole("menuitem", { name: "Expand", exact: true }).waitFor();
@@ -163,7 +179,8 @@ export async function verifyCanvasContextMenu(page, base = "http://127.0.0.1:184
   await page.keyboard.press("Control+2");
   const hidden = page.locator('[data-canvas-pane="hidden-html"]').frameLocator("iframe");
   await hidden.getByRole("heading", { name: "HTML evidence" }).click({ button: "right" });
-  assert.equal(await page.getByRole("menu").count(), 0);
+  await page.getByRole("menuitem", { name: "Open as text", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
   await page.locator('[data-canvas-pane="code"]').click({ button: "right" });
   assert.equal(await page.getByRole("menu").count(), 0);
   assert.equal(await page.locator('[data-canvas-pane="hidden-html"]').count(), 1);
@@ -177,7 +194,7 @@ export async function verifyCanvasContextMenu(page, base = "http://127.0.0.1:184
   await empty.waitFor({ state: "detached" });
   assert.equal(await page.locator('[data-canvas-pane="html"]').count(), 1);
   return {
-    occupiedPageMenusSuppressed: true,
+    htmlFileViewMenu: true,
     pageHandlersPreserved: true,
     emptyPageMenu: true,
     keyboardMenu: true,
@@ -185,6 +202,48 @@ export async function verifyCanvasContextMenu(page, base = "http://127.0.0.1:184
     scriptlessHtml: true,
     initialHiddenPane: true,
   };
+}
+
+export async function verifyHtmlExplorerOpening(page, base = "http://127.0.0.1:18422") {
+  await installCanvasNative(page);
+  await page.addInitScript(() => {
+    if (window.top !== window) return;
+    window.pageFiles["/tmp/report.HTM"] = "<h1>Report preview</h1>";
+    const native = window.__TAURI_INTERNALS__;
+    const invoke = native.invoke;
+    native.invoke = async (cmd, args) => {
+      const value = await invoke(cmd, args);
+      if (cmd === "read_directory" && args.path === "/tmp") {
+        value.entries.push({
+          ...value.entries[0],
+          name: "report.HTM",
+          path: "/tmp/report.HTM",
+          isDir: false,
+        });
+      }
+      return value;
+    };
+  });
+  await page.goto(`${base}/tests/fixtures/pages.html?canvas&onlyterminals&no-sessions`);
+  const folder = page.locator('[data-folder-pane="0"]');
+  await folder.getByRole("button", { name: "tmp", exact: true }).last().click();
+  const file = folder.locator('[data-pick-row="/tmp/report.HTM"]');
+  await file.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open as text", exact: true }).click();
+  const canvas = page.locator("[data-session-canvas]:not([hidden])");
+  const source = canvas.getByRole("textbox", { name: "report.HTM", exact: true });
+  await source.waitFor();
+  assert.equal(await source.textContent(), "<h1>Report preview</h1>");
+  await file.dblclick();
+  const previews = canvas.locator("iframe.html-reading");
+  await previews.first().contentFrame().getByRole("heading", { name: "Report preview" }).waitFor();
+  await file.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open as previewer", exact: true }).click();
+  await previews.nth(1).contentFrame().getByRole("heading", { name: "Report preview" }).waitFor();
+  const views = await canvas.evaluate((node) =>
+    window.canvasStates[node.dataset.sessionCanvas].panes.map((pane) => pane.view ?? "default"),
+  );
+  assert.deepEqual(views, ["text", "default", "preview"]);
 }
 
 export async function verifyContextMenuShell(page) {

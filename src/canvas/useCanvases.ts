@@ -164,10 +164,12 @@ export function useCanvases() {
       saves.current.delete(key);
     };
   }, []);
-  const saveSession = useCallback(async (id: string) => {
+  const saveSession = useCallback(async (id: string, paneId?: string) => {
+    setError(null);
     try {
       await queue.current.catch(() => undefined);
       for (const pane of current.current[id]?.panes ?? []) {
+        if (paneId !== undefined && pane.id !== paneId) continue;
         if ((await saves.current.get(`${id}/${pane.id}`)?.()) === false)
           throw new Error("Save the canvas's edited files before continuing.");
       }

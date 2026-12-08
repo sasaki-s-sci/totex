@@ -10,14 +10,19 @@ import "../../src/canvas/styles/reading.css";
 void i18next.use(initReactI18next).init({ lng: "en", resources: { en: { translation: en } } });
 
 function pdfSource() {
+  const heights = [300, 360, 240, 160];
+  const labels = ["First page", "Second page", "Third page", "Fourth page"];
+  const font = 3 + labels.length;
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R >>",
+    `<< /Type /Pages /Kids [${labels.map((_, index) => `${3 + index} 0 R`).join(" ")}] /Count ${labels.length} >>`,
+    ...heights.map(
+      (height, index) =>
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 ${height}] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${font + 1 + index} 0 R >>`,
+    ),
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    ...["First page", "Second page"].map((text) => {
-      const stream = `BT /F1 24 Tf 30 150 Td (${text}) Tj ET\n`;
+    ...labels.map((text, index) => {
+      const stream = `BT /F1 24 Tf 30 ${heights[index] / 2} Td (${text}) Tj ET\n`;
       return `<< /Length ${stream.length} >>\nstream\n${stream}endstream`;
     }),
   ];
@@ -28,12 +33,12 @@ function pdfSource() {
     text += `${index + 1} 0 obj\n${object}\nendobj\n`;
   }
   const xref = text.length;
-  text += `xref\n0 8\n0000000000 65535 f \n`;
+  text += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
   text += offsets
     .slice(1)
     .map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`)
     .join("");
-  text += `trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  text += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
   return `data:application/pdf;base64,${btoa(text)}`;
 }
 const pdf = pdfSource();

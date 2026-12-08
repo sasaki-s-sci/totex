@@ -95,9 +95,9 @@ also closes it. Expansion does not change the canvas layout stored through MCP.
 Escape closes it when focus is in the canvas document; inside an embedded
 application, use the overlay's **Close** button.
 
-HTML previews and served applications forward right-clicks to the same canvas
-menu through the native window's frame bridge. Left clicks, scrolling, selection
-and application input keep their normal behavior. From the terminal, Ctrl+Tab
+The native window forwards right-clicks inside a local HTML preview to the
+file pane's menu. Served applications handle their own right-clicks. Left clicks,
+scrolling, selection and application input keep their normal behavior. From the terminal, Ctrl+Tab
 and Shift+F10 also open the selected pane's menu. A menu opened during held
 selection remains usable after releasing the chord.
 
@@ -112,8 +112,9 @@ input. Editor shortcuts keep their normal text-editing behavior.
 The center's top strip moves the native window when dragged. It has no permanent
 line and becomes visible only on hover; file dropping remains available below it.
 
-Text view selection is available through MCP or Ctrl+Shift+V on the focused
-file, with no on-canvas chooser. Text files wrap by default and have no line-number
+HTML and HTM files open in preview. Their file and pane menus offer **Open as
+text** and **Open as previewer**. View selection is also available through MCP
+or Ctrl+Shift+V on the focused file. Text files wrap by default and have no line-number
 gutter; edit markers remain in the text's left margin. Raw data is the existing editor. Preview renders Markdown, HTML, SVG, CSV
 and TSV; other text remains a literal, read-only reading. Switching saves the
 draft first and stays in the editor if saving fails. Local HTML previews are
@@ -340,6 +341,10 @@ The refresh button beside the sidebar trash reloads the current canvas's content
 after saving edited files. A failed save keeps every page mounted; refreshing keeps
 the layout and other canvases intact. The trash uses a filled button and an opening
 lid during a drop, without changing its bounds or the surrounding layout.
+
+**Reload page** in a file pane's menu rereads that file from disk. For a served
+page, the desktop window asks the embedded document to reload its current URL.
+Subresources follow the server's HTTP caching rules.
 
 This change requires rebuilding the native app and persistent terminal service.
 A frontend-only reload cannot add the MCP tool to an already running old service.

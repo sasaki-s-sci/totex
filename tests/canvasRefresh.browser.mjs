@@ -1,5 +1,68 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { installCanvasNative } from "./fixtures/canvas-native.mjs";
+
+export async function verifyHtmlReload(page, base = "http://127.0.0.1:18426") {
+  let version = 1;
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "max-age=3600" });
+    response.end(`<h1>Served version ${version}</h1>`);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const url = `http://127.0.0.1:${server.address().port}/page?view=compact#content`;
+    await installCanvasNative(page);
+    // Playwright disables the browser's HTTP cache while routing requests.
+    await page.unrouteAll();
+    await page.addInitScript({
+      content: await readFile(
+        new URL("../src-tauri/src/frame_context_menu.js", import.meta.url),
+        "utf8",
+      ),
+    });
+    await page.addInitScript((url) => {
+      if (window.top !== window) return;
+      window.canvasStates["terminal-one"].panes = [
+        { id: "served", kind: "iframe", url },
+        { id: "file", kind: "file", path: "/tmp/reload.html", view: "preview" },
+        { id: "draft", kind: "file", path: "/tmp/note.txt" },
+      ];
+      window.pageFiles["/tmp/reload.html"] = "<h1>File version 1</h1>";
+    }, url);
+    await page.goto(`${base}/tests/fixtures/pages.html?canvas&onlyterminals`);
+    const pane = (id) => page.locator(`[data-canvas-pane="${id}"]`);
+    const reload = async (id) => {
+      await pane(id).focus();
+      await page.keyboard.press("Shift+F10");
+      await page.getByRole("menuitem", { name: "Reload page", exact: true }).click();
+    };
+    const file = pane("file").frameLocator("iframe");
+    const served = pane("served").frameLocator("iframe").frameLocator("iframe");
+    await served.getByRole("heading", { name: "Served version 1" }).waitFor();
+    await file.getByRole("heading", { name: "File version 1" }).waitFor();
+    await page.evaluate(() => {
+      window.pageWriteRefused = true;
+      window.pageFiles["/tmp/reload.html"] = "<h1>File version 2</h1>";
+    });
+    const draft = pane("draft").getByRole("textbox");
+    await draft.fill("Keep my draft");
+    await reload("draft");
+    await page.locator(".canvas-error").waitFor();
+    assert.equal(await draft.innerText(), "Keep my draft");
+    await reload("file");
+    await file.getByRole("heading", { name: "File version 2" }).waitFor();
+    version = 2;
+    await reload("served");
+    await served.getByRole("heading", { name: "Served version 2" }).waitFor();
+    assert.equal(await served.locator("body").evaluate(() => location.href), url);
+    assert.equal(await draft.innerText(), "Keep my draft");
+    return { freshFile: true, freshServedPage: true, draftsProtected: true };
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
 
 export async function verifyCanvasRefresh(page, base = "http://127.0.0.1:18426") {
   const errors = [];

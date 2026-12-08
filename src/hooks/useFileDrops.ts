@@ -66,6 +66,7 @@ export function useFileDrops(
           paneId: context?.paneId,
           replace: context?.replace,
           edge: context?.edge,
+          view: context?.view,
           path,
           folder,
           at: at ? { x: at.x + index * 18, y: at.y + index * 18 } : null,

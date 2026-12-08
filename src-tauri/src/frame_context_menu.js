@@ -1,19 +1,41 @@
 (() => {
   const type = "totex:frame-context-menu";
   const zoomType = "totex:frame-zoom";
+  const reloadType = "totex:frame-reload";
   let enabled = false;
+  let htmlMenu = false;
   const frames = () => [...document.querySelectorAll("iframe")];
   const owns = (frame) =>
     frame.hasAttribute("data-canvas-context-menu") && frame.closest("[data-canvas-pane]");
   const configure = (frame) =>
     frame.contentWindow?.postMessage(
-      { type: `${type}:enable`, enabled: enabled || !!owns(frame) },
+      {
+        type: `${type}:enable`,
+        enabled: enabled || !!owns(frame),
+        htmlMenu: !!owns(frame) && frame.matches(".html-reading"),
+      },
       "*",
     );
 
+  // The same-origin wrapper asks its served document to reload at its current URL.
+  window.addEventListener(reloadType, (event) => {
+    if (!enabled || !(event.target instanceof HTMLIFrameElement) || !event.target.contentWindow)
+      return;
+    event.target.contentWindow.postMessage({ type: reloadType }, new URL(event.target.src).origin);
+    event.preventDefault();
+  });
   window.addEventListener("message", (event) => {
     const data = event.data;
     if (!data || typeof data !== "object") return;
+    if (
+      data.type === reloadType &&
+      enabled &&
+      window.parent !== window &&
+      event.source === window.parent
+    ) {
+      location.reload();
+      return;
+    }
     if (
       data.type === `${type}:enable` &&
       window.parent !== window &&
@@ -21,10 +43,11 @@
       typeof data.enabled === "boolean"
     ) {
       enabled = data.enabled;
+      htmlMenu = data.htmlMenu === true;
       for (const frame of frames()) configure(frame);
       return;
     }
-    if (data.type !== `${type}:ready` && data.type !== zoomType) return;
+    if (data.type !== `${type}:ready` && data.type !== zoomType && data.type !== type) return;
     const frame = frames().find((frame) => frame.contentWindow === event.source);
     if (!frame) return;
     if (data.type === `${type}:ready`) {
@@ -42,6 +65,28 @@
       getComputedStyle(frame).visibility !== "visible"
     )
       return;
+    if (data.type === type) {
+      if (
+        !owns(frame) ||
+        !frame.matches(".html-reading") ||
+        !Number.isFinite(data.x) ||
+        !Number.isFinite(data.y)
+      )
+        return;
+      const x = bounds.left + ((frame.clientLeft + data.x) * bounds.width) / frame.offsetWidth;
+      const y = bounds.top + ((frame.clientTop + data.y) * bounds.height) / frame.offsetHeight;
+      if (document.elementFromPoint(x, y) === frame)
+        frame.dispatchEvent(
+          new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            button: 2,
+            clientX: x,
+            clientY: y,
+          }),
+        );
+      return;
+    }
     if (document.activeElement !== frame || ![-1, 0, 1].includes(data.step)) return;
     if (enabled) window.parent.postMessage({ type: zoomType, step: data.step }, "*");
     else frame.dispatchEvent(new CustomEvent("totex:zoom", { bubbles: true, detail: data.step }));
@@ -75,7 +120,9 @@
   );
   window.addEventListener("contextmenu", (event) => {
     // Keep the page's handlers without opening the WebView's browser menu.
-    if (event.isTrusted) event.preventDefault();
+    if (!event.isTrusted) return;
+    event.preventDefault();
+    if (htmlMenu) window.parent.postMessage({ type, x: event.clientX, y: event.clientY }, "*");
   });
   document.addEventListener(
     "load",

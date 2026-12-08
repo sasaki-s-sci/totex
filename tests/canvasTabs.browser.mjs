@@ -526,6 +526,10 @@ export async function verifyCanvasTabs(page, base = "http://127.0.0.1:18426") {
   await page.locator(".canvas-error").waitFor();
   assert.equal(await duplicate.count(), 1);
   assert.equal(await draft.textContent(), "Shared draft survives failed tab close");
+  await draft.focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Expand", exact: true }).click();
+  await page.getByRole("dialog", { name: "note.txt", exact: true }).waitFor();
   await page.evaluate(() => {
     window.pageWriteRefused = false;
   });

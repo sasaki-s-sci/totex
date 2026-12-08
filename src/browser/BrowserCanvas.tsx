@@ -26,6 +26,7 @@ function BrowserCanvas({ session }: { session: Session }) {
         tree={state.layouts[id]}
         change={state.change}
         registerSave={state.registerSave}
+        saveSession={state.saveSession}
       />
       {state.error && (
         <Alert className="canvas-error" severity="error" onClose={state.clearError}>

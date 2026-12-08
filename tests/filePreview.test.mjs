@@ -34,7 +34,7 @@ test("whole-file preview decoding preserves binary bytes", () => {
   );
 });
 
-test("media opens rendered while authored HTML keeps its native text view", () => {
+test("media and HTML open in their rendered previews", () => {
   for (const extension of ["mp4", "m4v", "MOV", "webm", "ogv"]) {
     assert.equal(openingView(`/a/movie.${extension}`), "video");
     assert.equal(previewView(`/a/movie.${extension}`), "video");
@@ -44,7 +44,7 @@ test("media opens rendered while authored HTML keeps its native text view", () =
     assert.equal(previewView(`/a/song.${extension}`), "audio");
   }
   for (const extension of ["html", "HTM"]) {
-    assert.equal(openingView(`/a/page.${extension}`), "text");
+    assert.equal(openingView(`/a/page.${extension}`), "html");
     assert.equal(previewView(`/a/page.${extension}`), "html");
     assert.equal(previewable(`/a/page.${extension}`), true);
   }

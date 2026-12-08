@@ -72,6 +72,7 @@ export type FileDropContext = {
   paneId?: string;
   replace?: boolean;
   edge?: Edge;
+  view?: FilePreviewView;
 };
 
 export type FilePreviewRequest = FileDropContext & {
@@ -79,7 +80,6 @@ export type FilePreviewRequest = FileDropContext & {
   path: string;
   folder?: string;
   at: { x: number; y: number } | null;
-  view?: FilePreviewView;
   /** Placed beside the card it was opened from — see `useFilePreviewPlacing`. */
   beside?: number;
   pinned?: {
@@ -162,15 +162,8 @@ export function previewView(path: string): FilePreviewView {
 }
 
 export function openingView(path: string): FilePreviewView {
-  return (
-    documentView(path) ??
-    mediaView(path) ??
-    (/\.(csv|tsv)$/i.test(path)
-      ? "table"
-      : pictureType(path) !== null && !previewable(path)
-        ? "picture"
-        : "text")
-  );
+  const view = previewView(path);
+  return view === "markdown" || view === "plain" || vector(path) ? "text" : view;
 }
 
 /** A drawing of the file: nothing to type into, no patch, no preview to open. */
