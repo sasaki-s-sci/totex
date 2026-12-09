@@ -18,28 +18,28 @@ colors:
   error-dark: '#ff5c78'
 typography:
   body:
-    fontFamily: system-ui, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif
+    fontFamily: '"Archivo Variable", "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", "Noto Sans CJK JP", system-ui, sans-serif'
     fontSize: 13px
     fontWeight: 400
   label:
-    fontFamily: system-ui, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif
+    fontFamily: '"Archivo Variable", "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", "Noto Sans CJK JP", system-ui, sans-serif'
     fontSize: 12px
     fontWeight: 400
   caption:
-    fontFamily: system-ui, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif
+    fontFamily: '"Archivo Variable", "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", "Noto Sans CJK JP", system-ui, sans-serif'
     fontSize: 11px
     fontWeight: 400
   button:
-    fontFamily: system-ui, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif
+    fontFamily: '"Archivo Variable", "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", "Noto Sans CJK JP", system-ui, sans-serif'
     fontSize: 13px
     fontWeight: 600
-    lineHeight: 1.75
+    lineHeight: 1.35
   code:
-    fontFamily: ui-monospace, "Cascadia Mono", Consolas, monospace
+    fontFamily: '"Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace'
     fontSize: 13px
     lineHeight: 1.6
   terminal:
-    fontFamily: ui-monospace, "Cascadia Mono", Consolas, monospace
+    fontFamily: '"Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace'
     fontSize: 12px
 rounded:
   flush: 0px
@@ -69,13 +69,13 @@ components:
 
 **Creative North Star: "Full-area evidence canvas"**
 
-The center is a continuous evidence surface. Content fills each pane; straight separators define its bounds. A compact central tab header groups a folder path with its numbered terminals; each tab controls one shared evidence canvas.
+The center is a continuous evidence surface. Each pane fills its part of the shared ground. A compact central tab header groups a folder path with its numbered terminals; each tab controls one shared evidence canvas.
 
 Preserve the surrounding explorer and the existing color, style, and effects settings. These rules describe the desktop canvas and terminal area; rendered pages, images, and documents retain their own content styling.
 
 **Key Characteristics:**
 
-- Full-area canvas with straight separators.
+- Full-area canvas on a single flat ground.
 - Canvas tabs above the center, with terminal navigation inside each tab.
 - Theme-bound colors in light and dark modes.
 - Visible keyboard focus, a left-sidebar expand control in the header, and pane controls in the context menu.
@@ -85,39 +85,42 @@ Preserve the surrounding explorer and the existing color, style, and effects set
 The frontmatter records the shipped Neon palette's light and dark values. Runtime appearance remains controlled by the selected theme, with `src/theme/index.ts` mapping declarations to MUI variables. Use those variables in application CSS; the recorded defaults do not replace user theme choices.
 
 - **Primary:** `primary-*` identifies focused panes, keyboard offers, and the current terminal through `--mui-palette-primary-main`.
-- **Neutral:** `ground-*` fills the canvas, sidebar, and terminal; `surface-*` belongs to theme-managed surfaces. `edge-*` divides regions. `ink-*` and `ink-muted-*` distinguish content from secondary labels.
+- **Neutral:** `ground-*` fills the header, explorer, canvas, terminal, and workspace menus. Detached cards can use `surface-*`. `ink-*` and `ink-muted-*` distinguish content from secondary labels.
 - **Error:** `error-*` identifies failed loads, invalid input, and file status through the existing error role.
+
+Neon uses its two accents for selected text, terminal numbers and interaction feedback. The window has one flat background from top to bottom.
 
 Hover and current-item backgrounds use `--mui-palette-action-hover` and `--mui-palette-action-selected`. Preserve the terminal's selected ANSI palette. The sidecar's tonal strips are preview metadata, not additional UI colors.
 
 ## Typography
 
-Use the style layer's UI family for controls and labels and its monospace family for code and terminals. The frontmatter records the default families and the sizes explicitly used by this surface. The theme's base UI size is configurable; MUI components keep their existing variant sizing.
+The default interface uses the bundled Archivo variable face with system Japanese fallbacks. Navigation uses its 90% width, Markdown headings use 94%, and prose uses the full width. Japanese labels and headings use proportional spacing. Explorer rows are 24px tall and pane headings are 26px tall. Terminal cells and code use the style layer’s monospace family.
 
-Use `caption` for folder paths in the canvas header and (11px) for terminal numbers. Canvas tabs keep the same background and label colors in every selection and hover state. Indicate the active canvas with a primary bottom edge. Terminal numbers have no fills or enclosing outlines; the current number uses primary text and a subtle glow, and keyboard focus adds an underline. Close buttons use outlines for hover and keyboard focus; folder labels and + actions show outlines only for keyboard focus. MUI text actions use the existing `button` role with sentence case. Code uses `code`; the terminal starts at `terminal` size and follows its existing zoom setting. There is no application display-heading role in the canvas shell.
+Folder labels use the theme’s body size and a semibold weight on the active tab. Terminal numbers use smaller tabular figures. A short accent line identifies the selected terminal and an outline marks keyboard focus. Markdown uses compact headings, aligned table columns and indented monospace code on the same ground as prose. Long values wrap to fit narrow canvas panes.
 
 ## Layout
 
-The canvas occupies the entire center between the existing explorer and the right sidebar. Its equal-fraction grid adapts to pane count and the available aspect ratio; the last pane spans any remaining columns. Use the separator spacing as the grid gap, with no outer gutter. Images contain themselves within their pane; web pages fill it; code and documents scroll within it.
+The canvas occupies the entire center between the existing explorer and the right sidebar. Its equal-fraction grid adapts to pane count and the available aspect ratio; the last pane spans any remaining columns. A one-pixel gap between panes shows the window ground. Images contain themselves within their pane; web pages fill it; code and documents scroll within it.
 
-The right sidebar retains its resizable width, initially (420px), capped at (40vw), with a CSS minimum of (180px). Its header has a collapse control on the left and the existing window controls on the right. The central header shares its height and has one tab per canvas. Arrange the folder label, terminal numbers, add-terminal button and close button in that order on one vertically centered row, entirely within the header. Use the last folder name, adding only enough parents to distinguish different paths with the same name. Multiple canvases of the same folder keep the same label, and the full path remains available on hover. A separate + offers known folders for new canvases, including another canvas for the same folder. Leave at least (64px) of blank header space for window dragging and file drops. Each tab grows with its terminal buttons. Overflow scrolls the entire tab row horizontally. Terminal numbers run consecutively across all tabs in their displayed order. Ctrl+Up moves to a higher terminal number and Ctrl+Down to a lower number across canvases, wrapping at the ends; Ctrl+Left/Right switches canvases. Ctrl+digits selects the matching terminal and canvas; hold Ctrl while entering a multiple-digit number.
+The folder and terminal sidebars start at 288px and 420px respectively. Dragging either inside edge can use all the remaining canvas width until the two sidebars meet. A single open sidebar can fill the window. Each sidebar scales down with the window from the width chosen by the user. Growing the window preserves the smaller widths and gives the extra space to the canvas. The terminal sidebar header has a collapse control on the left and the existing window controls on the right. The central header shares its height and has one tab per canvas. Arrange the folder label, terminal numbers, add-terminal button and close button in that order on one vertically centered row, entirely within the header. Use the last folder name, adding only enough parents to distinguish different paths with the same name. Multiple canvases of the same folder keep the same label, and the full path remains available on hover. A separate + offers known folders for new canvases, including another canvas for the same folder. Leave at least (64px) of blank header space for window dragging and file drops. Each tab grows with its terminal buttons. Overflow scrolls the entire tab row horizontally. Terminal numbers run consecutively across all tabs in their displayed order. Ctrl+Up moves to a higher terminal number and Ctrl+Down to a lower number across canvases, wrapping at the ends; Ctrl+Left/Right switches canvases. Ctrl+digits selects the matching terminal and canvas; hold Ctrl while entering a multiple-digit number.
 
-Holding Ctrl+Shift highlights the new-canvas + and offers known folders, starting with the current folder. Up/Down move through the folder choices. Left/Right dismiss the offer and select an existing canvas, using its active bottom edge and returning focus to its terminal. Ctrl+Shift+A creates a separate canvas in the offered or current folder; Enter also accepts an offer. Ctrl+Shift+X closes the selected canvas and all its terminals after saving edited files. Ctrl+A adds a terminal to the current canvas, even when it has no terminals. Releasing either modifier or pressing Escape cancels the offer and restores focus. The offer does not take input focus until Up/Down navigation, so existing copy/paste chords still reach the terminal; text editors keep their own selection shortcuts.
+Holding Ctrl+Shift highlights the new-canvas + and offers known folders, starting with the current folder. Up/Down move through the folder choices. Left/Right dismiss the offer and select an existing canvas, highlighting its tab and returning focus to its terminal. Ctrl+Shift+A creates a separate canvas in the offered or current folder; Enter also accepts an offer. Ctrl+Shift+X closes the selected canvas and all its terminals after saving edited files. Ctrl+A adds a terminal to the current canvas, even when it has no terminals. Releasing either modifier or pressing Escape cancels the offer and restores focus. The offer does not take input focus until Up/Down navigation, so existing copy/paste chords still reach the terminal; text editors keep their own selection shortcuts.
 
 The supported composition is desktop. The reviewed widths are (900px), (1250px), and (1440px); these are verification sizes, not CSS breakpoints. Keep the continuous grid calculation instead of introducing a mobile layout. Documents use content padding. Code uses its existing padding (20px). Empty panes have no instruction text or input fields.
 
 ## Elevation & Depth
 
-Canvas panes have no shadows; the right sidebar keeps its window controls. One-pixel dividers and theme backgrounds establish boundaries. Keep existing theme effects and MUI overlays under their current settings. A short horizontal slide follows canvas tab order. Inside one canvas, the incoming terminal slides vertically. Reduced motion makes each switch immediate. The left-sidebar expand button occupies the leftmost cell in the central header when that sidebar is closed, with a vertical divider separating it from the tabs. Pane actions stay in the context menu and never reserve space over the content.
+Canvas panes have no shadows; the right sidebar keeps its window controls. A resize handle shows its accent line on hover, during a drag or on keyboard focus. Keep existing theme effects and MUI overlays under their current settings. A short horizontal slide follows canvas tab order. Inside one canvas, the incoming terminal slides vertically. Reduced motion makes each switch immediate. The left-sidebar expand button occupies the leftmost cell in the central header when that sidebar is closed. Pane actions stay in the context menu and never reserve space over the content.
 
 ## Shapes
 
-Canvas panes and separators are square and flush. Canvas tabs use square borders and a primary bottom edge for the active tab. Existing form controls retain the selected theme radius, represented by `control-default` for the default style. Do not apply the canvas's square geometry to the preserved explorer or unrelated settings controls.
+Canvas panes meet flush. The three header sections share a 28px band with 24px controls centered on the same line. Weight and text color identify the selected canvas. Existing form controls retain the selected theme radius, represented by `control-default` for the default style. Do not apply the canvas's square geometry to the preserved explorer or unrelated settings controls.
 
 ## Components
 
-- **Evidence pane:** content reaches its bounds. Panes inserted by the current terminal have a 2px inset primary-blue outline. While Ctrl+Tab is held, show a tinted overlay with a contrasting inner edge on the selected pane. Arrow keys move selection spatially, X removes the selected pane, and releasing the chord dismisses the overlay.
-- **Context menu:** right-click empty pages for add/remove actions. Occupied pages keep their own right-click behavior without Canvas options. The desktop app and its frames suppress browser menus while retaining custom menus. Shift+F10 after pane selection retains pane actions, including the media range popover. There are no title tabs, view choosers, hover toolbars or path fields.
+- **Evidence pane:** content reaches its bounds. A short accent mark at the top left identifies panes inserted by the current terminal. While Ctrl+Tab is held, show a tinted overlay with a contrasting inner edge on the selected pane. Arrow keys move selection spatially, + and − zoom the selection, 0 resets its zoom, and X removes it. Releasing the chord dismisses the overlay.
+- **Context menu:** right-click empty pages for canvas actions. Web pages handle their own context menus. An unhandled right-click in a local HTML preview opens the file menu. Shift+F10 opens the selected pane's actions, including the media range popover.
+- **Settings panel:** the gear in the left sidebar opens a floating panel below the toolbar. The canvas and terminal continue to accept pointer and keyboard input while it is open. The gear, the panel's close button, and Escape within the panel close it. Settings pickers use a compact 30px field with a chevron and a check on the selected option. Focus uses the palette accent. Glass and Mica soften the background behind the panel and its open picker.
 - **Canvas header:** the left-sidebar expand button comes first when that sidebar is closed, followed by one tab per canvas, each containing a folder path and its terminals. Switching terminals preserves content and live frames. Closing the final terminal leaves its canvas available for files or another terminal. Terminal navigation stays in the canvas tabs. The per-tab + and close controls appear on tab hover or keyboard focus; the new-canvas + appears on header hover, keyboard focus or while its chooser is open. Keep their reserved space so labels do not shift, and keep controls visible on devices without hover.
 - **Pane removal:** preserve the existing split tree and divider proportions. The sibling pane or sibling group expands into the removed branch; other branches stay in place. Animate only changed survivors from their previous bounds to their new bounds with a 300ms transform and `cubic-bezier(0.16, 1, 0.3, 1)` in the canvas. Do not remount live content. Reduced motion applies the final layout immediately.
 - **Right terminal header:** keep the collapse button, window drag area and window controls available. The canvas tab already identifies the folder and selected terminal.
@@ -131,7 +134,7 @@ Canvas panes and separators are square and flush. Canvas tabs use square borders
 
 ### Do:
 
-- Do fill the available center with evidence panes and use the existing divider token between them.
+- Do fill the available center with evidence panes on the common ground.
 - Do use theme variables for application surfaces, text, selection, and errors.
 - Do preserve the explorer and existing window controls.
 - Do keep pane controls in the context menu while preserving keyboard shortcuts.

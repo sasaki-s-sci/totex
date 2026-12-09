@@ -1,4 +1,4 @@
-// Tauri's native file handler takes HTML5 drops on Windows; pointer drags keep both paths working.
+// Explorer drags carry app-owned path selections across panes and frame boundaries.
 export function startPointerDrag(
   event: PointerEvent,
   source: HTMLElement,

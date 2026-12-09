@@ -486,12 +486,9 @@ export async function verifyCanvasTabs(page, base = "http://127.0.0.1:18426") {
   );
   assert.equal(await page.locator('[data-terminal-shown="true"]').count(), 0);
   // Empty header space accepts sidebar file drags even after the last terminal closes.
-  await page.locator(".canvas-header-space").evaluate((element) => {
+  await page.locator(".canvas-header-space").evaluate(async (element) => {
     const transfer = new DataTransfer();
-    transfer.setData(
-      "application/x-totex-files",
-      JSON.stringify([{ path: "/tmp/note.txt", isDir: false }]),
-    );
+    window.pageFileDrag(transfer, [{ path: "/tmp/note.txt", isDir: false }]);
     const rect = element.getBoundingClientRect();
     element.dispatchEvent(
       new DragEvent("drop", {

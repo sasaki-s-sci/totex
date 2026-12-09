@@ -161,35 +161,6 @@
     "newIn": "New workspace in {{name}}",
     "open": "Open a shell on {{name}}"
   },
-  "resume": {
-    "title": "Resume",
-    "run": "Resume",
-    "dismiss": "Dismiss",
-    "lost": {
-      "update": "Lost to an update",
-      "crash": "Ended unexpectedly",
-      "close": "Terminal closed"
-    },
-    "doubt": {
-      "stale": "not seen running recently",
-      "changed": "the folder changed since",
-      "unchecked": "the folder could not be checked"
-    },
-    "mode": {
-      "auto": "Run again",
-      "ask": "Offer",
-      "off": "Let go"
-    },
-    "update": "After an update",
-    "crash": "After a crash",
-    "close": "After closing its terminal",
-    "within": "Run again only within",
-    "guard": "Run again only if unchanged",
-    "guardGit": "Git checkout",
-    "guardNone": "Don't check",
-    "prompt": "Prompt for an interrupted turn",
-    "agentLine": "Start {{agent}} with"
-  },
   "settings": {
     "page": "Page",
     "terminal": "Terminal",
@@ -381,7 +352,6 @@
     "history": "Observation history"
   },
   "canvas": {
-    "mcpStatusHooks": "These commands also register status hooks. Restart the coding agent afterward; review the new hooks in Codex /hooks. OpenCode uses its 1.x plugin API.",
     "tabs": "Canvases",
     "newTab": "New canvas",
     "pinFolder": "Keep {{path}} in folder choices",

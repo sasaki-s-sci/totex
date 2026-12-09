@@ -14,13 +14,14 @@ mod page_status;
 mod persistent;
 mod pty;
 mod release;
-mod resume;
 mod space;
 mod ssh;
 mod tasks;
 mod themes;
 mod update;
 mod usage;
+#[cfg(windows)]
+mod windows_drop;
 
 pub use mcp::{agent_hook, mcp_stdio, register_agent_status, register_codex};
 
@@ -218,6 +219,7 @@ pub fn run() {
         )
         .manage(serving)
         .manage(canvas_browser::Browser::default())
+        .manage(canvas_browser::html::Previews::default())
         .manage(kept)
         .manage(reached)
         // A release that has come down and is waiting for the restart -- see
@@ -238,9 +240,14 @@ pub fn run() {
         // window that has just come up is standing in front of them.
         .setup(|app| {
             // Clipboard permission is a builder option, so create the configured window here.
-            tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
-                .enable_clipboard_access()
-                .build()?;
+            let window =
+                tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
+                    .enable_clipboard_access();
+            #[cfg(windows)]
+            let window = window.disable_drag_drop_handler();
+            let _window = window.build()?;
+            #[cfg(windows)]
+            windows_drop::listen(&_window)?;
             ask::watch::attend(app.handle());
             persistent::deliver(app.handle());
             ask::watch::rederive(app.handle());
@@ -331,8 +338,6 @@ pub fn run() {
             git::workspace::history::cherry_pick_commit,
             git::workspace::history::undo_commit,
             tasks::directory_tasks,
-            resume::resume_fingerprint,
-            resume::resume_codex_sessions,
             space::space_standing,
             space::space_tell,
             ssh::ssh_reach,
@@ -356,6 +361,8 @@ pub fn run() {
             mcp::canvas_close,
             mcp::canvas_write,
             canvas_browser::canvas_browser_open,
+            canvas_browser::html::html_preview_open,
+            canvas_browser::html::html_preview_close,
             page_status::canvas_page_status,
             monitor::monitor_configure,
             monitor::monitor_snapshots,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { waitFor } from "./runtime.mjs";
 
@@ -44,6 +44,21 @@ export async function smoke(browser, repository, step) {
       },
     ]);
   };
+  const selectedPaneKey = (value) =>
+    browser.performActions([
+      {
+        type: "key",
+        id: "terminal-keyboard",
+        actions: [
+          { type: "keyDown", value: "\uE009" },
+          { type: "keyDown", value: "\uE004" },
+          { type: "keyDown", value },
+          { type: "keyUp", value },
+          { type: "keyUp", value: "\uE004" },
+          { type: "keyUp", value: "\uE009" },
+        ],
+      },
+    ]);
   const verifyPaste = async (name, expected) => {
     const relativePath = `.git/${name}`;
     const proof = join(repository, relativePath);
@@ -93,6 +108,22 @@ export async function smoke(browser, repository, step) {
     assert.equal(await browser.$('.canvas-tab [role="tab"]').getAttribute("title"), repository);
     assert.equal(await browser.$('.canvas-tab-terminals [aria-pressed="true"]').getText(), "1");
     assert.equal(await browser.$("#cli-sidebar .session-terminal .page__header").getText(), "");
+    await click(`${terminal} .xterm-screen`);
+  });
+
+  await step("実ウィンドウの半透明を切り替えてターミナルに戻る", async () => {
+    const gear = '[aria-controls="settings-panel"]';
+    const effects = '#settings-panel [role="combobox"][aria-label="Effects"]';
+    const opacity = () =>
+      browser.execute(() => window.parent.getComputedStyle(window.frameElement).opacity);
+    await click(gear);
+    await click(effects);
+    await click('//*[@role="option" and normalize-space(.)="Transparent"]');
+    assert.equal(await opacity(), "0.5");
+    await click(effects);
+    await click('//*[@role="option" and normalize-space(.)="None"]');
+    assert.equal(await opacity(), "1");
+    await click(gear);
     await click(`${terminal} .xterm-screen`);
   });
 
@@ -206,6 +237,14 @@ export async function smoke(browser, repository, step) {
       .$(".session-canvas:not([hidden])")
       .getAttribute("data-session-canvas");
     await click(`${terminal} .xterm-screen`);
+    await selectedPaneKey("=");
+    await browser
+      .$('.session-canvas:not([hidden]) .canvas-pane-zoom[data-zoom="1.25"]')
+      .waitForExist();
+    await selectedPaneKey("-");
+    await browser
+      .$('.session-canvas:not([hidden]) .canvas-pane-zoom[data-zoom="1"]')
+      .waitForExist();
     const font = await browser.execute(() =>
       parseFloat(
         getComputedStyle(document.querySelector('[data-terminal-shown="true"] .xterm-rows'))
@@ -253,20 +292,7 @@ export async function smoke(browser, repository, step) {
 
   await step("Ctrl+Tab中だけ表示枠を削除し、ファイルとターミナルを保つ", async () => {
     await click(`${terminal} .xterm-screen`);
-    await browser.performActions([
-      {
-        type: "key",
-        id: "terminal-keyboard",
-        actions: [
-          { type: "keyDown", value: "\uE009" },
-          { type: "keyDown", value: "\uE004" },
-          { type: "keyDown", value: "x" },
-          { type: "keyUp", value: "x" },
-          { type: "keyUp", value: "\uE004" },
-          { type: "keyUp", value: "\uE009" },
-        ],
-      },
-    ]);
+    await selectedPaneKey("x");
     await browser
       .$(".session-canvas:not([hidden]) [data-canvas-pane]")
       .waitForExist({ reverse: true });
@@ -282,6 +308,29 @@ export async function smoke(browser, repository, step) {
         ),
       ),
     );
+  });
+
+  await step("行番号付きのMarkdownを編集し、チェックリストと太字を保存する", async () => {
+    const path = join(repository, "editing.md");
+    writeFileSync(path, "- [x] first");
+    const file = await browser.$(`[data-pick-row="${path}"]`);
+    await file.waitForDisplayed();
+    await file.doubleClick();
+    const editor = await browser.$('[role="textbox"][aria-label="editing.md"]');
+    await editor.waitForDisplayed();
+    await editor.click();
+    await browser.keys("End");
+    await browser.keys("Enter");
+    await controlKey("b");
+    await browser.keys("x");
+    await controlKey("s");
+    await waitFor(
+      () => readFileSync(path, "utf8") === "- [x] first\n- [ ] **x**",
+      "Markdown source saved to disk",
+    );
+    assert.equal(await browser.$(".file-preview__gutter").getProperty("textContent"), "1\n2");
+    await selectedPaneKey("x");
+    await editor.waitForExist({ reverse: true });
   });
 
   await step("最後のターミナルを閉じても Canvas タブが残る", async () => {

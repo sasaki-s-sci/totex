@@ -28,13 +28,14 @@ export function useWrappedRows(
       if (!frame) frame = requestAnimationFrame(read);
     };
     read();
-    // Typing within a line can wrap it anew without changing how many lines there are.
+    // Edits, undo and external changes can move a wrap without changing the paper's size.
     const observer = new ResizeObserver(later);
     observer.observe(paper);
-    paper.addEventListener("input", later);
+    const changes = new MutationObserver(later);
+    changes.observe(paper, { subtree: true, childList: true, characterData: true });
     return () => {
       observer.disconnect();
-      paper.removeEventListener("input", later);
+      changes.disconnect();
       if (frame) cancelAnimationFrame(frame);
     };
   }, [paper, wrapped, lines]);
@@ -80,7 +81,6 @@ function rowsOf(paper: HTMLElement, lines: number): number[] {
   walk(paper);
   close([paper, paper.childNodes.length]);
 
-  // A final line break ends the last line rather than starting another, as `countLines` reads it.
   while (rows.length < lines) rows.push(1);
   return rows.slice(0, Math.max(1, lines));
 }

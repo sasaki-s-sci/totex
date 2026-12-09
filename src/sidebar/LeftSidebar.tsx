@@ -1,4 +1,4 @@
-import { Alert, Box, Divider, Stack } from "@mui/material";
+import { Alert, Box, Stack } from "@mui/material";
 import { type DragEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { createEntry, renameFile } from "../folder/api";
@@ -11,7 +11,7 @@ import { type FilePreviewView, hasFileDrag, readFileDrag } from "../lib/filePrev
 import type { Graphed, PaneSeed } from "../lib/graphed";
 import { typing } from "../lib/keys";
 import type { Homes } from "../lib/worktrees";
-import { AddMark, Frame, MARK_BUTTON, MarkButton, SettingsMark } from "../marks";
+import { AddMark, MarkButton, SettingsMark, SidebarMark } from "../marks";
 import { HEADER_INSET } from "../window/WindowControls";
 import { FileContextMenu, type FileMenuTarget } from "./left/FileContextMenu";
 import { FolderPane } from "./left/FolderPane";
@@ -29,14 +29,12 @@ import {
 } from "./left/usePanes";
 import { useTerminalUsage } from "./left/useTerminalUsage";
 import { Sidebar, type Sizing } from "./Sidebar";
-import "./left/paneTrash.css";
 
 export type { FolderDestination, FolderGraph, Pane } from "./left/usePanes";
 
-const SIZING: Sizing = { min: 200, max: 560, initial: 288, storageKey: "totex.sidebarWidth" };
+const SIZING: Sizing = { min: 200, initial: 288, storageKey: "totex.sidebarWidth" };
 
 export interface LeftSidebarProps {
-  onRefreshCanvas?: () => void;
   open: boolean;
   onClose: () => void;
   /** Where the panes stood last run. */
@@ -47,7 +45,8 @@ export interface LeftSidebarProps {
   onPanesChange?: (panes: PaneSeed[]) => void;
   /** The directories being read: they light the worktrees they stand in. */
   onBrowsingChange?: (paths: string[]) => void;
-  onOpenSettings?: () => void;
+  onToggleSettings?: () => void;
+  settingsOpen?: boolean;
   onOpenFile?: (path: string, folder: string, view?: FilePreviewView) => void;
   drops: Drops;
   destination?: FolderDestination | null;
@@ -71,7 +70,8 @@ export function LeftSidebar({
   onGraphedChange,
   onPanesChange,
   onBrowsingChange,
-  onOpenSettings,
+  onToggleSettings,
+  settingsOpen,
   onOpenFile,
   drops,
   destination,
@@ -79,7 +79,6 @@ export function LeftSidebar({
   homes,
   branches,
   onDeletePane,
-  onRefreshCanvas,
 }: LeftSidebarProps) {
   const { t } = useTranslation();
   const { terminalUsage } = useAppSettings();
@@ -200,7 +199,7 @@ export function LeftSidebar({
   // A pane picked up by its header goes before the pane the pointer is over; the canvas draws its
   // places in the column's order, so it moves there too.
   const [carried, setCarried] = useState<number | null>(null);
-  const [slot, setSlot] = useState<number | "trash" | null>(null);
+  const [slot, setSlot] = useState<number | null>(null);
   const moving = (transfer: DataTransfer) => transfer.types.includes(PANE_DRAG_TYPE);
 
   function gripOf(id: number): PaneGrip {
@@ -228,8 +227,6 @@ export function LeftSidebar({
   // Either side of the pane itself is where it already stands: nothing to mark.
   const from = visible.findIndex((pane) => pane.id === carried);
   const marked = slot === null || slot === from || slot === from + 1 ? null : slot;
-  const draggedPane = visible.find((pane) => pane.id === carried);
-  const trashLabel = t(draggedPane?.kind === "repository" ? "repository.remove" : "folder.remove");
 
   return (
     <Sidebar
@@ -238,6 +235,12 @@ export function LeftSidebar({
       open={open}
       sizing={SIZING}
       tabIndex={-1}
+      sx={{
+        fontFeatureSettings: '"palt"',
+        fontStretch: "90%",
+        "& .MuiListItemButton-root": { minHeight: 24, py: 0 },
+        "& .MuiListItemText-root": { my: 0 },
+      }}
       onPointerDownCapture={(event) => {
         const target = event.target as HTMLElement;
         pastePane.current = target.closest<HTMLElement>("[data-folder-pane]") ?? pastePane.current;
@@ -292,88 +295,43 @@ export function LeftSidebar({
         );
       }}
       band={
-        <>
-          <Stack
-            direction="row"
-            spacing={0.25}
-            sx={{
-              position: "relative",
-              height: "100%",
-              alignItems: "flex-end",
-              pl: `${HEADER_INSET}px`,
-              pr: `${HEADER_INSET + MARK_BUTTON + 2}px`,
-              pointerEvents: "none",
-              "& > *": { pointerEvents: "auto" },
-            }}
-          >
-            {/* One mark for both kinds of pane: the menu it opens has the choice. */}
-            <MarkButton label={t("folder.add")} onClick={(event) => panes.openRootMenu(event)}>
-              <AddMark />
-            </MarkButton>
-            {onOpenSettings && (
-              <MarkButton label={t("folder.settings")} onClick={onOpenSettings}>
-                <SettingsMark />
-              </MarkButton>
-            )}
-            <fieldset
-              aria-label={trashLabel}
-              data-folder-trash
-              data-over={slot === "trash" || undefined}
-              onDragOver={(event) => {
-                if (!draggedPane || !moving(event.dataTransfer)) return;
-                event.preventDefault();
-                event.dataTransfer.dropEffect = "move";
-                setSlot("trash");
-              }}
-              onDragLeave={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-                  setSlot(null);
-              }}
-              onDrop={(event) => {
-                if (!draggedPane || !moving(event.dataTransfer)) return;
-                event.preventDefault();
-                setCarried(null);
-                setSlot(null);
-                deletePane(draggedPane);
-              }}
-            >
-              <MarkButton
-                label={trashLabel}
-                danger
-                disabled={!draggedPane}
-                onClick={() => draggedPane && deletePane(draggedPane)}
-              >
-                <Frame spill>
-                  <path d="M6.5 8.5 7.5 20h9l1-11.5M10 10v7M14 10v7" />
-                  <g>
-                    <path d="M5 6.5h14M9 6.5V4h6v2.5" />
-                  </g>
-                </Frame>
-              </MarkButton>
-            </fieldset>
+        <Stack
+          direction="row"
+          sx={{
+            position: "relative",
+            height: "100%",
+            alignItems: "center",
+            gap: "2px",
+            px: `${HEADER_INSET}px`,
+            pointerEvents: "none",
+            "& button": { pointerEvents: "auto" },
+          }}
+        >
+          {/* One mark for both kinds of pane: the menu it opens has the choice. */}
+          <MarkButton label={t("folder.add")} onClick={(event) => panes.openRootMenu(event)}>
+            <AddMark />
+          </MarkButton>
+          {onToggleSettings && (
             <MarkButton
-              label={t("canvas.refreshPages")}
-              disabled={!onRefreshCanvas}
-              onClick={() => onRefreshCanvas?.()}
+              label={t("folder.settings")}
+              aria-controls="settings-panel"
+              aria-expanded={settingsOpen}
+              onClick={onToggleSettings}
             >
-              <Frame>
-                <path d="M19 10a7 7 0 1 0-1 7M19 4v6h-6" />
-              </Frame>
+              <SettingsMark />
             </MarkButton>
-          </Stack>
-          <Box sx={{ position: "absolute", top: HEADER_INSET, right: HEADER_INSET }}>
+          )}
+          <Box sx={{ ml: "auto" }}>
             <MarkButton
               label={t("folder.collapseSidebar")}
               aria-expanded={open}
               aria-controls="folder-sidebar"
               onClick={onClose}
             >
-              <Frame>
-                <path d="M15 6 9 12 15 18" />
-              </Frame>
+              <SidebarMark side="left" open />
             </MarkButton>
           </Box>
-        </>
+        </Stack>
       }
     >
       <RootsMenu {...panes} />
@@ -389,7 +347,7 @@ export function LeftSidebar({
           overflowY: "scroll",
         }}
         onDragOver={(event) => {
-          if (!moving(event.dataTransfer)) return;
+          if (carried === null || !moving(event.dataTransfer)) return;
           event.preventDefault();
           event.dataTransfer.dropEffect = "move";
           setSlot(slotUnder(event));
@@ -398,9 +356,8 @@ export function LeftSidebar({
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSlot(null);
         }}
         onDrop={(event) => {
-          if (!moving(event.dataTransfer)) return;
+          if (carried === null || !moving(event.dataTransfer)) return;
           event.preventDefault();
-          const id = Number(event.dataTransfer.getData(PANE_DRAG_TYPE));
           const to = slotUnder(event);
           setSlot(null);
           panes.setPanes((current) => {
@@ -408,7 +365,7 @@ export function LeftSidebar({
             const slot = before
               ? current.findIndex((pane) => pane.id === before.id)
               : current.length;
-            return movePane(current, id, slot);
+            return movePane(current, carried, slot);
           });
         }}
       >
@@ -418,6 +375,7 @@ export function LeftSidebar({
             data-folder-pane={pane.id}
             sx={{
               position: "relative",
+              "& + [data-folder-pane]": { mt: 0.5 },
               // Over the sticky header, whose own background would hide a line drawn on the pane.
               "&::after":
                 marked === index || (marked === visible.length && index === marked - 1)
@@ -501,7 +459,6 @@ export function LeftSidebar({
                 onNameCancel={() => setNaming(null)}
               />
             )}
-            <Divider />
           </Box>
         ))}
 

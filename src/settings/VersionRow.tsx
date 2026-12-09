@@ -1,7 +1,8 @@
-import { MenuItem, Select, Stack, Typography } from "@mui/material";
+import { Stack, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { LATEST, type Reading } from "../lib/update";
-import { PICK_SX, Row } from "./Row";
+import { Picker } from "./Picker";
+import { Row } from "./Row";
 
 function Latest({ version }: { version: string | null }) {
   return (
@@ -31,39 +32,23 @@ function VersionSelect({
       ? picked
       : null;
   return (
-    <Select
-      size="small"
+    <Picker
+      label={t("update.pin")}
       value={picked}
-      displayEmpty
       disabled={disabled || !can || choices.length === 0}
-      renderValue={(version) => (version === LATEST ? <Latest version={latest} /> : version || "—")}
-      onChange={(event) => {
-        const version = event.target.value;
-        if (version === LATEST) onChange(null);
-        else if (choices.some((choice) => choice.version === version)) onChange(version);
-      }}
-      inputProps={{ "aria-label": t("update.pin") }}
-      sx={PICK_SX}
-    >
-      <MenuItem value={LATEST}>
-        <Latest version={latest} />
-      </MenuItem>
-      {held && (
-        <MenuItem value={held} disabled>
-          {held}
-        </MenuItem>
-      )}
-      {choices.map((choice) => (
-        <MenuItem key={choice.version} value={choice.version}>
-          {choice.version}
-        </MenuItem>
-      ))}
-      {blocked.map((choice) => (
-        <MenuItem key={choice.version} value={choice.version} disabled>
-          {choice.version} — {t("update.unavailable")}
-        </MenuItem>
-      ))}
-    </Select>
+      displayValue={picked === LATEST ? <Latest version={latest} /> : picked || "—"}
+      options={[
+        { value: LATEST, label: <Latest version={latest} /> },
+        ...(held ? [{ value: held, label: held, disabled: true }] : []),
+        ...choices.map(({ version }) => ({ value: version, label: version })),
+        ...blocked.map(({ version }) => ({
+          value: version,
+          label: `${version} — ${t("update.unavailable")}`,
+          disabled: true,
+        })),
+      ]}
+      onChange={(version) => onChange(version === LATEST ? null : version)}
+    />
   );
 }
 

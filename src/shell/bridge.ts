@@ -63,7 +63,7 @@ if (connection) {
           owner.unregisterCallback(id);
         },
         invoke(command: string, args?: Record<string, unknown>, options?: unknown) {
-          if (retiring && command !== "plugin:event|unlisten")
+          if (retiring && command !== "plugin:event|unlisten" && command !== "html_preview_close")
             return Promise.reject(new Error("Frontend has retired"));
           if (command === "plugin:event|unlisten") listeners.delete(args?.eventId as number);
           const result = owner.invoke(command, args, options);

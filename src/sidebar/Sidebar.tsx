@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { HEADER_HEIGHT } from "../window/WindowControls";
 import { ResizeGrip, useResizeGrip } from "./useResizeGrip";
 
-export type Sizing = { min: number; max: number; initial: number; storageKey: string };
+export type Sizing = { min: number; initial: number; storageKey: string };
 
 type Props = Omit<BoxProps, "children"> & {
   side: "left" | "right";
@@ -28,22 +28,31 @@ export function Sidebar({ side, open, sizing, band, children, sx, ...box }: Prop
     <Box
       ref={element}
       {...box}
+      style={{ ...box.style, width }}
       sx={{
         position: "relative",
-        width,
-        flex: "none",
+        boxSizing: "border-box",
+        flex: "0 1 auto",
+        // Keep both toolbars usable when possible. A width saved in a smaller window stays small.
+        minWidth: `min(${Math.min(sizing.min, width)}px, 50%)`,
+        // Round the proportional ceiling outwards so touching edges stay flush at fractional widths.
+        maxWidth: "min(100%, calc(var(--sidebar-share, 100%) + 1px))",
+        "@supports (width: round(up, 1%, 1px))": {
+          maxWidth: "min(100%, round(up, var(--sidebar-share, 100%), 1px))",
+        },
+        overflow: "clip",
         display: open ? "flex" : "none",
         flexDirection: "column",
-        bgcolor: "background.default",
         "--mui-palette-background-paper": "var(--mui-palette-background-default)",
-        ...(side === "left" ? { borderRight: 1 } : { borderLeft: 1 }),
-        borderColor: "divider",
         ...sx,
       }}
     >
       <ResizeGrip label={t("resize.width")} {...grip} />
       {band != null && (
-        <Box sx={{ position: "relative", flex: "none", height: HEADER_HEIGHT }}>
+        <Box
+          className="sidebar-band"
+          sx={{ position: "relative", flex: "none", height: HEADER_HEIGHT }}
+        >
           {/* A press inside a drag region is a press on the window, so the sheet sits behind the
             marks, not around them. */}
           <Box
@@ -52,10 +61,6 @@ export function Sidebar({ side, open, sizing, band, children, sx, ...box }: Prop
               position: "absolute",
               inset: 0,
               cursor: "grab",
-              opacity: 0,
-              bgcolor: "action.hover",
-              transition: "opacity 120ms ease-out",
-              "&:hover": { opacity: 1 },
             }}
           />
           {band}

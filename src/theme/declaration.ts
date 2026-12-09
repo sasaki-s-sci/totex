@@ -40,6 +40,7 @@ export interface ColorsDeclaration {
   kind: "colors";
   id: string;
   name: string;
+  glow: boolean;
   light: ColorsScheme;
   dark: ColorsScheme;
 }
@@ -69,10 +70,12 @@ export interface EffectsDeclaration {
     material: Material;
     /** 0–1, how much of the ground and surfaces is painted over the backdrop. */
     opacity: number;
+    /** Opacity of the fully rendered window, including text, overlays and embedded pages. */
+    contentOpacity: number;
   };
-  /** px of backdrop blur behind floating surfaces: menus, dialogs, popovers. 0 is none. */
+  /** Backdrop blur in px for the workspace and floating surfaces. */
   blur: number;
-  /** An animated wave behind the canvas. Stills under reduced motion. */
+  /** Cycles the shared ground tint. Pauses under reduced motion. */
   wave: {
     enabled: boolean;
     /** 0–1 of the accent's strength. */
@@ -92,8 +95,8 @@ export const DEFAULT_STYLE: StyleDeclaration = {
   name: "Default",
   radius: 6,
   font: {
-    ui: 'system-ui, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif',
-    mono: 'ui-monospace, "Cascadia Mono", Consolas, monospace',
+    ui: '"Archivo Variable", "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", "Noto Sans CJK JP", system-ui, sans-serif',
+    mono: '"Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace',
     size: 13,
   },
 };
@@ -102,7 +105,7 @@ export const NO_EFFECTS: EffectsDeclaration = {
   kind: "effects",
   id: "none",
   name: "None",
-  window: { material: "none", opacity: 1 },
+  window: { material: "none", opacity: 1, contentOpacity: 1 },
   blur: 0,
   wave: { enabled: false, strength: 0.5, period: 12 },
   scanlines: 0,
@@ -144,6 +147,7 @@ function declaration(value: unknown): Declaration {
         kind: "colors",
         id,
         name,
+        glow: flag(source.glow, "glow", false),
         light: colorsScheme(source.light, "light"),
         dark: colorsScheme(source.dark, "dark"),
       };
@@ -207,6 +211,13 @@ function effects(source: Record<string, unknown>, id: string, name: string): Eff
     window: {
       material: material as Material,
       opacity: number(window.opacity, "window.opacity", 0, 1, base.window.opacity),
+      contentOpacity: number(
+        window.contentOpacity,
+        "window.contentOpacity",
+        0,
+        1,
+        base.window.contentOpacity,
+      ),
     },
     blur: number(source.blur, "blur", 0, 40, base.blur),
     wave: {

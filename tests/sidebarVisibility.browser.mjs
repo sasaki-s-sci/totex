@@ -60,7 +60,7 @@ export async function verifySidebarVisibility(page, base = "http://127.0.0.1:184
         return (
           header?.firstElementChild.contains(button) &&
           getComputedStyle(button.parentElement).position === "static" &&
-          getComputedStyle(button.parentElement).borderRightWidth === "1px" &&
+          getComputedStyle(button.parentElement).borderRightWidth === "0px" &&
           box.width === 24 &&
           box.height === 24 &&
           box.right <= tabs.left &&
@@ -84,7 +84,13 @@ export async function verifySidebarVisibility(page, base = "http://127.0.0.1:184
         ),
       };
     });
-    assert.deepEqual(state, { top: 8, width: 24, height: 24, receives: true });
+    const header = await page.locator(".canvas-header").boundingBox();
+    assert.deepEqual(state, {
+      top: header.y + (header.height - 24) / 2,
+      width: 24,
+      height: 24,
+      receives: true,
+    });
   };
   const expand = async (id) => {
     await page.locator(`[data-canvas-pane="${id}"]`).focus();

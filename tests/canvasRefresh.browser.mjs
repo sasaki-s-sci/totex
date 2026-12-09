@@ -5,9 +5,17 @@ import { installCanvasNative } from "./fixtures/canvas-native.mjs";
 
 export async function verifyHtmlReload(page, base = "http://127.0.0.1:18426") {
   let version = 1;
-  const server = createServer((_request, response) => {
+  const server = createServer(async (request, response) => {
+    const file = new URL(request.url, "http://localhost").searchParams.get("path");
+    if (file) {
+      response.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store" });
+      response.end(await page.evaluate((path) => window.pageFiles[path], file));
+      return;
+    }
     response.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "max-age=3600" });
-    response.end(`<h1>Served version ${version}</h1>`);
+    response.end(
+      `<h1>Served version ${version}</h1><a href="http://localhost:${server.address().port}/details">Details</a>`,
+    );
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
@@ -23,6 +31,7 @@ export async function verifyHtmlReload(page, base = "http://127.0.0.1:18426") {
     });
     await page.addInitScript((url) => {
       if (window.top !== window) return;
+      window.pageHtmlOrigin = new URL(url).origin;
       window.canvasStates["terminal-one"].panes = [
         { id: "served", kind: "iframe", url },
         { id: "file", kind: "file", path: "/tmp/reload.html", view: "preview" },
@@ -40,6 +49,10 @@ export async function verifyHtmlReload(page, base = "http://127.0.0.1:18426") {
     const file = pane("file").frameLocator("iframe");
     const served = pane("served").frameLocator("iframe").frameLocator("iframe");
     await served.getByRole("heading", { name: "Served version 1" }).waitFor();
+    await served.getByRole("link", { name: "Details" }).click();
+    const destination = `http://localhost:${server.address().port}/details`;
+    await served.getByRole("heading", { name: "Served version 1" }).waitFor();
+    assert.equal(await served.locator("body").evaluate(() => location.href), destination);
     await file.getByRole("heading", { name: "File version 1" }).waitFor();
     await page.evaluate(() => {
       window.pageWriteRefused = true;
@@ -55,7 +68,7 @@ export async function verifyHtmlReload(page, base = "http://127.0.0.1:18426") {
     version = 2;
     await reload("served");
     await served.getByRole("heading", { name: "Served version 2" }).waitFor();
-    assert.equal(await served.locator("body").evaluate(() => location.href), url);
+    assert.equal(await served.locator("body").evaluate(() => location.href), destination);
     assert.equal(await draft.innerText(), "Keep my draft");
     return { freshFile: true, freshServedPage: true, draftsProtected: true };
   } finally {
@@ -94,8 +107,15 @@ export async function verifyCanvasRefresh(page, base = "http://127.0.0.1:18426")
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${base}/tests/fixtures/pages.html?canvas&grouped&onlyterminals`);
-  const refresh = page.getByRole("button", { name: "Refresh canvas pages", exact: true });
-  const trash = page.locator("[data-folder-trash]");
+  const refresh = page.getByRole("menuitem", { name: "Refresh canvas pages", exact: true });
+  const menu = () =>
+    page
+      .locator(".session-canvas:not([hidden])")
+      .dispatchEvent("contextmenu", { clientX: 510, clientY: 120 });
+  const refreshCanvas = async () => {
+    await menu();
+    await refresh.click();
+  };
   const editor = page.getByRole("textbox", { name: "note.txt", exact: true });
   await editor.waitFor();
   await page.locator('[data-canvas-pane="picture"] [role="alert"]').waitFor();
@@ -109,10 +129,8 @@ export async function verifyCanvasRefresh(page, base = "http://127.0.0.1:18426")
   const mounts = () =>
     Promise.all(urls.map((url) => page.frame({ url }).evaluate(() => window.canvasFixtureMount)));
   const originalMounts = await mounts();
-  const refreshBox = await refresh.boundingBox();
-  const trashBox = await trash.boundingBox();
-  assert.ok(refreshBox.x >= trashBox.x + trashBox.width, "Refresh follows the trash button");
-  assert.equal(refreshBox.y, trashBox.y);
+  assert.equal(await page.locator("#folder-sidebar [data-folder-trash]").count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Refresh canvas pages" }).count(), 0);
 
   const layout = () =>
     page.evaluate(() =>
@@ -139,7 +157,7 @@ export async function verifyCanvasRefresh(page, base = "http://127.0.0.1:18426")
     window.pageWriteRefused = true;
   });
   await editor.fill("preserve this refresh draft");
-  await refresh.click();
+  await refreshCanvas();
   await page.locator(".canvas-error").waitFor();
   assert.deepEqual(await mounts(), originalMounts, "A failed save prevents all page reloads");
   assert.equal(await editor.textContent(), "preserve this refresh draft");
@@ -148,7 +166,7 @@ export async function verifyCanvasRefresh(page, base = "http://127.0.0.1:18426")
     window.pageWriteRefused = false;
   });
   pictureAvailable = true;
-  await refresh.click();
+  await refreshCanvas();
   for (const id of ["live", "second"])
     await live(id).getByRole("button", { name: "Count 0", exact: true }).waitFor();
   await editor.waitFor();
@@ -183,6 +201,7 @@ export async function verifyCanvasRefresh(page, base = "http://127.0.0.1:18426")
   await page.keyboard.press("Control+2");
   await page.locator('[data-session-canvas="terminal-two"]').waitFor({ state: "visible" });
   await live("other").getByRole("button", { name: "Count 0", exact: true }).click();
+  await menu();
   await refresh.focus();
   await page.keyboard.press("Enter");
   await live("other").getByRole("button", { name: "Count 0", exact: true }).waitFor();
@@ -192,7 +211,9 @@ export async function verifyCanvasRefresh(page, base = "http://127.0.0.1:18426")
   await page.locator('[data-terminal-shown="true"] .xterm-helper-textarea').focus();
   await page.keyboard.press("Control+3");
   await page.locator('[data-session-canvas="terminal-other"]').waitFor({ state: "visible" });
+  await menu();
   assert.equal(await refresh.isDisabled(), true);
+  await page.keyboard.press("Escape");
   assert.deepEqual(errors, []);
   return {
     activeCanvasOnly: true,

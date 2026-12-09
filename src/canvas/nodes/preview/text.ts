@@ -3,10 +3,20 @@ export function draftOf(root: Node): string {
   let text = "";
   for (const node of root.childNodes) {
     if (node.nodeType === Node.TEXT_NODE) text += node.nodeValue ?? "";
-    else if (node.nodeName === "BR") text += "\n";
-    else text += draftOf(node);
+    else if (node.nodeName === "BR") {
+      // Browsers leave a final BR as a caret position in an editable PRE.
+      // A partial range ending in a line break still includes that break.
+      if (root.nodeName !== "PRE" || node !== root.lastChild) text += "\n";
+    } else text += draftOf(node);
   }
   return text.replace(/\r\n?/g, "\n");
+}
+
+export function writeDraft(paper: HTMLElement, text: string): void {
+  paper.textContent = text;
+  // Without a final line box, typing after the last newline lands on the previous line.
+  if (text.endsWith("\n") && paper.hasAttribute("contenteditable"))
+    paper.append(document.createElement("br"));
 }
 
 // Through the editing command so the tab joins the undo stack and raises `input`.
@@ -48,6 +58,5 @@ export function removeTab(paper: HTMLElement): void {
 }
 
 export function countLines(text: string): number {
-  const body = text.endsWith("\n") ? text.slice(0, -1) : text;
-  return body.split("\n").length;
+  return text.split("\n").length;
 }

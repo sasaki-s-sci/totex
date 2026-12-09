@@ -1,0 +1,45 @@
+/* Let the backdrop show through once, including through blank terminal cells. */
+:root .session-canvas,
+:root .canvas-pane,
+:root .canvas-empty,
+:root .canvas-page-status,
+:root .page.page--bare,
+:root .page.page--sidebar {
+  background-color: transparent;
+}
+
+/* One backdrop behind the entire workspace, including its resizable columns. */
+#root::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  backdrop-filter: var(--totex-backdrop-blur, none);
+}
+
+[data-effects="wave"] {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--wave-from);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-effects="wave"] {
+    animation: totex-wave ease-in-out infinite;
+  }
+  @keyframes totex-wave {
+    50% {
+      background-color: var(--wave-to);
+    }
+  }
+}
+
+/* Sticky titles obscure scrolled text without applying a second coat of the window colour. */
+@media not (prefers-reduced-transparency: reduce) {
+  #folder-sidebar {
+    --folder-heading-ground: transparent;
+    --folder-heading-filter: var(--totex-backdrop-blur, blur(12px));
+  }
+}

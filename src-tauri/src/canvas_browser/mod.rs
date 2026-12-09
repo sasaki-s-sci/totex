@@ -1,5 +1,6 @@
 //! A browser tab sees one canvas through a loopback capability, never general native IPC.
 
+pub mod html;
 mod scope;
 
 use std::collections::HashMap;
@@ -178,6 +179,11 @@ fn string<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
 
 fn invoke<R: Runtime>(app: &AppHandle<R>, grant: &mut Grant, call: Call) -> Result<Value, String> {
     let id = grant.id.as_str();
+    if call.command == "html_preview_close" {
+        app.state::<html::Previews>()
+            .close(string(&call.args, "token")?, Some(id));
+        return Ok(Value::Null);
+    }
     let running = session(app, id)?;
     let current = canvas(app, &running)?;
     grant.access.update(&current, &running.cwd, true);
@@ -219,6 +225,28 @@ fn invoke<R: Runtime>(app: &AppHandle<R>, grant: &mut Grant, call: Call) -> Resu
             // Browser-originated Markdown must not grant itself new filesystem access.
             grant.access.update(&next, &running.cwd, false);
             encode(next)
+        }
+        "html_preview_open" => {
+            let path = string(&args, "path")?;
+            if !scope::direct(&current, path) {
+                return Err("This file is not part of this canvas".into());
+            }
+            let owner = id.to_owned();
+            let entry = path.to_owned();
+            let window = app.clone();
+            let readable = move |file: &Path| {
+                session(&window, &owner)
+                    .and_then(|running| canvas(&window, &running))
+                    .is_ok_and(|current| {
+                        scope::direct(&current, &entry)
+                            && scope::direct(&current, &file.to_string_lossy())
+                    })
+            };
+            encode(app.state::<html::Previews>().open(
+                path,
+                string(&args, "token")?,
+                Some((id.into(), Box::new(readable))),
+            )?)
         }
         "read_file_head" | "read_file_data" | "stat_file" | "file_diff" | "media_file"
         | "write_file" => {

@@ -69,14 +69,13 @@ async function nativeDrop(page, target, paths, edge) {
   await settle(page);
 }
 
-async function internalDrop(page, target, paths, edge, local = false) {
+async function internalDrop(page, target, paths, edge, local = true) {
   const position = await pointAt(target, edge);
   return page.evaluate(
     async ({ paths, position, local }) => {
       const data = new DataTransfer();
       if (local) {
-        const { writeFileDrag } = await import("/src/lib/filePreview.ts");
-        writeFileDrag(
+        window.pageFileDrag(
           data,
           paths.map((path) => ({ path, isDir: false })),
         );
@@ -131,6 +130,45 @@ async function switchTerminal(page, number, id) {
   await page.locator('[data-terminal-shown="true"] .xterm-helper-textarea').focus();
   await page.keyboard.press(`Control+${number}`);
   await page.locator(`[data-session-canvas="${id}"]`).waitFor({ state: "visible" });
+}
+
+// Exercise the production shell's WebView2 message contract with a real browser file drop.
+export async function verifyWebView2FileDrops(page, base = "http://127.0.0.1:18426") {
+  await installCanvasNative(page);
+  await page.addInitScript(() => {
+    if (window !== window.top) return;
+    const events = new EventTarget();
+    events.postMessageWithAdditionalObjects = (message, files) => {
+      window.webviewDropped = [...files].map((file) => file.name);
+      events.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            totexDrop: message.totexDrop,
+            paths: window.webviewDropped.map((name) => `/tmp/${name}`),
+          },
+        }),
+      );
+    };
+    window.chrome ??= {};
+    Object.defineProperty(window.chrome, "webview", { value: events });
+  });
+  const dir = await mkdtemp(join(tmpdir(), "totex-webview2-"));
+  try {
+    const path = join(dir, "dropped.txt");
+    await writeFile(path, "Dropped file text");
+    await page.goto(base);
+    const front = page.frameLocator('iframe[title="totex"]');
+    const canvas = front.locator(".session-canvas:not([hidden])");
+    await canvas.waitFor();
+    await page.waitForFunction(
+      () => document.querySelector('iframe[title="totex"]')?.inert === false,
+    );
+    await browserDrop(page, front.locator(".canvas-header-space"), path);
+    await front.getByRole("textbox", { name: "dropped.txt", exact: true }).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.webviewDropped), ["dropped.txt"]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 async function panes(page, id) {
@@ -253,7 +291,7 @@ export async function verifyCanvasDrops(page, base = "http://127.0.0.1:18426") {
     const reads = () =>
       page.evaluate(() => window.pageCalls.filter(({ cmd }) => cmd === "fs_read_file").length);
     const readCount = await reads();
-    await internalDrop(page, upload.locator("#drop"), ["/tmp/private.txt"]);
+    await internalDrop(page, upload.locator("#drop"), ["/tmp/private.txt"], undefined, false);
     await settle(page);
     assert.equal(await reads(), readCount);
     assert.equal(await upload.evaluate(() => window.uploads.length), 2);
@@ -304,12 +342,12 @@ export async function verifyCanvasDrops(page, base = "http://127.0.0.1:18426") {
       const running = page.frame({ url: uploadUrl });
       const position = await pointAt(first, edge);
       await page.evaluate(
-        ({ position, native }) => {
+        async ({ position, native }) => {
           if (native) {
             window.pageEmit("tauri://drag-enter", { paths: ["/tmp/dropped.txt"], position });
           } else {
             const data = new DataTransfer();
-            data.setData("application/x-totex-file", "/tmp/dropped.txt");
+            window.pageFileDrag(data, [{ path: "/tmp/dropped.txt", isDir: false }]);
             window.testFileDrag = data;
             document.elementFromPoint(position.x, position.y).dispatchEvent(
               new DragEvent("dragover", {

@@ -1,6 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
-import type { ResumeSettings } from "../resume/model.ts";
 import {
   type AppSettings,
   legacySettings,
@@ -51,22 +50,6 @@ function merge(one: SettingsPatch, two: SettingsPatch): SettingsPatch {
             features: { ...one.monitor?.features, ...two.monitor?.features },
             preview: { ...one.monitor?.preview, ...two.monitor?.preview },
             browser: { ...one.monitor?.browser, ...two.monitor?.browser },
-          },
-        }
-      : {}),
-    ...(one.resume || two.resume
-      ? {
-          resume: {
-            ...one.resume,
-            ...two.resume,
-            ...(one.resume?.agents || two.resume?.agents
-              ? {
-                  agents: {
-                    ...one.resume?.agents,
-                    ...two.resume?.agents,
-                  } as ResumeSettings["agents"],
-                }
-              : {}),
           },
         }
       : {}),

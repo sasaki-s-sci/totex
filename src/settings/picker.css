@@ -1,0 +1,152 @@
+.settings-picker,
+.settings-picker-menu {
+  --picker-accent: var(--workspace-accent, var(--mui-palette-primary-main));
+  --picker-corner: calc(var(--mui-shape-borderRadius) * 2 / 3);
+  box-sizing: border-box;
+  color: var(--mui-palette-text-primary);
+  font: var(--mui-font-body2);
+  line-height: 1.4;
+}
+
+.settings-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 148px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 4px 10px 4px 8px;
+  border: 0;
+  border-radius: var(--picker-corner);
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+
+.settings-picker-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-picker-icon.MuiSvgIcon-root,
+.settings-picker-swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.settings-picker-icon.MuiSvgIcon-root {
+  color: var(--mui-palette-text-secondary);
+}
+
+.settings-picker-swatch {
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
+}
+
+.settings-picker::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-inline-start: auto;
+  border: solid var(--mui-palette-text-secondary);
+  border-width: 0 1px 1px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.settings-picker:enabled:hover {
+  background-color: var(--mui-palette-action-hover);
+}
+
+.settings-picker:focus-visible,
+.settings-picker[aria-expanded="true"] {
+  outline: 1px solid var(--picker-accent);
+  outline-offset: -1px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--picker-accent) 14%, transparent);
+}
+
+.settings-picker[aria-expanded="true"]::after {
+  border-color: var(--picker-accent);
+  transform: translateY(2px) rotate(225deg);
+}
+
+.settings-picker:disabled {
+  color: var(--mui-palette-text-disabled);
+  cursor: default;
+}
+
+.settings-picker:disabled::after {
+  border-color: currentColor;
+}
+
+.settings-picker-menu:is(.MuiList-root, .MuiPaper-root),
+#settings-panel {
+  background-color: var(--totex-picker-surface, var(--mui-palette-background-paper));
+  backdrop-filter: var(--totex-backdrop-blur, none);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .settings-picker-menu,
+  #settings-panel {
+    --totex-picker-surface: rgb(var(--mui-palette-background-paperChannel));
+    --totex-backdrop-blur: none;
+  }
+}
+
+.settings-picker-menu.MuiList-root,
+.settings-picker-menu.MuiPaper-root {
+  padding: 5px;
+  border: 0;
+  border-radius: var(--mui-shape-borderRadius);
+  background-image: none;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+}
+
+.settings-picker-menu.MuiList-root {
+  max-height: min(360px, calc(50dvh - 20px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.settings-picker-menu .MuiAutocomplete-listbox {
+  padding: 0;
+}
+
+.settings-picker-menu [role="option"] {
+  position: relative;
+  gap: 9px;
+  min-height: 30px;
+  padding: 6px 28px 6px 8px;
+  border-radius: var(--picker-corner);
+  font: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.settings-picker-menu [role="option"][aria-selected="true"] {
+  background-color: color-mix(in srgb, var(--picker-accent) 10%, transparent);
+}
+
+.settings-picker-menu [role="option"][aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 10px;
+  width: 5px;
+  height: 9px;
+  border: solid var(--picker-accent);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-1px) rotate(45deg);
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--picker-accent) 55%, transparent));
+}
+
+.settings-picker-menu [role="option"]:is(:hover, .Mui-focused, .Mui-focusVisible) {
+  background-color: var(--mui-palette-action-hover);
+}
+
+.settings-picker-menu [role="option"].Mui-focusVisible {
+  outline: 1px solid color-mix(in srgb, var(--picker-accent) 65%, transparent);
+  outline-offset: -1px;
+}

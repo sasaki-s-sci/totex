@@ -1,22 +1,21 @@
-import { MenuItem, Select } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { updateSettings, useAppSettings } from "../lib/appSettings";
-import { PICK_SX, Row } from "./Row";
+import { Picker } from "./Picker";
+import { Row } from "./Row";
 export function FileTitleRow() {
   const { t } = useTranslation();
   const { fileTitle } = useAppSettings();
   return (
     <Row label={t("settings.fileTitle")}>
-      <Select
-        size="small"
+      <Picker
+        label={t("settings.fileTitle")}
         value={fileTitle}
-        inputProps={{ "aria-label": t("settings.fileTitle") }}
-        onChange={(event) => updateSettings({ fileTitle: event.target.value as "name" | "path" })}
-        sx={PICK_SX}
-      >
-        <MenuItem value="name">{t("settings.fileName")}</MenuItem>
-        <MenuItem value="path">{t("settings.fullPath")}</MenuItem>
-      </Select>
+        options={[
+          { value: "name", label: t("settings.fileName") },
+          { value: "path", label: t("settings.fullPath") },
+        ]}
+        onChange={(fileTitle) => updateSettings({ fileTitle })}
+      />
     </Row>
   );
 }

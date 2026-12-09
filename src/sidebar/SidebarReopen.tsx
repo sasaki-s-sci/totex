@@ -2,8 +2,8 @@ import { Box } from "@mui/material";
 import { useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { Frame, MarkButton } from "../marks";
-import { HEADER_INSET, HEADER_MARKS } from "../window/WindowControls";
+import { MarkButton, SidebarMark } from "../marks";
+import { HEADER_INSET, HEADER_MARKS, HEADER_PAD_Y } from "../window/WindowControls";
 
 function layer() {
   return document.querySelector<HTMLDialogElement>(".canvas-expanded[open]") ?? document.body;
@@ -28,10 +28,10 @@ export function SidebarReopen({ onClick }: { onClick: () => void }) {
       data-sidebar-reopen="right"
       sx={{
         position: "fixed",
-        top: HEADER_INSET,
+        top: HEADER_PAD_Y,
         right: HEADER_MARKS + HEADER_INSET,
         zIndex: 1200,
-        bgcolor: "background.default",
+        bgcolor: container instanceof HTMLDialogElement ? "background.default" : "transparent",
         borderRadius: 1,
       }}
     >
@@ -44,9 +44,7 @@ export function SidebarReopen({ onClick }: { onClick: () => void }) {
           onClick();
         }}
       >
-        <Frame>
-          <path d="M15 6 9 12 15 18" />
-        </Frame>
+        <SidebarMark side="right" open={false} />
       </MarkButton>
     </Box>,
     container,

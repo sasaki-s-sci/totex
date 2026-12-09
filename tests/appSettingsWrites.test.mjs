@@ -72,11 +72,11 @@ test("failed writes retain nested edits and newer choices win when retried", asy
   assert.equal(settings.settingsError(), null);
 });
 
-test("a completed write preserves pending resume choices while the next save waits", async () => {
+test("a completed write preserves pending appearance choices while the next save waits", async () => {
   const entered = Promise.withResolvers();
   const writing = Promise.withResolvers();
   const saved = structuredClone(DEFAULT_SETTINGS);
-  saved.resume.prompt = "keep my custom prompt";
+  saved.appearance.colors = "custom";
   let count = 0;
   mockIPC(async (command, args) => {
     if (command === "app_settings_read") return document(saved);
@@ -85,19 +85,19 @@ test("a completed write preserves pending resume choices while the next save wai
       entered.resolve();
       await writing.promise;
     }
-    saved.resume = { ...saved.resume, ...args.patch.resume };
+    saved.appearance = { ...saved.appearance, ...args.patch.appearance };
     return document(structuredClone(saved));
   });
   const settings = await fresh();
   await settings.loadSettings();
-  settings.updateSettings({ resume: { within: 300 } });
+  settings.updateSettings({ appearance: { style: "first" } });
   const first = settings.flushSettings();
   await entered.promise;
-  settings.updateSettings({ resume: { within: 600 } });
+  settings.updateSettings({ appearance: { style: "second" } });
   writing.resolve();
   await first;
-  assert.equal(settings.settingsNow().resume.within, 600);
-  assert.equal(settings.settingsNow().resume.prompt, "keep my custom prompt");
+  assert.equal(settings.settingsNow().appearance.style, "second");
+  assert.equal(settings.settingsNow().appearance.colors, "custom");
   await settings.flushSettings();
-  assert.equal(saved.resume.within, 600);
+  assert.equal(saved.appearance.style, "second");
 });

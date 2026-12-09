@@ -8,7 +8,7 @@ import type { Graphed } from "../lib/graphed";
 import { terminal, typing } from "../lib/keys";
 import { type Session, shellSession } from "../lib/session";
 import { worktreeBranch } from "../lib/worktrees";
-import { CanvasButton, CloseMark, Frame, MarkButton } from "../marks";
+import { AddMark, CanvasButton, CloseMark, MarkButton, SidebarMark } from "../marks";
 import { usePageWorkspace } from "../page/PageWorkspace";
 import type { FolderGraph } from "../sidebar/left/usePanes";
 import type { Workspace } from "../types/git";
@@ -313,9 +313,7 @@ export function CanvasTabs({
             aria-controls="folder-sidebar"
             onClick={onOpenSidebar}
           >
-            <Frame>
-              <path d="M9 6 15 12 9 18" />
-            </Frame>
+            <SidebarMark side="left" open={false} />
           </MarkButton>
         </div>
       )}
@@ -387,7 +385,7 @@ export function CanvasTabs({
                     tabs.addTerminal(tab);
                   }}
                 >
-                  +
+                  <AddMark />
                 </button>
               </div>
               <button
@@ -416,7 +414,7 @@ export function CanvasTabs({
           setMenu(event.currentTarget);
         }}
       >
-        +
+        <AddMark />
       </button>
       <div className="canvas-header-space" data-tauri-drag-region />
       <Menu anchorEl={menu} open={menu !== null} onClose={() => setMenu(null)}>

@@ -1,5 +1,10 @@
 // Real React, xterm and frames; only the native service and served preview are replaced.
 export async function installCanvasNative(page) {
+  await page.route("http://127.0.0.1:18429/**", async (route) => {
+    const path = new URL(route.request().url()).searchParams.get("path");
+    const body = await page.evaluate((p) => window.pageFiles[p], path);
+    return route.fulfill({ contentType: "text/html; charset=utf-8", body: body ?? "" });
+  });
   await page.route("http://127.0.0.1:18424/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api")
@@ -46,6 +51,7 @@ export async function installCanvasNative(page) {
     const callbacks = new Map();
     const listeners = new Map();
     const fileVersions = new Map();
+    let settings;
     const fileText = (path) => window.pageFiles[path] ?? "saved text";
     const byteSize = (text) => new TextEncoder().encode(text).length;
     const picture =
@@ -279,16 +285,26 @@ export async function installCanvasNative(page) {
           ];
         if (["pty_doing", "list_roots", "describe_folders", "update_standing"].includes(cmd))
           return [];
-        if (cmd === "app_settings_read") {
-          const value = {
+        if (cmd === "themes_read") return [];
+        if (cmd === "app_settings_read" || cmd === "app_settings_patch") {
+          settings ??= {
             ...args.initial,
             ...(ordering ? { terminalSort: "createdAt" } : {}),
             monitor: { ...args.initial.monitor, enabled: location.search.includes("grouped") },
           };
-          return { path: "/tmp/totex.json", text: JSON.stringify(value), value };
+          if (args.patch) {
+            settings = {
+              ...settings,
+              ...args.patch,
+              appearance: { ...settings.appearance, ...args.patch.appearance },
+            };
+          }
+          return { path: "/tmp/totex.json", text: JSON.stringify(settings), value: settings };
         }
-        if (cmd === "app_settings_write")
-          return { path: "/tmp/totex.json", text: args.text, value: JSON.parse(args.text) };
+        if (cmd === "app_settings_write") {
+          settings = JSON.parse(args.text);
+          return { path: "/tmp/totex.json", text: args.text, value: settings };
+        }
         if (cmd === "read_directory")
           return {
             path: args.path,
@@ -324,6 +340,13 @@ export async function installCanvasNative(page) {
           };
         }
         if (cmd === "media_file") return args.path;
+        if (cmd === "html_preview_open")
+          return (
+            (window.pageHtmlOrigin ?? "http://127.0.0.1:18429") +
+            "/?path=" +
+            encodeURIComponent(args.path)
+          );
+        if (cmd === "html_preview_close") return null;
         if (cmd === "fs_read_file") {
           if (window.pageReadRefused) throw new Error("Read refused");
           return [...new TextEncoder().encode(fileText(args.path))];

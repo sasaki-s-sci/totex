@@ -6,14 +6,10 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import { copyInto, moveInto } from "../folder/api";
 import { folderUnder } from "../folder/dropInto";
 import { type CanvasDrop, canvasDropTarget } from "../lib/canvasDrop";
-import {
-  type FileDropContext,
-  hasFileDrag,
-  isLocalFileDrag,
-  readFileDrag,
-} from "../lib/filePreview";
+import { type FileDropContext, hasFileDrag, readFileDrag } from "../lib/filePreview";
 import { dropFilesOnFrame } from "../lib/frameFileDrop";
 import { dropOnTerminal, terminalUnder } from "../lib/terminalDrop";
+import { connection } from "../shell/bridge";
 
 const REFUSAL_MS = 2400;
 
@@ -79,7 +75,7 @@ export function useDrops(
       main.current?.contains(target) ? canvasDropTarget(target, at) : null;
     const frameAt = (target: Element | null) =>
       target instanceof HTMLIFrameElement &&
-      target.matches(".canvas-frame") &&
+      target.matches(".canvas-frame, .html-reading") &&
       main.current?.contains(target)
         ? target
         : null;
@@ -97,12 +93,63 @@ export function useDrops(
       setPreview((before) =>
         before?.host === next?.host && before?.context.edge === next?.context.edge ? before : next,
       );
+    let hoverTimer: ReturnType<typeof setTimeout>;
+    const fileHover = (active: boolean) => {
+      clearTimeout(hoverTimer);
+      document.documentElement.toggleAttribute("data-file-drag", active);
+      if (active) hoverTimer = setTimeout(() => fileHover(false), 1000);
+    };
+    const frameHover = (event: Event) => {
+      if (connection?.droppedPaths) fileHover((event as CustomEvent).detail === true);
+    };
+    // Resolve the target at drop time, before asking WebView2 for OS file paths.
+    const fileTarget = (at: { x: number; y: number }, dropping: boolean, native: boolean) => {
+      const terminal = terminalUnder(at.x, at.y);
+      const folder = terminal ? null : folderUnder(at.x, at.y);
+      const target = document.elementFromPoint(at.x, at.y);
+      const drop = !terminal && !folder ? targetAt(target, at) : null;
+      setInto(dropping ? null : folder);
+      showPreview(dropping ? null : drop);
+      if (terminal) return (paths: string[]) => dropOnTerminal(terminal, paths);
+      if (folder) return (paths: string[]) => take(paths, folder);
+      if (drop) return (paths: string[]) => openFiles(paths, at, undefined, drop.context);
+      const frame = native && frameAt(target);
+      return frame ? (paths: string[]) => upload(frame, paths, at) : null;
+    };
     const internal = (event: DragEvent) => {
-      if (!event.dataTransfer || !hasFileDrag(event.dataTransfer)) return;
       const at = { x: event.clientX, y: event.clientY };
+      const data = event.dataTransfer;
+      if (!data) return;
+      if (connection?.droppedPaths && event.isTrusted && data.types.includes("Files")) {
+        // An iframe handles its own browser drops. On the surrounding app, prevent file navigation.
+        const dropping = event.type === "drop";
+        fileHover(!dropping);
+        const accept = fileTarget(at, dropping, false);
+        event.preventDefault();
+        event.stopPropagation();
+        data.dropEffect = accept ? "copy" : "none";
+        if (dropping && accept && data.files.length) {
+          const owner = main.current?.querySelector("[data-session-canvas]:not([hidden])");
+          void connection
+            .droppedPaths(data.files)
+            .then((paths) => {
+              if (
+                !cancelled &&
+                paths.length &&
+                owner === main.current?.querySelector("[data-session-canvas]:not([hidden])")
+              )
+                accept(paths);
+            })
+            .catch(() => {
+              if (!cancelled) setUploadFailed(true);
+            });
+        }
+        return;
+      }
+      if (!hasFileDrag(data)) return;
       const target = event.target instanceof Element ? event.target : null;
       const drop = targetAt(target, at);
-      const frame = !drop && isLocalFileDrag(event.dataTransfer) ? frameAt(target) : null;
+      const frame = !drop ? frameAt(target) : null;
       showPreview(event.type === "drop" ? null : drop);
       if (!drop && !frame) return;
       event.preventDefault();
@@ -118,11 +165,15 @@ export function useDrops(
         }
       }
     };
-    const clear = () => setPreview(null);
+    const clear = () => {
+      setPreview(null);
+      setInto(null);
+    };
     document.addEventListener("dragover", internal, true);
     document.addEventListener("drop", internal, true);
     document.addEventListener("dragleave", clear, true);
     document.addEventListener("dragend", clear, true);
+    document.addEventListener("totex:frame-file-hover", frameHover);
 
     void appWindow
       .onDragDropEvent(async ({ payload }) => {
@@ -142,34 +193,13 @@ export function useDrops(
         const factor = await scale;
         if (cancelled || factor === null || (payload.type !== "drop" && current !== latest)) return;
         const at = { x: payload.position.x / factor, y: payload.position.y / factor };
-        const terminal = terminalUnder(at.x, at.y);
-        if (terminal) {
-          setInto(null);
-          setPreview(null);
-          if (payload.type === "drop") dropOnTerminal(terminal, payload.paths);
-          return;
-        }
-        const folder = folderUnder(at.x, at.y);
-        const target = document.elementFromPoint(at.x, at.y);
-        const drop = folder ? null : targetAt(target, at);
-        showPreview(payload.type === "drop" ? null : drop);
-        if (payload.type !== "drop") {
-          setInto(folder);
-          return;
-        }
-        if (folder) {
-          take(payload.paths, folder);
-          return;
-        }
-
-        setInto(null);
-        if (!payload.paths.length) return;
-        if (owner !== main.current?.querySelector("[data-session-canvas]:not([hidden])")) return;
-        if (drop) openFiles(payload.paths, at, undefined, drop.context);
-        else {
-          const frame = frameAt(target);
-          if (frame) upload(frame, payload.paths, at);
-        }
+        const accept = fileTarget(at, payload.type === "drop", true);
+        if (
+          payload.type === "drop" &&
+          payload.paths.length &&
+          owner === main.current?.querySelector("[data-session-canvas]:not([hidden])")
+        )
+          accept?.(payload.paths);
       })
       .then((unlisten) => {
         if (cancelled) unlisten();
@@ -184,6 +214,8 @@ export function useDrops(
       document.removeEventListener("drop", internal, true);
       document.removeEventListener("dragleave", clear, true);
       document.removeEventListener("dragend", clear, true);
+      document.removeEventListener("totex:frame-file-hover", frameHover);
+      fileHover(false);
     };
   }, [openFiles, take]);
 

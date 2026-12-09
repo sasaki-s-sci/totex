@@ -48,4 +48,4 @@ const MAX_FILE_HEAD: u64 = 64 * 1024;
 /// see [`read_file_data`] — so the whole of it crosses to the window and stays
 /// there while the card stands, and this is where that stops being a thing to
 /// do without asking.
-const MAX_FILE_DATA: u64 = 16 * 1024 * 1024;
+pub(crate) const MAX_FILE_DATA: u64 = 16 * 1024 * 1024;

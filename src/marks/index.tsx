@@ -47,7 +47,6 @@ export function Frame({
 export function MarkButton({
   label,
   danger,
-  faint,
   disabled,
   onClick,
   children,
@@ -58,7 +57,6 @@ export function MarkButton({
   "aria-pressed"?: boolean;
   label: string;
   danger?: boolean;
-  faint?: boolean;
   disabled?: boolean;
   onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
   children: React.ReactNode;
@@ -84,7 +82,7 @@ export function MarkButton({
         background: "none",
         color: "text.secondary",
         cursor: disabled ? "default" : "pointer",
-        opacity: faint || disabled ? 0.45 : 1,
+        opacity: disabled ? 0.45 : 1,
         transition: "opacity 90ms ease-out, color 90ms ease-out",
         "&:hover, &:focus-visible": {
           opacity: 1,

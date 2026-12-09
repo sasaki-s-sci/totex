@@ -144,8 +144,10 @@ async function savedEnabled(page, enabled) {
 }
 
 async function switchTerminal(page, number, id) {
-  // Keep the real Settings dialog open while page navigation changes its terminal context.
-  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).focus();
+  await page
+    .getByRole("complementary", { name: "Settings" })
+    .getByRole("button", { name: "Close", exact: true })
+    .focus();
   await page.keyboard.press(`Control+${number}`);
   await page.waitForFunction(
     async (id) => (await window.mcpSetupSnapshot()).values["sessions.active"] === id,
@@ -179,6 +181,8 @@ export async function verifyMcpSetup(page, base = "http://127.0.0.1:18422") {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`${base}/tests/fixtures/mcp-setup.html`);
     await enabledCheckbox(page).waitFor();
+    const panel = page.getByRole("complementary", { name: "Settings", exact: true });
+    assert.equal(await panel.getByText("Resume", { exact: true }).count(), 0);
     assert.equal(await enabledCheckbox(page).isChecked(), false);
     assert.equal(await commandBox(page).count(), 0);
     assert.equal(
@@ -227,6 +231,7 @@ export async function verifyMcpSetup(page, base = "http://127.0.0.1:18422") {
       window.mcpSetupFixture.copied.length = 0;
     });
     assert.equal(await page.evaluate(() => window.mcpSetupFixture.port), 26374);
+    assert.equal(await panel.getByText(/These commands also register status hooks/).count(), 0);
     await page.setViewportSize({ width: 720, height: 1000 });
     await page.waitForFunction(() => {
       const element = document.querySelector('[aria-label="Codex MCP registration command"]');
@@ -390,6 +395,41 @@ export async function verifyMcpSetup(page, base = "http://127.0.0.1:18422") {
     await enabledCheckbox(page).waitFor();
     assert.equal(await enabledCheckbox(page).isChecked(), true, "ON survives a settings reload");
     await page.getByText("Preparing command…", { exact: true }).waitFor();
+    const theme = panel.getByRole("combobox", { name: "Theme", exact: true });
+    await theme.click();
+    const choices = page.getByRole("listbox", { name: "Theme", exact: true });
+    await choices.getByRole("option", { selected: true }).waitFor();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Escape");
+    await choices.waitFor({ state: "hidden" });
+    assert.equal(await theme.evaluate((field) => field === document.activeElement), true);
+    await theme.press("ArrowDown");
+    await choices.waitFor();
+    await page.getByRole("button", { name: "Terminal 2", exact: true }).click();
+    await choices.waitFor({ state: "hidden" });
+    await page.waitForFunction(
+      async () => (await window.mcpSetupSnapshot()).values["sessions.active"] === "mcp-wsl",
+    );
+    assert.equal(await panel.isVisible(), true);
+    const terminal = page.locator('#cli-sidebar [data-terminal-shown="true"]');
+    await terminal.locator(".xterm-screen").click();
+    await page.keyboard.type("pwd");
+    await page.waitForFunction(() =>
+      window.mcpSetupFixture.calls
+        .filter(({ cmd }) => cmd === "pty_write")
+        .map(({ args }) => args.data)
+        .join("")
+        .includes("pwd"),
+    );
+    await page.keyboard.press("Escape");
+    assert.equal(await panel.isVisible(), true);
+    await panel.getByRole("button", { name: "Close", exact: true }).press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    const toggle = page.getByRole("button", { name: "Settings", exact: true });
+    await toggle.click();
+    await panel.waitFor();
+    await toggle.click();
+    await panel.waitFor({ state: "hidden" });
     assert.deepEqual(errors, []);
     return "MCP toggle persistence, fixed-port startup retry, exact clipboard, selected-terminal context and stale completion";
   } finally {

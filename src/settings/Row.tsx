@@ -1,12 +1,9 @@
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
-import { Button, ButtonBase, Divider, Stack, Typography } from "@mui/material";
+import { Button, ButtonBase, Stack, Typography } from "@mui/material";
 import { useState } from "react";
 
 export const ROW_HEIGHT = 26;
-
-/** MUI's small pull-down is still a line and a half tall; the padding cuts it to the row. */
-export const PICK_SX = { minWidth: 132, "& .MuiSelect-select": { py: 0.5 } } as const;
 
 export const TICK_SX = { p: 0.5 } as const;
 
@@ -25,13 +22,11 @@ export function Row({ label, children }: { label: string; children?: React.React
   );
 }
 
-/** Nested rows hang off a rule so each level reads as belonging to the heading above it. */
+/** Indentation groups each set of controls under its heading. */
 export const NEST_SX = {
   gap: 0.5,
   ml: 0.75,
   pl: 1.5,
-  borderLeft: 1,
-  borderColor: "divider",
 } as const;
 
 /** A top-level heading that folds its rows away. */
@@ -39,7 +34,6 @@ export function Section({ name, children }: { name: string; children: React.Reac
   const [open, setOpen] = useState(true);
   return (
     <>
-      <Divider sx={{ my: 0.5 }} />
       <ButtonBase
         aria-expanded={open}
         onClick={() => setOpen(!open)}
@@ -47,6 +41,7 @@ export function Section({ name, children }: { name: string; children: React.Reac
           minHeight: ROW_HEIGHT,
           justifyContent: "flex-start",
           gap: 0.5,
+          mt: 0.5,
           borderRadius: 1,
           textAlign: "left",
         }}
@@ -107,7 +102,7 @@ export function PageButton({
     <Button
       title={title}
       size="small"
-      variant="outlined"
+      variant="text"
       color={danger ? "error" : "inherit"}
       disabled={disabled}
       startIcon={icon}

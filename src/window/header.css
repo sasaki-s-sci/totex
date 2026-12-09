@@ -1,0 +1,13 @@
+.page--sidebar .page__header > .page__tool {
+  width: 24px;
+  height: 24px;
+}
+
+:is(.sidebar-band, .window-controls, [data-sidebar-reopen]) button:enabled:hover {
+  background-color: var(--mui-palette-action-hover);
+}
+
+.sidebar-band [aria-controls="settings-panel"][aria-expanded="true"] {
+  background-color: var(--mui-palette-action-selected);
+  color: var(--workspace-ink, var(--mui-palette-text-primary));
+}

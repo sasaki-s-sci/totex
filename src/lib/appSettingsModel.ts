@@ -1,5 +1,3 @@
-import { DEFAULT_RESUME, mergeResume, type ResumeSettings } from "../resume/model.ts";
-
 export type MonitorFeatures = {
   status: boolean;
   agents: boolean;
@@ -117,8 +115,6 @@ export function mergeMonitor(one: MonitorPatch | undefined, two?: MonitorPatch):
 
 export type AppSettings = {
   monitor: MonitorSettings;
-  /** What becomes of a job totex started when its terminal is lost; see `src/resume/model.ts`. */
-  resume: ResumeSettings;
   theme: "system" | "light" | "dark";
   /** Theme ids per layer; see src/theme/declaration.ts. */
   appearance: { colors: string; style: string; effects: string };
@@ -143,15 +139,13 @@ export type AppSettings = {
   cardText: number;
 };
 
-export type SettingsPatch = Omit<Partial<AppSettings>, "appearance" | "monitor" | "resume"> & {
+export type SettingsPatch = Omit<Partial<AppSettings>, "appearance" | "monitor"> & {
   monitor?: MonitorPatch;
-  resume?: Partial<ResumeSettings>;
   appearance?: Partial<AppSettings["appearance"]>;
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
   monitor: DEFAULT_MONITOR,
-  resume: DEFAULT_RESUME,
   theme: "system",
   appearance: { colors: "neon", style: "default", effects: "none" },
   language: "system",
@@ -180,7 +174,6 @@ export function settingsFrom(value: SettingsPatch): AppSettings {
         ? Math.min(200, Math.max(50, value.cardText))
         : DEFAULT_SETTINGS.cardText,
     monitor: mergeMonitor(value.monitor),
-    resume: mergeResume(value.resume),
     appearance: { ...DEFAULT_SETTINGS.appearance, ...value.appearance },
   };
 }
@@ -196,7 +189,6 @@ export function legacySettings(read: (key: string) => string | null): AppSetting
   };
   return {
     monitor: mergeMonitor(undefined),
-    resume: DEFAULT_RESUME,
     theme: pick("totex.mode", ["system", "light", "dark"], "system"),
     // `totex.preset` was a shipped id or a whole preset in JSON; only an id carries over.
     appearance: {

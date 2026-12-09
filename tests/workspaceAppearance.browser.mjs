@@ -1,0 +1,223 @@
+import assert from "node:assert/strict";
+import { installCanvasNative } from "./fixtures/canvas-native.mjs";
+
+/** Exercise the production shell as well as the embedded frontend. */
+export async function verifyWorkspaceAppearance(page, base = "http://127.0.0.1:18422") {
+  await installCanvasNative(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto(`${base}/?grouped`);
+  const shell = page.locator('iframe[title="totex"]');
+  const front = page.frameLocator('iframe[title="totex"]');
+  const terminal = front.locator('#cli-sidebar [data-terminal-shown="true"] .xterm');
+  const notes = front.locator('.session-canvas:not([hidden]) [data-canvas-pane="notes"]');
+  const preview = front.frameLocator('[data-canvas-pane="live"] iframe').frameLocator("iframe");
+  const toggle = front.locator('[aria-controls="settings-panel"]');
+  const panel = front.locator("#settings-panel");
+  const select = async (label, option) => {
+    await panel.getByRole("combobox", { name: label, exact: true }).click();
+    await front.getByRole("option", { name: option, exact: true }).click();
+  };
+  await notes.waitFor();
+  await terminal.getByText("Retained terminal", { exact: false }).first().waitFor();
+  const mounted = await terminal.elementHandle();
+  await preview.getByRole("heading", { name: "Development preview" }).waitFor();
+  const frameId = await preview.locator("body").evaluate(() => window.canvasFixtureMount);
+  assert.ok(frameId);
+  const root = front.locator("#root");
+  const tab = front.locator(".canvas-tab[data-active]");
+  const backdrop = () => root.evaluate((e) => getComputedStyle(e, "::before").backgroundImage);
+  assert.equal(await backdrop(), "none");
+  assert.equal(await tab.evaluate((e) => getComputedStyle(e).backgroundImage), "none");
+  const title = tab.getByRole("tab", { selected: true });
+  await notes.locator(".markdown p").first().waitFor();
+  assert.ok(
+    await title.evaluate(async () => (await document.fonts.load('13px "Archivo Variable"')).length),
+  );
+  const type = (node) =>
+    node.evaluate((e) => {
+      const style = getComputedStyle(e);
+      return { family: style.fontFamily, width: parseFloat(style.fontStretch) };
+    });
+  const label = await type(title);
+  const prose = await type(notes.locator(".markdown p").first());
+  assert.match(label.family, /Archivo Variable/);
+  assert.equal(label.family, prose.family);
+  assert.ok(label.width < prose.width, "Navigation uses a narrower cut of the document face");
+  const controls = [
+    toggle,
+    title,
+    front.locator("#cli-sidebar .page__header > .page__tool:visible").first(),
+    front.locator(".window-controls button").first(),
+  ];
+  const centers = await Promise.all(
+    controls.map(async (control) => {
+      const box = await control.boundingBox();
+      return box.y + box.height / 2;
+    }),
+  );
+  assert.ok(
+    Math.max(...centers) - Math.min(...centers) < 1,
+    "All title bar controls share a center line",
+  );
+  assert.equal((await front.locator(".canvas-header").boundingBox()).height, 28);
+  assert.equal((await toggle.boundingBox()).height, 24);
+
+  // Sample the composited shell, including the xterm rows and every iframe background.
+  const pixels = async () => {
+    const [left, doc, term, drag, active] = await Promise.all(
+      [
+        front.locator("#folder-sidebar"),
+        notes,
+        terminal,
+        front.locator(".canvas-header-space"),
+        tab,
+      ].map((e) => e.boundingBox()),
+    );
+    const bottom = Math.floor(Math.min(doc.y + doc.height, term.y + term.height) - 22);
+    const middle = (box) => Math.floor(box.x + box.width / 2);
+    const atHeader = Math.floor(drag.y + drag.height / 2);
+    const points = [
+      [middle(left), bottom],
+      [middle(doc), bottom],
+      [middle(term), bottom],
+      [middle(left), atHeader],
+      [middle(drag), atHeader],
+      [middle(term), atHeader],
+      [Math.floor(active.x + 4), Math.floor(active.y + 4)],
+      [middle(drag), Math.floor(drag.y + drag.height - 1)],
+      [Math.floor(left.x + left.width - 1), bottom],
+    ];
+    const png = await page.screenshot({ omitBackground: true, scale: "css" });
+    return page.evaluate(
+      async ({ png, points }) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(image, 0, 0);
+        const rgba = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let min = 255;
+        let max = 0;
+        for (let i = 3; i < rgba.length; i += 4) {
+          min = Math.min(min, rgba[i]);
+          max = Math.max(max, rgba[i]);
+        }
+        return {
+          samples: points.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data]),
+          min,
+          max,
+        };
+      },
+      { png: png.toString("base64"), points },
+    );
+  };
+  const alpha = async () => (await pixels()).samples.map((rgba) => rgba[3]);
+  const sameGround = async () => {
+    const { samples } = await pixels();
+    for (const pixel of samples) {
+      assert.ok(
+        pixel.every((channel, i) => Math.abs(channel - samples[0][i]) <= 2),
+        JSON.stringify(samples),
+      );
+    }
+  };
+  await sameGround();
+  assert.ok((await alpha()).every((a) => a === 255));
+  const material = async (preset, blur) => {
+    await toggle.click();
+    await select("Effects", preset);
+    await toggle.click();
+    assert.equal(await root.evaluate((e) => getComputedStyle(e, "::before").backdropFilter), blur);
+    await sameGround();
+    return alpha();
+  };
+
+  await toggle.click();
+  await select("Theme", "Dark");
+  await toggle.click();
+  assert.equal(await shell.evaluate((e) => e.style.colorScheme), "dark");
+  const glass = await material("Glass", "blur(16px)");
+  assert.ok(
+    glass.every((a) => a >= 200 && a < 235),
+    String(glass),
+  );
+  const mica = await material("Mica", "blur(12px)");
+  assert.ok(
+    mica.every((a, i) => a > glass[i] && a < 242),
+    String(mica),
+  );
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await toggle.click();
+  await select("Colors", "Classic");
+  await select("Theme", "Light");
+  await toggle.click();
+  assert.equal(await backdrop(), "none");
+  await sameGround();
+  assert.ok((await alpha()).every((a) => a < 242));
+
+  await toggle.click();
+  await select("Effects", "Transparent");
+  await panel.getByRole("combobox", { name: "Colors", exact: true }).click();
+  await front.getByRole("listbox").waitFor();
+  const halfOpacity = async () => {
+    const { min, max } = await pixels();
+    assert.ok(min >= 127 && max <= 128, `Rendered alpha ranged from ${min} to ${max}`);
+  };
+  await halfOpacity();
+  await page.keyboard.press("Escape");
+  await toggle.click();
+  await preview.getByRole("button", { name: "Count 0" }).click();
+  await preview.getByRole("button", { name: "Count 1" }).waitFor();
+  await notes.focus();
+  await page.keyboard.press("Shift+F10");
+  await front.getByRole("menuitem", { name: "Expand", exact: true }).click();
+  await notes.locator("dialog[open]").waitFor();
+  await halfOpacity();
+  await page.keyboard.press("Escape");
+  await notes.locator("dialog[open]").waitFor({ state: "hidden" });
+
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setEmulatedMedia", {
+    features: [
+      { name: "prefers-color-scheme", value: "dark" },
+      { name: "prefers-reduced-transparency", value: "reduce" },
+    ],
+  });
+  assert.equal((await pixels()).min, 255);
+  await toggle.click();
+  await select("Effects", "Glass");
+  assert.equal(await root.evaluate((e) => getComputedStyle(e, "::before").backdropFilter), "none");
+  await select("Theme", "System");
+  await select("Effects", "Wave");
+  const wave = front.locator('[data-effects="wave"]');
+  await wave.waitFor();
+  assert.equal(
+    await notes.evaluate((e) => getComputedStyle(e).backgroundColor),
+    "rgba(0, 0, 0, 0)",
+  );
+  await toggle.click();
+  await sameGround();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  assert.equal(await wave.evaluate((e) => getComputedStyle(e).animationName), "none");
+  const waveGround = (await pixels()).samples[0];
+  await toggle.click();
+  await select("Effects", "None");
+  await toggle.click();
+  await front.locator('html[data-color-scheme="dark"]').waitFor();
+  assert.notDeepEqual((await pixels()).samples[0], waveGround, "Wave tints the shared ground");
+  await cdp.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-color-scheme", value: "light" }],
+  });
+  await cdp.detach();
+  await front.locator('html[data-color-scheme="light"]').waitFor();
+  await sameGround();
+  assert.ok((await alpha()).every((a) => a === 255));
+  assert.equal(await mounted.evaluate((e) => e.isConnected), true);
+  assert.equal(await preview.locator("body").evaluate(() => window.canvasFixtureMount), frameId);
+  await terminal.getByText("Retained terminal", { exact: false }).first().waitFor();
+}

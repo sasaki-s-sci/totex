@@ -71,6 +71,7 @@ behavior; local development servers retain their startup retry and error view.
 | Create a new canvas and terminal | Ctrl+Shift+A (or Enter while a folder is offered) |
 | Close the current canvas and all its terminals | Ctrl+Shift+X |
 | Select a canvas pane | Hold Ctrl+Tab and use the arrows |
+| Zoom the selected pane in, out or back to 100% | Hold Ctrl+Tab and press +, − or 0 |
 | Add an empty pane | Ctrl+A while holding Ctrl+Tab |
 | Remove the selected pane | Ctrl+X while holding Ctrl+Tab |
 | Open the selected pane's menu | Shift+F10 or the Context Menu key |
@@ -95,7 +96,7 @@ also closes it. Expansion does not change the canvas layout stored through MCP.
 Escape closes it when focus is in the canvas document; inside an embedded
 application, use the overlay's **Close** button.
 
-The native window forwards right-clicks inside a local HTML preview to the
+Local HTML can handle its own context menu. An unhandled right-click opens the
 file pane's menu. Served applications handle their own right-clicks. Left clicks,
 scrolling, selection and application input keep their normal behavior. From the terminal, Ctrl+Tab
 and Shift+F10 also open the selected pane's menu. A menu opened during held
@@ -104,9 +105,10 @@ selection remains usable after releasing the chord.
 Double-click an explorer file to open it in the current terminal's canvas. Drag
 a file onto an empty pane to fill it, or onto a pane's edge to add a pane beside
 it. A drop in the middle of a running web application belongs to its upload
-handler. The native window forwards dropped file bytes to the application when
-the WebView owns the OS drop; absolute filesystem paths are not exposed.
-Applications that require trusted OS drag events can reject that forwarding.
+handler. On Windows, WebView2 delivers OS file drops and HTML drag events directly
+to the web page. On platforms where the window handles an OS file drop, and for
+drags from the explorer, the window forwards file bytes to the page. Applications
+that require a trusted browser event can reject that forwarding.
 Agents supply URLs and paths through MCP; there is no canvas path
 input. Editor shortcuts keep their normal text-editing behavior.
 The center's top strip moves the native window when dragged. It has no permanent
@@ -114,11 +116,12 @@ line and becomes visible only on hover; file dropping remains available below it
 
 HTML and HTM files open in preview. Their file and pane menus offer **Open as
 text** and **Open as previewer**. View selection is also available through MCP
-or Ctrl+Shift+V on the focused file. Text files wrap by default and have no line-number
-gutter; edit markers remain in the text's left margin. Raw data is the existing editor. Preview renders Markdown, HTML, SVG, CSV
+or Ctrl+Shift+V on the focused file. Text files wrap by default, with source line
+numbers and change markers on the left. Markdown source supports list continuation,
+fenced code blocks and formatting shortcuts. Preview renders Markdown, HTML, SVG, CSV
 and TSV; other text remains a literal, read-only reading. Switching saves the
-draft first and stays in the editor if saving fails. Local HTML previews are
-scriptless; use a localhost iframe for a running application.
+draft first and stays in the editor if saving fails. Local HTML previews run on
+their own origin and support interactive scripts and relative web assets.
 
 MCP explicitly chooses the renderer, including for URLs without an extension.
 
@@ -316,8 +319,8 @@ Explicit Windows, UNC and SSH paths retain their specified host.
 
 An HTTP(S) iframe runs the served application's JavaScript, modules, API calls
 and origin storage. Its URL must be reachable from the app's WebView. A
-scriptless wrapper applies a CSP that limits frame navigation to the submitted
-origin and keeps the app's native bridge out of the served page. Some sites deny
+scriptless wrapper allows navigation between HTTP(S) origins. The served page is
+isolated from the app's native bridge. Some sites deny
 embedding through their own headers; use a Playwright screenshot image for those
 pages. Iframe runtime state survives terminal switching, not a full reload.
 
@@ -337,10 +340,9 @@ revisioned state with the service and guards edited files. `RightSidebar.tsx`
 hosts the active terminal.
 `src-tauri/services/src/door/canvas.rs` owns the MCP tool and canonical canvas
 state; native `canvas_read` and `canvas_write` commands connect the window to it.
-The refresh button beside the sidebar trash reloads the current canvas's contents
-after saving edited files. A failed save keeps every page mounted; refreshing keeps
-the layout and other canvases intact. The trash uses a filled button and an opening
-lid during a drop, without changing its bounds or the surrounding layout.
+**Refresh canvas pages** in the canvas context menu reloads the active canvas
+after saving its edited files. A failed save keeps the pages mounted. To remove
+a folder or repository, use its context menu in the left sidebar.
 
 **Reload page** in a file pane's menu rereads that file from disk. For a served
 page, the desktop window asks the embedded document to reload its current URL.
@@ -354,9 +356,8 @@ native window, while adding the canvas tool requires the service update above.
 
 The iframe context-menu bridge is a window initialization script, including in
 nested frames. Only canvas previews participate; messages must come from a direct
-child frame, and hidden panes cannot open menus. Local HTML retains its opaque
-origin, sanitization and `script-src 'none'` policy. Its sandbox permits the native
-bridge's event callbacks, while document scripts remain blocked. This bridge
+child frame, and hidden panes cannot open menus. Local HTML runs its own scripts
+on a separate loopback origin. This bridge
 requires a native window update, with no terminal-service change.
 
 `tests/pages.browser.mjs` exports `verifyPages(page, base)` for a Playwright Page
@@ -385,8 +386,8 @@ range controls, invalid input, explicit play/pause and cleanup. The tiny
 `tests/canvasContextMenu.browser.mjs` installs the window's actual frame bridge
 in Chromium and checks local HTML, nested served frames, menu coordinates and
 removal, inactive panes, and ordinary handlers inside the shell's frontend frame.
-It also checks that preview content cannot run scripts, reach parent/native APIs
-or load external resources.
+It also checks page handlers and isolation from the parent. The HTML preview
+browser test exercises a mouse-driven reorder, a JavaScript module, CSS and a form.
 
 `tests/mcpSetup.browser.mjs` checks the settings switch, command preparation and
 copying, failure/retry, and selected-terminal changes without retaining an old

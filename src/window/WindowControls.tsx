@@ -6,14 +6,15 @@ import { useTranslation } from "react-i18next";
 import { CloseMark, MARK_BUTTON, MarkButton, MaximiseMark, MinimiseMark } from "../marks";
 import { usePageHeaderHost } from "../page/PageWorkspace";
 import { useWindowFill } from "./useWindowFill";
+import "./header.css";
 
 // The drag region is a sheet behind the marks: a press inside `data-tauri-drag-region` is a press
 // on the window, so a button under one cannot be clicked.
 /** Clear of the resize frame an undecorated window keeps at its edges. */
 export const HEADER_INSET = 8;
 
-/** The one strip that belongs to the window; rows meant to be read keep out of it. */
-export const HEADER_HEIGHT = HEADER_INSET + MARK_BUTTON;
+export const HEADER_PAD_Y = 2;
+export const HEADER_HEIGHT = MARK_BUTTON + 2 * HEADER_PAD_Y;
 
 const MARK_GAP = 2;
 
@@ -29,10 +30,11 @@ export function WindowControls() {
 
   const controls = (
     <Box
+      className="window-controls"
       sx={
         header
           ? { display: "flex" }
-          : { position: "absolute", top: HEADER_INSET, right: HEADER_INSET, zIndex: 1200 }
+          : { position: "absolute", top: HEADER_PAD_Y, right: HEADER_INSET, zIndex: 1200 }
       }
     >
       <Box
@@ -53,14 +55,12 @@ export function WindowControls() {
       >
         <MarkButton
           label={t("window.minimise")}
-          faint
           onClick={() => void appWindow.minimize().catch(() => undefined)}
         >
           <MinimiseMark />
         </MarkButton>
         <MarkButton
           label={filling ? t("window.restore") : t("window.maximise")}
-          faint
           onClick={() => void toggle()}
         >
           <MaximiseMark on={filling} />
@@ -68,7 +68,6 @@ export function WindowControls() {
         <MarkButton
           label={t("window.close")}
           danger
-          faint
           onClick={() => void appWindow.close().catch(() => undefined)}
         >
           <CloseMark />

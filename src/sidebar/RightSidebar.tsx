@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { CanvasProps } from "../canvas/CanvasProps";
-import { Frame } from "../marks";
+import { Frame, SidebarMark } from "../marks";
 import { PageHeader, PageTool } from "../page/Page";
 import { PageView } from "../page/PageView";
 import { PagePortal, PageSlot, usePageWorkspace } from "../page/PageWorkspace";
@@ -10,7 +10,7 @@ import { Sidebar, type Sizing } from "./Sidebar";
 import { SidebarReopen } from "./SidebarReopen";
 import "./sessions.css";
 
-const SIZING: Sizing = { min: 260, max: 1100, initial: 420, storageKey: "totex.panel.width" };
+const SIZING: Sizing = { min: 260, initial: 420, storageKey: "totex.panel.width" };
 
 export function RightSidebar({
   sessions,
@@ -26,9 +26,7 @@ export function RightSidebar({
   const current = sessions.find((session) => session.id === showing);
   const heading = pages ? (
     <PageTool label={t("page.hideSidebar")} onClick={pages.hide}>
-      <Frame size={12}>
-        <path d="M9 6 15 12 9 18" />
-      </Frame>
+      <SidebarMark side="right" open />
     </PageTool>
   ) : (
     false
@@ -54,8 +52,6 @@ export function RightSidebar({
           )
         }
         sx={{
-          maxWidth: "40vw",
-          minWidth: 180,
           // Hidden terminals still need their real grid to attach and replay before frontend-ready.
           ...(!open && {
             position: "absolute",

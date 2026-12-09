@@ -235,8 +235,11 @@ export async function verifyShell(
     await front.getByRole("button", { name: "patch 99.0.1", exact: true }).isEnabled(),
     "The new patch must be offered before confirmation",
   );
-  await front.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
-  await front.getByRole("dialog").waitFor({ state: "hidden" });
+  await front
+    .getByRole("complementary", { name: "Settings" })
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
+  await front.getByRole("complementary", { name: "Settings" }).waitFor({ state: "hidden" });
   const draft = front.getByRole("textbox", { name: "note.txt" });
   await draft.fill("unsaved words");
   await draft.focus();
@@ -351,8 +354,11 @@ export async function verifyShell(
       "patch up to date",
     "Settings must reflect the confirmed patch version",
   );
-  await front.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
-  await front.getByRole("dialog").waitFor({ state: "hidden" });
+  await front
+    .getByRole("complementary", { name: "Settings" })
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
+  await front.getByRole("complementary", { name: "Settings" }).waitFor({ state: "hidden" });
   await front.getByRole("textbox", { name: "note.txt" }).focus();
   await front.evaluate(() => {
     window.terminalNodes = [...document.querySelectorAll(".xterm")];

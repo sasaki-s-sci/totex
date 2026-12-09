@@ -24,7 +24,7 @@ import { shellSession } from "../lib/session";
 import { worktreeBranches, worktreeHomes } from "../lib/worktrees";
 import { PageWorkspace } from "../page/PageWorkspace";
 import { canvasPart, EMPTY_WORKSPACE, sidebarPart, worktreePart } from "../parts";
-import { useResumeRuntime } from "../resume/runtime";
+import { SettingsPanel } from "../settings/SettingsPanel";
 import { useFrontState } from "../shell/state";
 import {
   type FolderDestination,
@@ -73,8 +73,6 @@ export function Window() {
     terminal ? tabs.tabs.findIndex((tab) => tab.id === canvasOf(terminal)) : -1,
     terminal ? tabs.terminals.indexOf(terminal) : -1,
   );
-  useResumeRuntime(sessions);
-
   const { workspace, folders: graphed } = useWorkspaces(folders.roots);
   const homes = useMemo(() => worktreeHomes(workspace), [workspace]);
   const branches = useMemo(() => worktreeBranches(workspace), [workspace]);
@@ -191,7 +189,8 @@ export function Window() {
           onGraphedChange={folders.setRoots}
           onPanesChange={folders.keep}
           onBrowsingChange={folders.browse}
-          onOpenSettings={menus.openSettings}
+          settingsOpen={menus.settingsOpen}
+          onToggleSettings={menus.toggleSettings}
           onOpenFile={(path, folder, view) => files.openFiles([path], null, folder, { view })}
           drops={drops}
           destination={destination}
@@ -199,12 +198,8 @@ export function Window() {
           homes={homes}
           branches={branches}
           onDeletePane={deletePane}
-          onRefreshCanvas={
-            current && canvas.canvases[current.id]?.panes.some((pane) => pane.kind !== "empty")
-              ? () => void canvas.refresh(current.id)
-              : undefined
-          }
         />
+        {menus.settingsOpen && <SettingsPanel onClose={menus.closeSettings} />}
 
         <Box
           ref={canvasHost}
@@ -286,8 +281,6 @@ export function Window() {
               filePreviews={files.filePreviews}
               onPreviewFile={files.previewFile}
               onCloseFilePreview={files.closeFilePreview}
-              settingsRequest={menus.settingsRequest}
-              onCloseSettings={menus.closeSettings}
             />
           )}
         </Box>

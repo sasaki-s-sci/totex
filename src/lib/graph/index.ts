@@ -26,6 +26,7 @@ export type FilePreviewNodeData = {
   picture: string | null;
   size: number | null;
   truncated: boolean;
+  htmlRevision?: number;
   state: "loading" | "ready" | "failed";
   view: FilePreviewView;
   box: FilePreviewBox;

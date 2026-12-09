@@ -4,6 +4,7 @@ export type FileReading = {
   text: string | null;
   size: number;
   truncated: boolean;
+  htmlRevision?: number;
   /** Read again only by a page that draws the bytes. */
   picture?: string | null;
 };

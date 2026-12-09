@@ -4,8 +4,6 @@ import {
   Box,
   Checkbox,
   createFilterOptions,
-  MenuItem,
-  Select,
   Stack,
   TextField,
   Typography,
@@ -19,17 +17,14 @@ import {
   MONITOR_PREVIEW_WIDTHS,
   MONITOR_PROFILES,
   MONITOR_TEXTS,
-  type MonitorAgent,
   type MonitorFeatures,
   type MonitorPatch,
   type MonitorPreview,
-  type MonitorPreviewWidth,
-  type MonitorProfile,
-  type MonitorText,
 } from "../lib/appSettingsModel";
 import { agentLabel, type MonitorModel, useMonitorModels } from "../monitor/models";
 import { useMonitorError } from "../monitor/runtime";
-import { Group, PICK_SX, Row, TICK_SX } from "./Row";
+import { Picker } from "./Picker";
+import { Group, Row, TICK_SX } from "./Row";
 
 const FIELD_WIDTH = 200;
 
@@ -63,23 +58,17 @@ export function MonitorRows() {
       </Row>
       <Group name={t("monitor.agent")}>
         <Row label={t("monitor.cli")}>
-          <Select
-            size="small"
+          <Picker
+            label={t("monitor.cli")}
             value={monitor.agent}
-            inputProps={{ "aria-label": t("monitor.cli") }}
+            width={FIELD_WIDTH}
+            options={MONITOR_AGENTS.map((value) => ({
+              value,
+              label: agentLabel(value, t("monitor.custom")),
+            }))}
             // A model id belongs to one agent, so switching starts from the new agent's default.
-            onChange={(event) => {
-              const agent = event.target.value as MonitorAgent;
-              set({ agent, model: defaultModel(agent) });
-            }}
-            sx={{ ...PICK_SX, width: FIELD_WIDTH }}
-          >
-            {MONITOR_AGENTS.map((agent) => (
-              <MenuItem key={agent} value={agent}>
-                {agentLabel(agent, t("monitor.custom"))}
-              </MenuItem>
-            ))}
-          </Select>
+            onChange={(agent) => set({ agent, model: defaultModel(agent) })}
+          />
         </Row>
         {custom && (
           <>
@@ -149,36 +138,22 @@ export function MonitorRows() {
       </Group>
       <Group name={t("monitor.preview")}>
         <Row label={t("monitor.text")}>
-          <Select
-            size="small"
+          <Picker
+            label={t("monitor.text")}
             value={monitor.text}
-            inputProps={{ "aria-label": t("monitor.text") }}
-            onChange={(event) => set({ text: event.target.value as MonitorText })}
-            sx={{ ...PICK_SX, width: FIELD_WIDTH }}
-          >
-            {MONITOR_TEXTS.map((text) => (
-              <MenuItem key={text} value={text}>
-                {t(`monitor.texts.${text}`)}
-              </MenuItem>
-            ))}
-          </Select>
+            width={FIELD_WIDTH}
+            options={MONITOR_TEXTS.map((value) => ({ value, label: t(`monitor.texts.${value}`) }))}
+            onChange={(text) => set({ text })}
+          />
         </Row>
         <Row label={t("monitor.previewWidth")}>
-          <Select
-            size="small"
+          <Picker
+            label={t("monitor.previewWidth")}
             value={monitor.previewWidth}
-            inputProps={{ "aria-label": t("monitor.previewWidth") }}
-            onChange={(event) =>
-              set({ previewWidth: Number(event.target.value) as MonitorPreviewWidth })
-            }
-            sx={{ ...PICK_SX, width: 90 }}
-          >
-            {MONITOR_PREVIEW_WIDTHS.map((width) => (
-              <MenuItem key={width} value={width}>
-                {width}px
-              </MenuItem>
-            ))}
-          </Select>
+            width={90}
+            options={MONITOR_PREVIEW_WIDTHS.map((value) => ({ value, label: `${value}px` }))}
+            onChange={(previewWidth) => set({ previewWidth })}
+          />
         </Row>
         {(Object.keys(monitor.preview) as (keyof MonitorPreview)[]).map((item) => (
           <Row key={item} label={t(`monitor.${item}`)}>
@@ -206,21 +181,16 @@ export function MonitorRows() {
           />
         </Row>
         <Row label={t("monitor.browserProfile")}>
-          <Select
-            size="small"
+          <Picker
+            label={t("monitor.browserProfile")}
             value={monitor.browser.profile}
-            inputProps={{ "aria-label": t("monitor.browserProfile") }}
-            onChange={(event) =>
-              set({ browser: { profile: event.target.value as MonitorProfile } })
-            }
-            sx={{ ...PICK_SX, width: FIELD_WIDTH }}
-          >
-            {MONITOR_PROFILES.map((profile) => (
-              <MenuItem key={profile} value={profile}>
-                {t(`monitor.profiles.${profile}`)}
-              </MenuItem>
-            ))}
-          </Select>
+            width={FIELD_WIDTH}
+            options={MONITOR_PROFILES.map((value) => ({
+              value,
+              label: t(`monitor.profiles.${value}`),
+            }))}
+            onChange={(profile) => set({ browser: { profile } })}
+          />
         </Row>
         <Row label={t("monitor.browserUrl")}>
           <MonitorField
@@ -312,6 +282,7 @@ function ModelRow() {
               />
             )}
             slotProps={{
+              paper: { className: "settings-picker-menu" },
               listbox: { sx: { maxHeight: 280 } },
               // Descriptions need more room than the field; grow leftwards from its right edge.
               popper: { placement: "bottom-end", sx: { minWidth: 300 } },

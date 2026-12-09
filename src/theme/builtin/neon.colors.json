@@ -2,6 +2,7 @@
   "kind": "colors",
   "id": "neon",
   "name": "Neon",
+  "glow": true,
   "light": {
     "ground": "#eef1f7",
     "surface": "#ffffff",

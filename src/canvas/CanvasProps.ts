@@ -35,7 +35,4 @@ export type CanvasProps = {
 
   onPreviewFile: (path: string, beside: number, view?: FilePreviewView, again?: boolean) => void;
   onCloseFilePreview: (requestId: number) => void;
-
-  settingsRequest: number;
-  onCloseSettings: () => void;
 };

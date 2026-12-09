@@ -97,6 +97,18 @@ export function MinimiseMark() {
   );
 }
 
+export function SidebarMark({ side, open }: { side: "left" | "right"; open: boolean }) {
+  return (
+    <Frame size={17}>
+      <g transform={side === "right" ? "translate(24 0) scale(-1 1)" : undefined}>
+        <rect x="2.5" y="4.5" width="19" height="15" rx="2.5" />
+        <path d="M8.5 5v14" />
+        <path d={open ? "m16.5 9-3 3 3 3" : "m13.5 9 3 3-3 3"} />
+      </g>
+    </Frame>
+  );
+}
+
 export function MaximiseMark({ on }: { on: boolean }) {
   return (
     <Frame>

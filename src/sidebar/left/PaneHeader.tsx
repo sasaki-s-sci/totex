@@ -63,7 +63,6 @@ export function PaneHeader({
         position: "sticky",
         top: 0,
         zIndex: 2,
-        bgcolor: "background.paper",
         alignItems: "center",
         gap: 0.25,
         ...PANE_ROW,
@@ -93,6 +92,7 @@ export function PaneHeader({
           border: "none",
           background: "none",
           color: change ? CHANGE_COLOUR[change] : "text.primary",
+          font: "inherit",
           cursor: "pointer",
           textAlign: "left",
           overflowX: "auto",
@@ -100,7 +100,11 @@ export function PaneHeader({
           scrollbarWidth: "none",
         }}
       >
-        <Typography variant="body2" title={root?.distro ?? displayPath(path)} sx={{ flex: "none" }}>
+        <Typography
+          variant="body2"
+          title={root?.distro ?? displayPath(path)}
+          sx={{ flex: "none", fontWeight: 600 }}
+        >
           {name}
         </Typography>
         {caption}

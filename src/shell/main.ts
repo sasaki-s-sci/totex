@@ -4,12 +4,12 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isCardLabel } from "../lib/cardWindow";
 import type { Connection, Front, Snapshot } from "./protocol";
 
-// A window holding one card torn off the main one is see-through around the
-// card, and this document is what is behind the frame the card is drawn in.
-if (isCardLabel(getCurrentWindow().label)) {
+function clearBootBackground(): void {
   document.documentElement.style.background = "transparent";
   document.body.style.background = "transparent";
 }
+
+if (isCardLabel(getCurrentWindow().label)) clearBootBackground();
 
 type Page = {
   frame: HTMLIFrameElement;
@@ -23,12 +23,58 @@ const pages = new Set<Page>();
 let active: Page | undefined;
 let busy = false;
 
+// WebView2 supplies the real paths of OS-dropped File objects only to the top-level shell.
+const webview = (
+  window as Window & {
+    chrome?: {
+      webview?: EventTarget & {
+        postMessageWithAdditionalObjects?(message: unknown, files: FileList): void;
+      };
+    };
+  }
+).chrome?.webview;
+function droppedPaths(files: FileList): Promise<string[]> {
+  return new Promise((resolve, reject) => {
+    const id = crypto.randomUUID();
+    const cleanup = () => {
+      clearTimeout(timer);
+      webview?.removeEventListener("message", receive);
+    };
+    const receive = (event: Event) => {
+      const data = (event as MessageEvent).data;
+      if (data?.totexDrop !== id) return;
+      cleanup();
+      if (
+        Array.isArray(data.paths) &&
+        data.paths.every((p: unknown) => typeof p === "string" && p.length)
+      )
+        resolve(data.paths);
+      else reject(new Error("The dropped files have no filesystem paths"));
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error("The dropped files could not be read"));
+    }, 5000);
+    webview?.addEventListener("message", receive);
+    try {
+      webview?.postMessageWithAdditionalObjects?.({ totexDrop: id }, files);
+    } catch (error) {
+      cleanup();
+      reject(error);
+    }
+  });
+}
+
 window.__TOTEX_SHELL__ = {
   connect(source): Connection {
     const page = [...pages].find((page) => page.frame.contentWindow === source);
     if (!page) throw new Error("Unknown frontend");
     return {
       snapshot: page.snapshot,
+      droppedPaths: webview?.postMessageWithAdditionalObjects
+        ? (files) =>
+            page === active ? droppedPaths(files) : Promise.reject(new Error("Inactive frontend"))
+        : undefined,
       install(front) {
         page.front = front;
       },
@@ -136,6 +182,8 @@ try {
   initial.frame.style.visibility = "visible";
   initial.frame.inert = false;
   document.getElementById("root")?.remove();
+  // The active frontend now owns the ground, including any view through to the desktop.
+  clearBootBackground();
   initial.front?.focus();
   await invoke("confirm_front", { version: null }).catch(() => undefined);
 } catch (reason) {

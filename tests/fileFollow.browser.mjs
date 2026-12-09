@@ -160,7 +160,8 @@ export async function verifyFileFollow(page, base = "http://127.0.0.1:18422") {
   // 2. A clash: both change the last line before the page writes.
   await note.evaluate((element) => {
     element.focus();
-    getSelection().collapse(element.firstChild, element.firstChild.length);
+    // Both writers append to "delta", immediately before the file's final newline.
+    getSelection().collapse(element.firstChild, element.firstChild.textContent.lastIndexOf("\n"));
   });
   await page.keyboard.type("mine");
   await page.evaluate(() => window.changeFile("alpha\nbeta\ngamma\ndeltatheirs\n"));

@@ -11,6 +11,7 @@ use serde_json::json;
 use tauri::{AppHandle, Runtime};
 
 pub use totex_persistent::session::{Event, Held, Running, Said};
+#[cfg(not(windows))]
 pub use totex_services::session::shell;
 
 #[derive(Serialize)]

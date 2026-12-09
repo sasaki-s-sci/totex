@@ -10,6 +10,7 @@ export type Front = {
 };
 export type Connection = {
   snapshot?: Snapshot;
+  droppedPaths?(files: FileList): Promise<string[]>;
   install(front: Front): void;
   ready(): void;
   failed(reason: unknown): void;

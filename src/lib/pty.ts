@@ -1,15 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import type { IWindowsPty } from "@xterm/xterm";
 
 import { reserveSessionIds, type Session, sessionMeta } from "./session";
 
 export const DATA_EVENT = "pty:data";
 export const EXIT_EVENT = "pty:exit";
-
-export function onShellExit(receive: (id: string) => void): Promise<() => void> {
-  return listen<string>(EXIT_EVENT, (event) => receive(event.payload));
-}
 
 export type Said = {
   id: string;

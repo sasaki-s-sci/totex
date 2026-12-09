@@ -12,7 +12,6 @@ export function useReading() {
   const [body, setBody] = useState<HTMLDivElement | null>(null);
   const [paper, setPaper] = useState<HTMLPreElement | null>(null);
   const sheet = useRef<HTMLDivElement>(null);
-  const marks = useRef<HTMLDivElement>(null);
   const across = useRef<HTMLElement>(null);
   const down = useRef<HTMLElement>(null);
   const at = useRef({ x: 0, y: 0 });
@@ -38,7 +37,7 @@ export function useReading() {
       };
       at.current = now;
       reading.style.transform = `translate(${-now.x}px, ${-now.y}px)`;
-      if (marks.current) marks.current.style.transform = `translateX(${now.x}px)`;
+      reading.style.setProperty("--reading-scroll-x", `${now.x}px`);
       rail(across.current, "width", "left", box.clientWidth, reading.offsetWidth, now.x, room.x);
       rail(down.current, "height", "top", box.clientHeight, reading.offsetHeight, now.y, room.y);
     },
@@ -133,9 +132,11 @@ export function useReading() {
     const frame = box.getBoundingClientRect();
     const scale = box.clientWidth > 0 ? frame.width / box.clientWidth : 1;
     const room = CARET_ROOM * scale;
+    const gutter = sheet.current?.querySelector<HTMLElement>(".file-preview__margin");
+    const left = frame.left + (gutter?.offsetWidth ?? 0) * scale;
     const dx =
-      caret.left < frame.left + room
-        ? caret.left - frame.left - room
+      caret.left < left + room
+        ? caret.left - left - room
         : caret.right > frame.right - room
           ? caret.right - frame.right + room
           : 0;
@@ -169,7 +170,6 @@ export function useReading() {
   return {
     setBody,
     sheet,
-    marks,
     paper,
     setPaper,
     across,

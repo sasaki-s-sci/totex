@@ -18,7 +18,6 @@ test("migrates the user preferences that survive, reading the reading size", () 
     legacySettings((key) => values.get(key) ?? null),
     {
       monitor: DEFAULT_SETTINGS.monitor,
-      resume: DEFAULT_SETTINGS.resume,
       theme: "dark",
       appearance: { colors: "classic", style: "default", effects: "none" },
       language: "ja",
@@ -92,8 +91,9 @@ test("monitor feature patches preserve independent defaults", () => {
   assert.equal(DEFAULT_SETTINGS.monitor.features.agents, true);
 });
 
-test("obsolete graph preferences do not enter runtime settings", () => {
+test("retired preferences do not enter runtime settings", () => {
   const removed = {
+    resume: { crash: "auto" },
     walkWrap: false,
     layout: "canvas",
     reveal: "centre",

@@ -4,17 +4,18 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHalf, usePalette } from "../theme";
-import { webAddress } from "./model";
+import { PAGE_SANDBOX, webAddress } from "./model";
 
 type PageStatus = { kind: string; status?: number; reason?: string; detail?: string };
 
-/** A scriptless wrapper limits navigation to the served origin, including later redirects. */
+/** A scriptless wrapper hosts ordinary web navigation while excluding native URL schemes. */
 function frameDocument(address: string): string {
   const url = webAddress(address, location.origin);
   const page = document.implementation.createHTMLDocument(url.host);
   const policy = page.createElement("meta");
   policy.httpEquiv = "Content-Security-Policy";
-  policy.content = `default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; frame-src ${url.origin}; base-uri 'none'; form-action 'none'`;
+  policy.content =
+    "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; frame-src http: https:; base-uri 'none'; form-action 'none'";
   page.head.prepend(policy);
   const style = page.createElement("style");
   style.textContent =
@@ -23,6 +24,7 @@ function frameDocument(address: string): string {
   const frame = page.createElement("iframe");
   frame.src = url.href;
   frame.title = url.host;
+  frame.allowFullscreen = true;
   frame.referrerPolicy = "no-referrer";
   page.body.append(frame);
   return `<!doctype html>${page.documentElement.outerHTML}`;
@@ -164,7 +166,8 @@ export function LiveFrame({ url, title, reload }: { url: string; title: string; 
       data-canvas-context-menu
       title={title}
       srcDoc={source}
-      sandbox="allow-scripts allow-same-origin allow-forms"
+      sandbox={PAGE_SANDBOX}
+      allowFullScreen
       referrerPolicy="no-referrer"
       style={{ colorScheme: half, background: palette.background.default }}
       onLoad={() => {

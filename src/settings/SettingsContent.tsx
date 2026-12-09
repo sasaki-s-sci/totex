@@ -5,7 +5,6 @@ import { terminalPageId } from "../page/placement";
 import { AppearanceRows } from "./AppearanceRows";
 import { LanguageRow } from "./LanguageRow";
 import { McpRows } from "./McpRows";
-import { ResumeRows } from "./ResumeRows";
 import { Group, Section } from "./Row";
 import { SettingsSaveStatus } from "./SettingsSaveStatus";
 import { TextSizeRow } from "./TextSizeRow";
@@ -28,7 +27,6 @@ export function SettingsContent() {
         px: 2,
         py: 1.5,
         gap: 0.5,
-        "& .MuiDivider-root:first-of-type": { display: "none" },
       }}
     >
       <SettingsSaveStatus />
@@ -42,9 +40,6 @@ export function SettingsContent() {
       <Section name={t("settings.terminal")}>
         <WheelRow />
         <TextSizeRow place="terminal" />
-      </Section>
-      <Section name={t("resume.title")}>
-        <ResumeRows />
       </Section>
       <Section name={t("settings.other")}>
         <Group name={t("settings.appearance")}>

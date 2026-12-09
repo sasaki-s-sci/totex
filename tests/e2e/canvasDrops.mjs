@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** Runs after smoke has closed the last terminal; uses real WebKit pointer input and file IO. */
-export async function canvasDrops(browser, repository, step) {
+export async function canvasDrops(browser, repository, step, display) {
   const path = join(repository, "drop-test.png");
   writeFileSync(
     path,
@@ -82,14 +84,57 @@ export async function canvasDrops(browser, repository, step) {
   });
   const htmlPath = join(repository, "preview.html");
   await step("開いた HTML を外部から書き換え、プレビューとソースで確認する", async () => {
-    writeFileSync(htmlPath, "<h1>Before editing</h1>");
+    writeFileSync(
+      join(repository, "order.js"),
+      `
+      first.ondragstart = e => e.dataTransfer.setData("text/plain", first.id);
+      second.ondragover = e => e.preventDefault();
+      second.ondrop = e => {
+        e.preventDefault();
+        if (e.isTrusted && e.dataTransfer.getData("text/plain") === "first") second.after(first);
+      };
+      document.body.dataset.ready = "yes";
+    `,
+    );
+    writeFileSync(
+      htmlPath,
+      `<h1>Before editing</h1><ol>
+      <li id="first" draggable="true">First</li><li id="second">Second</li></ol>
+      <form action="next.html"><button>Continue</button></form>
+      <style>li {padding: 8px}</style><script type="module" src="./order.js"></script>`,
+    );
+    writeFileSync(join(repository, "next.html"), "<h1>Next page</h1>");
     const row = await browser.$(`[data-pick-row="${htmlPath}"]`);
     await row.waitForDisplayed();
     await row.doubleClick();
     const frame = await browser.$("iframe.html-reading");
     await frame.waitForDisplayed();
+    const position = await frame.getLocation();
     await browser.switchFrame(frame);
     await browser.$("h1=Before editing").waitForDisplayed();
+    await browser.$('body[data-ready="yes"]').waitForExist();
+    const dragPoint = (selector) =>
+      browser.execute(
+        (selector, position) => {
+          const rect = document.querySelector(selector).getBoundingClientRect();
+          return {
+            x: Math.round(position.x + rect.left + 12),
+            y: Math.round(position.y + rect.top + rect.height / 2),
+          };
+        },
+        selector,
+        position,
+      );
+    const first = await dragPoint("#first");
+    const second = await dragPoint("#second");
+    execFileSync("python3", [
+      fileURLToPath(new URL("./drag.py", import.meta.url)),
+      display,
+      ...[first.x, first.y, second.x, second.y].map(String),
+    ]);
+    await browser.$("ol > #second:first-child").waitForExist();
+    await browser.$("button=Continue").click();
+    await browser.$("h1=Next page").waitForDisplayed();
     const updated = "<h1>Changed on disk</h1>";
     writeFileSync(htmlPath, updated);
     const heading = await browser.$("h1=Changed on disk");
@@ -129,7 +174,9 @@ export async function canvasDrops(browser, repository, step) {
       await browser.switchToParentFrame();
       await browser.switchToParentFrame();
       version = 2;
-      await browser.$('[aria-label="Refresh canvas pages"]').click();
+      await browser.execute(() => document.querySelector(".session-canvas:not([hidden])").focus());
+      await browser.keys(["Shift", "F10"]);
+      await browser.$('//li[@role="menuitem" and contains(.,"Refresh canvas pages")]').click();
       await enterPage();
       await browser.$("h1=Version 2").waitForDisplayed();
       assert.equal(
@@ -155,4 +202,6 @@ export async function canvasDrops(browser, repository, step) {
   });
   unlinkSync(path);
   unlinkSync(htmlPath);
+  unlinkSync(join(repository, "order.js"));
+  unlinkSync(join(repository, "next.html"));
 }

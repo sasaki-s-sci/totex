@@ -1,42 +1,49 @@
 .canvas-header {
+  container: canvas-header / inline-size;
   position: relative;
   z-index: 1;
   display: flex;
   flex: none;
-  border-bottom: 1px solid var(--mui-palette-divider);
-  background: var(--mui-palette-background-default);
+  font: var(--mui-font-body2, inherit);
+  font-stretch: 90%;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "palt";
 }
 .canvas-sidebar-reopen {
   display: flex;
   flex: none;
   align-items: center;
   padding: 0 8px;
-  border-right: 1px solid var(--mui-palette-divider);
 }
 .canvas-tabs {
   display: flex;
+  align-items: center;
+  gap: 2px;
   min-width: 0;
-  margin-bottom: -1px;
+  padding-inline: 5px 2px;
   overflow-x: auto;
   scrollbar-width: none;
+}
+.canvas-tabs:empty {
+  padding: 0;
 }
 .canvas-tab {
   display: flex;
   align-items: center;
   flex: 0 0 auto;
-  border-right: 1px solid var(--mui-palette-divider);
-  color: var(--mui-palette-text-primary);
+  height: 24px;
+  padding-inline: 2px;
+  color: var(--mui-palette-text-secondary);
 }
 .canvas-tab[data-active] {
-  box-shadow: inset 0 -2px var(--mui-palette-primary-main);
+  color: var(--workspace-ink, var(--mui-palette-text-primary));
 }
 .canvas-tab-title {
   display: flex;
   align-items: center;
   min-width: 0;
-  max-width: 100px;
+  max-width: 14ch;
   height: 24px;
-  padding-left: 4px;
 }
 .canvas-header button {
   padding: 0;
@@ -44,13 +51,16 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 12px;
   line-height: 1;
   cursor: pointer;
 }
-.canvas-tab-close:hover {
-  outline: 1px solid var(--mui-palette-divider);
-  outline-offset: -1px;
+.canvas-tab button,
+.canvas-add-tab {
+  border-radius: min(3px, var(--mui-shape-borderRadius, 6px));
+}
+.canvas-header button:enabled:hover {
+  background-color: var(--mui-palette-action-hover);
+  color: var(--mui-palette-text-primary);
 }
 .canvas-header button:focus-visible {
   outline: 2px solid var(--mui-palette-primary-main);
@@ -60,16 +70,22 @@
   flex: 1;
   min-width: 0;
   height: 100%;
-  padding: 0 4px;
+  padding: 0 5px 0 7px;
+  font-weight: 500;
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.canvas-tab-close {
+.canvas-tab[data-active] [role="tab"] {
+  font-weight: 625;
+}
+.canvas-tab-close,
+.canvas-add-terminal,
+.canvas-add-tab {
   display: grid;
   place-items: center;
-  width: 28px;
+  width: 20px;
   height: 24px;
   flex: none;
 }
@@ -80,35 +96,48 @@
   display: flex;
   flex: none;
   height: 24px;
-  padding: 0 4px;
+  padding: 0;
 }
 .canvas-tab-terminals button {
-  min-width: 28px;
   height: 100%;
   flex: none;
 }
 .canvas-tab-terminals button[aria-pressed] {
-  min-width: 20px;
+  position: relative;
+  min-width: 19px;
   padding: 0 3px;
-  font-size: 11px;
-  outline: none;
-}
-.canvas-tab-terminals button[aria-pressed]:focus-visible {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  font-size: 0.9em;
+  font-weight: 450;
 }
 .canvas-tab-terminals button[aria-pressed="true"] {
-  color: var(--mui-palette-primary-main);
-  text-shadow: 0 0 4px var(--mui-palette-primary-main);
+  color: var(--workspace-ink, var(--mui-palette-text-primary));
+  font-weight: 650;
+}
+.canvas-tab-terminals button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 2px;
+  margin-inline: auto;
+  width: 7px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--workspace-accent, var(--mui-palette-primary-main));
 }
 .canvas-add-tab {
-  width: 32px;
-  height: 100%;
-  flex: none;
+  align-self: center;
+  width: 24px;
+  color: var(--mui-palette-text-secondary);
 }
 .canvas-add-tab[data-offering] {
-  color: var(--mui-palette-primary-main);
-  text-shadow: 0 0 4px var(--mui-palette-primary-main);
+  color: var(--workspace-ink, var(--mui-palette-primary-main));
+  background: var(--mui-palette-action-selected);
+}
+@media (hover: none) {
+  .canvas-tab-close,
+  .canvas-add-terminal,
+  .canvas-tab-terminals button[aria-pressed] {
+    min-width: 24px;
+  }
 }
 @media (hover: hover) {
   .canvas-add-terminal,
@@ -134,4 +163,28 @@
   flex: 1;
   min-width: 64px;
   cursor: grab;
+}
+
+@container canvas-header (width < 138px) {
+  .canvas-header-space {
+    min-width: 0;
+  }
+  .canvas-add-tab {
+    min-width: 0;
+    flex-shrink: 1;
+    overflow: clip;
+  }
+}
+
+/* Leave the folder toggle reachable beside the terminal toggle when the terminal fills the window. */
+@container canvas-header (width < 41px) {
+  .canvas-tabs,
+  .canvas-add-tab {
+    display: none;
+  }
+  .canvas-sidebar-reopen {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 32px;
+  }
 }

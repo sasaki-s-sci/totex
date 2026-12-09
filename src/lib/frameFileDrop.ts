@@ -25,7 +25,7 @@ const DOCUMENT_TYPES: Record<string, string> = {
   ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 
-/** Tauri owns Windows file drops; only explicitly dropped files cross into the served page. */
+/** Forward explorer files and platform-native file drops to the page under the pointer. */
 export async function dropFilesOnFrame(
   frame: HTMLIFrameElement,
   paths: readonly string[],
@@ -61,6 +61,6 @@ export async function dropFilesOnFrame(
     source.srcdoc !== frame.getAttribute("srcdoc")
   )
     return;
-  // LiveFrame's first hop is our same-origin srcdoc wrapper, never an arbitrary page origin.
-  receiver.postMessage({ type: "totex:frame-file-drop", x, y, files }, location.origin);
+  const origin = source.srcdoc !== null ? location.origin : new URL(frame.src).origin;
+  receiver.postMessage({ type: "totex:frame-file-drop", x, y, files }, origin);
 }

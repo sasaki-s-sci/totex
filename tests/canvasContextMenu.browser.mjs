@@ -52,7 +52,7 @@ export async function verifyCanvasContextMenu(page, base = "http://127.0.0.1:184
   await page.addInitScript(() => {
     if (window.top !== window) return;
     window.pageFiles["/tmp/context.html"] = `<h1>HTML evidence</h1><p>Selectable HTML content</p>
-      <script>window.contentExecuted=true</script><button onclick="window.contentExecuted=true">Blocked handler</button>
+      <script>window.contentExecuted=true</script><button onclick="this.textContent='Handled'">Run handler</button>
       <img src="http://forbidden.invalid/image"><style>@import url('http://forbidden.invalid/style');</style>
       <a href="http://forbidden.invalid/navigation" target="_top">Blocked link</a>
       <form action="http://forbidden.invalid/form"><input><button>Submit</button></form>`;
@@ -142,7 +142,8 @@ export async function verifyCanvasContextMenu(page, base = "http://127.0.0.1:184
   await page.keyboard.press("Shift+F10");
   await page.getByRole("menuitem", { name: "Expand", exact: true }).waitFor();
   await page.keyboard.press("Escape");
-  await html.getByRole("button", { name: "Blocked handler" }).click();
+  await html.getByRole("button", { name: "Run handler" }).click();
+  await html.getByRole("button", { name: "Handled" }).waitFor();
   await html.getByText("Blocked link", { exact: true }).click();
   const htmlFrame = await page.locator('[data-canvas-pane="html"] iframe').elementHandle();
   const document = await htmlFrame.contentFrame();
@@ -161,19 +162,10 @@ export async function verifyCanvasContextMenu(page, base = "http://127.0.0.1:184
         }
       })(),
     })),
-    { executed: false, bridge: "undefined", form: false, script: false, originIsolated: true },
+    { executed: true, bridge: "undefined", form: true, script: true, originIsolated: true },
   );
-  await document.evaluate(() => {
-    const script = document.createElement("script");
-    script.textContent = "window.contentExecuted=true";
-    document.body.append(script);
-  });
-  assert.equal(
-    await document.evaluate(() => !!window.contentExecuted),
-    false,
-    "CSP independently blocks inserted document scripts",
-  );
-  assert.deepEqual(attempted, []);
+  assert.ok(attempted.includes("http://forbidden.invalid/style"));
+  assert.ok(attempted.includes("http://forbidden.invalid/image"));
 
   await page.locator('[data-session-canvas="terminal-one"]').focus();
   await page.keyboard.press("Control+2");
@@ -199,7 +191,7 @@ export async function verifyCanvasContextMenu(page, base = "http://127.0.0.1:184
     emptyPageMenu: true,
     keyboardMenu: true,
     nestedZoom: true,
-    scriptlessHtml: true,
+    interactiveHtml: true,
     initialHiddenPane: true,
   };
 }

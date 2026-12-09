@@ -9,7 +9,7 @@ colours is drawn.
 |---|---|---|
 | `colors` | every colour, per `light` and `dark` half, plus the terminal's 16 | refused whole |
 | `style` | corner radius and type | taken from `default` |
-| `effects` | window material and opacity, floating-surface blur, wave, scanlines | taken from `none` |
+| `effects` | window material and opacity, backdrop blur, wave, scanlines | taken from `none` |
 
 Built-ins live in `src/theme/builtin/<id>.<kind>.json` and are read by the same code
 as user files (`src/theme/declaration.ts`). Put your own in `~/.totex/themes/*.json`
@@ -40,9 +40,12 @@ error under Settings → Appearance and is otherwise ignored.
 }
 ```
 
-`ground` is the canvas; `surface` is what stands on it (columns, cards, dialogs), so the
-two must differ. `terminal` is optional; without it xterm's defaults apply. Colours are
+`ground` fills the workspace, including its header, sidebars, terminal and menus.
+Detached card surfaces can use `surface`. Omitting `terminal` uses xterm's defaults. Colours are
 `#rgb`, `#rrggbb` or `#rrggbbaa`.
+
+The Neon preset sets the optional top-level `"glow": true`. Its two accents identify
+active tabs, terminal numbers and selections against the flat background.
 
 ## style
 
@@ -51,8 +54,10 @@ two must differ. `terminal` is optional; without it xterm's defaults apply. Colo
   "font": { "ui": "system-ui, sans-serif", "mono": "\"Cascadia Mono\", monospace", "size": 14 } }
 ```
 
-`radius` is 0–24 px, `font.size` is the UI size in px (10–18). `font.mono` is used by
-terminals and the agent views; file previews keep their own face and line spacing.
+`radius` is 0–24 px. `font.size` is the base UI size in px (10–18). The default
+UI uses the bundled Archivo variable face with system Japanese fallbacks. Navigation
+uses a narrower width of the face and Markdown prose uses its full width. Terminals
+and Markdown code use `font.mono`.
 
 ## effects
 
@@ -67,8 +72,14 @@ terminals and the agent views; file previews keep their own face and line spacin
 - `window.material`: `none`, `mica`, `acrylic` or `blur`, drawn by Windows behind a
   see-through window. `window.opacity` (0–1) is how much of the ground and surfaces is
   painted over it.
-- `blur`: px of backdrop blur behind menus, dialogs, popovers and drawers.
-- `wave`: an ambient wave behind the canvas, tinted with the accents; `strength` 0–1,
-  `period` in seconds. It stands still under reduced motion and pauses while the window
-  is hidden or unfocused. Giving a `wave` object turns it on unless `enabled` says otherwise.
+- The **Transparent** preset sets `window.contentOpacity` to `0.5`. This applies
+  opacity to the finished window, including terminal text, embedded HTML and menus.
+  The default value is `1`.
+- `blur` softens the shared workspace backdrop and floating controls, in pixels.
+  A system preference for reduced transparency makes the window opaque and turns
+  off backdrop blur.
+- `wave` cycles a single window-wide tint between the two accents. `strength` ranges from
+  0 to 1 and `period` is the cycle length in seconds. It stands still under reduced motion
+  and pauses while the window is hidden or unfocused. Giving a `wave` object turns it on
+  unless `enabled` says otherwise.
 - `scanlines`: 0–1, CRT lines over terminals.

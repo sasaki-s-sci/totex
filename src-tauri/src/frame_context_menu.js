@@ -17,11 +17,11 @@
       "*",
     );
 
-  // The same-origin wrapper asks its served document to reload at its current URL.
+  // The document can navigate across origins. A reload message carries no page data.
   window.addEventListener(reloadType, (event) => {
     if (!enabled || !(event.target instanceof HTMLIFrameElement) || !event.target.contentWindow)
       return;
-    event.target.contentWindow.postMessage({ type: reloadType }, new URL(event.target.src).origin);
+    event.target.contentWindow.postMessage({ type: reloadType }, "*");
     event.preventDefault();
   });
   window.addEventListener("message", (event) => {
@@ -119,8 +119,7 @@
     true,
   );
   window.addEventListener("contextmenu", (event) => {
-    // Keep the page's handlers without opening the WebView's browser menu.
-    if (!event.isTrusted) return;
+    if (!event.isTrusted || event.defaultPrevented || (enabled && !htmlMenu)) return;
     event.preventDefault();
     if (htmlMenu) window.parent.postMessage({ type, x: event.clientX, y: event.clientY }, "*");
   });

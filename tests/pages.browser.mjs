@@ -250,6 +250,13 @@ async function verifyCanvasEditing(page) {
   );
   const highlighted = first.locator("[data-selected]");
   assert.equal(await highlighted.evaluate((pane) => pane === document.activeElement), true);
+  const livePane = first.locator('[data-canvas-pane="live"]');
+  const zoomAt = (pane, scale) => pane.locator(`.canvas-pane-zoom[data-zoom="${scale}"]`).waitFor();
+  await page.keyboard.press("Shift+Equal");
+  await zoomAt(highlighted, 1.25);
+  await zoomAt(livePane, 1);
+  await page.keyboard.press("NumpadSubtract");
+  await zoomAt(highlighted, 1);
   assert.equal(
     await highlighted
       .locator(".canvas-select-cover")
@@ -262,6 +269,14 @@ async function verifyCanvasEditing(page) {
       document.querySelector('[data-session-canvas="terminal-one"] [data-selected]')?.dataset
         .canvasPane === "live",
   );
+  await page.keyboard.press("NumpadAdd");
+  await zoomAt(livePane, 1.25);
+  await page.keyboard.press("-");
+  await zoomAt(livePane, 1);
+  await page.keyboard.press("-");
+  await zoomAt(livePane, 0.8);
+  await page.keyboard.press("0");
+  await zoomAt(livePane, 1);
   await page.keyboard.press("a");
   const removed = await blankPane(page, "terminal-one");
   await page.keyboard.press("x");
@@ -273,7 +288,7 @@ async function verifyCanvasEditing(page) {
   assert.equal(
     await page.evaluate(() => window.pageCalls.filter(({ cmd }) => cmd === "pty_write").length),
     before.writes,
-    "Canvas shortcuts never send Control+Tab, arrows, A or X to the shell",
+    "Canvas selection, zoom, add and remove shortcuts never reach the shell",
   );
   await page.keyboard.press("ArrowRight");
   await page.waitForFunction(
@@ -291,10 +306,9 @@ async function verifyCanvasEditing(page) {
   assert.equal(await highlighted.evaluate((pane) => pane === document.activeElement), false);
   await page.keyboard.up("Tab");
 
-  const transfer = await page.evaluateHandle(() => {
+  const transfer = await page.evaluateHandle(async () => {
     const data = new DataTransfer();
-    data.setData("application/x-totex-file", "/tmp/dropped.txt");
-    data.setData("text/plain", "/tmp/dropped.txt");
+    window.pageFileDrag(data, [{ path: "/tmp/dropped.txt", isDir: false }]);
     return data;
   });
   try {

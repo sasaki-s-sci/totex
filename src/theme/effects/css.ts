@@ -8,8 +8,14 @@ const HALVES = ["light", "dark"] as const;
 // strength, until the window is drawn. The body is where the ground belongs once a see-through
 // window or the wave needs the app's own column to stop painting it, so it is repainted in the
 // palette's ground here, one step stronger than the boot rule.
-export const GROUND_SHEET =
-  ":root:root[data-color-scheme] body { background-color: var(--mui-palette-background-default); }";
+export const GROUND_SHEET = `
+  :root:root[data-color-scheme] body {
+    --mui-palette-background-paper: var(--mui-palette-background-default);
+    --mui-palette-background-paperChannel: var(--mui-palette-background-defaultChannel);
+    background-color: var(--mui-palette-background-default);
+  }
+  :root .MuiPaper-root { background-image: none; }
+`;
 
 // A variable cannot be mixed into its own override, so the declared colours are mixed instead,
 // once per half, stronger than MUI's `[data-color-scheme]` and any other `:root[…]` palette.
@@ -30,8 +36,12 @@ export function opacitySheet(
       "}"
     );
   });
-  // The body alone paints the ground; the root under it must not paint it a second time.
-  return [":root:root { background: transparent; }", ...halves].join("\n");
+  // Keep the viewport ground out of the backdrop sampled by the workspace and floating controls.
+  return withTransparency(
+    [":root:root { background: transparent; }", "body { will-change: opacity; }", ...halves].join(
+      "\n",
+    ),
+  );
 }
 
 const FLOATING = [
@@ -41,22 +51,28 @@ const FLOATING = [
   ".MuiDrawer-paper",
 ].map((selector) => `:root ${selector}`);
 
-// Floating surfaces are few and short-lived; a backdrop filter on a graph node would be
-// thousands of them, so the list stops at MUI's own overlays.
+// The workspace shares one filtered backdrop. Floating controls can also sit over documents.
 export function blurSheet(effects: EffectsDeclaration): string | null {
   const { blur } = effects;
   if (blur <= 0) return null;
-  const filter = `backdrop-filter: blur(${round(blur)}px);`;
-  return (
-    `${FLOATING.join(",\n")} {\n` +
-    `  ${filter}\n` +
-    "  background-color: color-mix(in srgb, var(--mui-palette-background-paper) 72%, transparent);\n" +
-    "}\n" +
-    ":root .MuiTooltip-tooltip {\n" +
-    `  ${filter}\n` +
-    "  background-color: color-mix(in srgb, var(--mui-palette-Tooltip-bg) 70%, transparent);\n" +
-    "}"
+  const blurValue = `blur(${round(blur)}px)`;
+  const filter = `backdrop-filter: ${blurValue};`;
+  return withTransparency(
+    // Give compact pickers enough contrast even over busy canvas content.
+    `:root { --totex-backdrop-blur: ${blurValue}; --totex-picker-surface: rgb(var(--mui-palette-background-defaultChannel) / 94%); }\n` +
+      `${FLOATING.join(",\n")} {\n` +
+      `  ${filter}\n` +
+      "  background-color: color-mix(in srgb, var(--mui-palette-background-paper) 72%, transparent);\n" +
+      "}\n" +
+      ":root .MuiTooltip-tooltip {\n" +
+      `  ${filter}\n` +
+      "  background-color: color-mix(in srgb, var(--mui-palette-Tooltip-bg) 70%, transparent);\n" +
+      "}",
   );
+}
+
+function withTransparency(css: string): string {
+  return `@media not (prefers-reduced-transparency: reduce) {\n${css}\n}`;
 }
 
 // xterm already makes `.xterm` a positioned box; the overlay sits over its canvases and helpers

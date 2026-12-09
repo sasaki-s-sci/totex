@@ -7,7 +7,8 @@ import {
 } from "@mui/material/styles";
 
 import { settingsNow } from "../lib/appSettings";
-import { useAppearance } from "./appearance";
+import { isCardWindow } from "../lib/thisWindow";
+import { hasWorkspaceBackdrop, useAppearance } from "./appearance";
 import type { ColorsDeclaration, StyleDeclaration } from "./declaration";
 import type { Scheme } from "./scheme";
 
@@ -50,7 +51,10 @@ export function themeFrom(colors: ColorsDeclaration, style: StyleDeclaration): T
     typography: {
       fontFamily: style.font.ui,
       fontSize: style.font.size,
-      button: { textTransform: "none", fontWeight: 600 },
+      body1: { lineHeight: 1.4 },
+      body2: { lineHeight: 1.3 },
+      caption: { lineHeight: 1.25 },
+      button: { textTransform: "none", fontWeight: 600, lineHeight: 1.35 },
     },
     components: {
       MuiButtonBase: { defaultProps: { disableRipple: true } },
@@ -90,25 +94,27 @@ export function useHalf(): Half {
 
 /** What a terminal takes from the layers beyond MUI's palette. */
 export function useTerminalLook() {
-  const { colors, style, effects } = useAppearance();
+  const appearance = useAppearance();
+  const { colors, style, effects } = appearance;
   const half = useHalf();
+  const opacity = !isCardWindow() && hasWorkspaceBackdrop(appearance) ? 0 : effects.window.opacity;
   return {
     ansi: colors[half].terminal,
     mono: style.font.mono,
-    // xterm's webgl renderer paints an opaque ground unless told the page shows through.
-    seeThrough: effects.window.opacity < 1,
-    opacity: effects.window.opacity,
+    seeThrough: opacity < 1,
+    opacity,
   };
 }
 
-/** `#rgb`/`#rrggbb` with an alpha channel; anything else is returned as it came. */
+/** Scale a declared colour's alpha while retaining the RGB used for inverse terminal cells. */
 export function withAlpha(colour: string, alpha: number): string {
   const long = /^#[0-9a-f]{3}$/i.test(colour)
     ? `#${[...colour.slice(1)].map((digit) => digit + digit).join("")}`
     : colour;
-  if (alpha >= 1 || !/^#[0-9a-f]{6}$/i.test(long)) return colour;
-  const byte = Math.round(Math.max(0, alpha) * 255);
-  return long + byte.toString(16).padStart(2, "0");
+  if (alpha >= 1 || !/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(long)) return colour;
+  const own = long.length === 9 ? Number.parseInt(long.slice(7), 16) : 255;
+  const byte = Math.round(Math.max(0, alpha) * own);
+  return long.slice(0, 7) + byte.toString(16).padStart(2, "0");
 }
 
 // `useTheme().palette` holds the default half only; the switch happens in CSS. Read the

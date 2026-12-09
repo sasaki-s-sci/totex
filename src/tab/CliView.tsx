@@ -29,7 +29,6 @@ import { registerTerminalScroll } from "../lib/terminalScroll";
 import { type TerminalTarget, terminalTarget, terminalTextAt } from "../lib/terminalTargets";
 import { useWheel, wheelFactor } from "../lib/wheel";
 import { zoomed, zoomKey } from "../lib/zoom";
-import { ResumeBar } from "../resume/ResumeBar";
 import { frontInactive, readyAfter } from "../shell/bridge";
 import { frontValue, readOnSnapshot } from "../shell/state";
 import { usePalette, useTerminalLook, withAlpha } from "../theme";
@@ -590,15 +589,15 @@ export function CliView({
   // Told rather than rebuilt: a rebuilt terminal loses its scrollback.
   useEffect(() => {
     const terminal = drawn.current;
-    if (terminal) terminal.options.theme = colours;
-  }, [colours]);
+    if (!terminal) return;
+    terminal.options.allowTransparency = look.seeThrough;
+    terminal.options.theme = colours;
+  }, [colours, look.seeThrough]);
 
   useEffect(() => {
     const terminal = drawn.current;
-    if (!terminal) return;
-    terminal.options.fontFamily = look.mono;
-    terminal.options.allowTransparency = look.seeThrough;
-  }, [look.mono, look.seeThrough]);
+    if (terminal) terminal.options.fontFamily = look.mono;
+  }, [look.mono]);
 
   const wheel = useWheel("cli");
   useEffect(() => {
@@ -770,7 +769,6 @@ export function CliView({
           {t(menu?.target.kind === "url" ? "terminal.copyUrl" : "file.copyPath")}
         </MenuItem>
       </Menu>
-      <ResumeBar id={session.id} />
     </Box>
   );
 }

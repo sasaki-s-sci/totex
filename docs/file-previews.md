@@ -5,6 +5,21 @@ HTML pane, right-click and choose **Open as text** or **Open as previewer**.
 Markdown and SVG open as text. Ctrl/Cmd+Shift+V switches the focused file's view.
 CSV/TSV and supported binary formats open rendered.
 
+Text files show line numbers in the left margin. Each number marks the first
+display row of its source line, including empty lines. Markdown source also
+supports the following editing keys.
+
+| Keys | Action |
+| --- | --- |
+| Enter | Continue a bullet, numbered list, task list or quote. Enter again on an empty item to leave it. |
+| Enter after an opening code fence | Insert its closing fence and place the caret inside the block. |
+| Tab / Shift+Tab | Indent or outdent a list item or a selection of lines. |
+| Ctrl/Cmd+B, Ctrl/Cmd+I, Ctrl/Cmd+E | Toggle bold, italic or inline code around the selection. |
+| Ctrl/Cmd+K | Insert a link. With text selected, type the URL immediately. |
+
+Shift+Enter inserts a plain line break. Editing shortcuts use the same undo,
+redo and save commands as ordinary typing.
+
 | Formats | Preview |
 | --- | --- |
 | PNG/APNG, JPEG/JFIF, GIF, WebP, BMP, ICO, AVIF | Webview image decoder |
@@ -14,7 +29,7 @@ CSV/TSV and supported binary formats open rendered.
 | DXF | dxf-viewer |
 | MP4/M4V, MOV, WebM | Native video controls |
 | MP3, M4A, AAC, OGG/OGA/Opus, WAV, FLAC | Native audio controls |
-| HTML/HTM | Sandboxed document, retaining embedded CSS and data images |
+| HTML/HTM | Interactive page with JavaScript, styles, links, forms and HTML drag and drop |
 | CSV/TSV | Read-only table with sorting, filtering and pagination |
 | glTF/GLB, STL, OBJ | Three.js with rotation, zoom, pan and fit |
 | EPUB | epub.js with table of contents and page navigation |
@@ -27,10 +42,11 @@ Binary previews are limited to 16 MiB per file. Larger files are refused rather
 than streamed. Reads remain bounded if a file grows while opening. Text previews
 use the first 64 KiB and show a truncation notice when incomplete.
 
-HTML previews retain inline styling but do not execute scripts, submit forms,
-navigate links, or load external resources (including adjacent CSS and images).
-They are isolated from the application in a sandboxed iframe. Use embedded styles
-and data images for a self-contained page.
+Local HTML opens on its own loopback origin. The WebView runs the document's
+scripts and handles drag and drop inside the page. Relative script, CSS, font and
+media URLs resolve beneath the document's directory. The local preview serves
+up to 16 MiB per file. A web application with its own HTTP endpoints can open
+directly by URL. Browser-origin rules and the site's embedding policy still apply.
 
 ## Following the file
 

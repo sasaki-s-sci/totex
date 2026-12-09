@@ -138,7 +138,6 @@ export function RepoPane({
             position: "sticky",
             top: 0,
             zIndex: 2,
-            bgcolor: "background.paper",
             alignItems: "center",
             gap: 0.25,
             ...PANE_ROW,
@@ -176,7 +175,7 @@ export function RepoPane({
               textAlign: "left",
             }}
           >
-            <Typography variant="body2" noWrap title={displayPath(path)}>
+            <Typography variant="body2" noWrap title={displayPath(path)} sx={{ fontWeight: 650 }}>
               {name}
             </Typography>
           </Box>

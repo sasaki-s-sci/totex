@@ -1,9 +1,15 @@
 import type { Change } from "../../folder/api";
 
-export const ICON = { minWidth: 22, color: "text.secondary" } as const;
+export const ICON = { minWidth: 18, color: "text.secondary" } as const;
 
 /** Folder and repository modes share one header height, including their action buttons. */
-export const PANE_ROW = { height: 32, boxSizing: "border-box", py: 0.5 } as const;
+export const PANE_ROW = {
+  height: 26,
+  boxSizing: "border-box",
+  py: 0,
+  bgcolor: "var(--folder-heading-ground, var(--mui-palette-background-default))",
+  backdropFilter: "var(--folder-heading-filter, none)",
+} as const;
 
 /**
  * The graph's three rim colours, so column and canvas answer alike. A folder takes what everything

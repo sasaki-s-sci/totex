@@ -10,6 +10,7 @@ import {
   useFileDiff,
 } from "../canvas/nodes/preview/diff";
 import { useDraft } from "../canvas/nodes/preview/draft";
+import { LineNumbers, PlainTextReading } from "../canvas/nodes/preview/LineNumbers";
 import { PictureReading } from "../canvas/nodes/preview/PictureReading";
 import { useReading } from "../canvas/nodes/preview/reading";
 import { insertTab, removeTab } from "../canvas/nodes/preview/text";
@@ -77,7 +78,6 @@ export function FilePage({
   const {
     setBody,
     sheet,
-    marks,
     paper,
     setPaper,
     across,
@@ -90,8 +90,19 @@ export function FilePage({
     railMove,
     railUp,
   } = view;
-  const { editable, reading, lines, unsaved, refused, clash, gone, save, typing, onInput } =
-    useDraft(data, view, actions);
+  const {
+    editable,
+    reading,
+    lines,
+    fileLines,
+    unsaved,
+    refused,
+    clash,
+    gone,
+    save,
+    typing,
+    onInput,
+  } = useDraft(data, view, actions);
   const registerClose = workspace?.registerClose;
   useEffect(() => registerSave?.(() => save("close")), [registerSave, save]);
   useEffect(
@@ -107,7 +118,7 @@ export function FilePage({
   );
   // A page drawn of a file is not the card asking; the card beside it is.
   const diff = useFileDiff(drawn(data.view) ? null : data.path, data.text);
-  const runs = fileRuns(diff, lines);
+  const runs = fileRuns(diff, fileLines);
   const patch = data.view === "diff" ? patchOf(diff, reading) : "";
   const tints = useMemo(() => tintRuns(patch), [patch]);
   const Markdown = markdownPart.use(data.view === "markdown");
@@ -154,7 +165,7 @@ export function FilePage({
   let footnote: string | null = null;
   if (data.view === "diff") {
     if (diff.truncated) footnote = t("filePreview.patchCut");
-  } else if (data.truncated) {
+  } else if (data.truncated && data.view !== "html") {
     footnote = t("filePreview.truncated", { kilobytes: HEAD_KB });
   }
 
@@ -277,18 +288,20 @@ export function FilePage({
         )}
       {ready && data.view === "text" && (
         <div className={`file-preview__code${wrapped ? " is-wrapped" : ""}`} ref={sheet}>
-          <div className="file-preview__changes" aria-hidden="true" ref={marks}>
-            {runs.map((run) => {
-              const from = rowOf(rows, run.line - 1);
-              return (
-                <i
-                  key={`${run.mark}:${run.line}`}
-                  className={`file-preview__mark is-${run.mark}`}
-                  style={runBox(from, rowOf(rows, run.line - 1 + run.lines) - from)}
-                />
-              );
-            })}
-          </div>
+          <LineNumbers lines={lines} rows={rows}>
+            <div className="file-preview__changes">
+              {runs.map((run) => {
+                const from = rowOf(rows, run.line - 1);
+                return (
+                  <i
+                    key={`${run.mark}:${run.line}`}
+                    className={`file-preview__mark is-${run.mark}`}
+                    style={runBox(from, rowOf(rows, run.line - 1 + run.lines) - from)}
+                  />
+                );
+              })}
+            </div>
+          </LineNumbers>
           {/* Never rendered into: useDraft writes it, because React must not own an editable box. */}
           <pre
             className={`file-preview__text${editable ? " is-editable" : ""}`}
@@ -298,7 +311,17 @@ export function FilePage({
             {...typing}
             onInput={onInput}
             onKeyDown={(event) => {
-              if (event.key !== "Tab" || event.ctrlKey || event.altKey || event.metaKey) return;
+              if (
+                !editable ||
+                event.defaultPrevented ||
+                event.nativeEvent.isComposing ||
+                event.nativeEvent.keyCode === 229 ||
+                event.key !== "Tab" ||
+                event.ctrlKey ||
+                event.altKey ||
+                event.metaKey
+              )
+                return;
               event.preventDefault();
               if (event.shiftKey) removeTab(event.currentTarget);
               else insertTab(event.currentTarget);
@@ -324,9 +347,7 @@ export function FilePage({
         </div>
       )}
 
-      {ready && data.view === "plain" && (
-        <pre className="canvas-code file-preview__plain">{reading ?? ""}</pre>
-      )}
+      {ready && data.view === "plain" && <PlainTextReading text={reading ?? ""} />}
 
       {ready && data.view === "picture" && picture !== null && (
         <div className="file-preview__picture">
@@ -379,7 +400,7 @@ export function FilePage({
       {ready &&
         data.view === "html" &&
         (Html ? (
-          <Html text={reading ?? ""} />
+          <Html path={data.path} revision={data.htmlRevision} />
         ) : (
           <p className="file-preview__message">{t("filePreview.loading")}</p>
         ))}

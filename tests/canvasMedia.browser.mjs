@@ -59,7 +59,7 @@ export async function verifyCanvasMedia(page, base = "http://127.0.0.1:18422") {
       '{"integer":9007199254740993,"text":"<script>bad</script>"}';
     window.pageFiles["/tmp/table.csv"] = "name,count\napple,3\npear,2";
     window.pageFiles["/tmp/page.html"] =
-      "<h1>HTML document</h1><script>window.top.htmlExecuted=true</script>";
+      "<h1>HTML document</h1><script>window.htmlExecuted=true</script>";
     const invoke = window.__TAURI_INTERNALS__.invoke;
     window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
       if (cmd === "directory_changes")
@@ -94,18 +94,26 @@ export async function verifyCanvasMedia(page, base = "http://127.0.0.1:18422") {
   const source = page.locator('[data-canvas-pane="source"]');
   await source.getByRole("textbox", { name: "readme.md", exact: true }).waitFor();
   assert.equal(await source.locator("button, input, fieldset, .canvas-pane-tools").count(), 0);
-  assert.equal(await source.locator(".file-preview__gutter").count(), 0);
-  assert.equal(
-    await source.getByRole("textbox").evaluate((paper) => {
+  const gutter = source.locator(".file-preview__gutter");
+  assert.deepEqual((await gutter.textContent()).split("\n").filter(Boolean), [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+  ]);
+  assert.ok(
+    (await source.getByRole("textbox").evaluate((paper) => {
       const sheet = paper.closest(".file-preview__code");
       return paper.getBoundingClientRect().left - sheet.getBoundingClientRect().left;
-    }),
-    0,
-    "The file text uses the full pane without a line-number column",
+    })) > 0,
+    "The line numbers have their own space to the left of the text",
   );
   await assertWrapped(source.getByRole("textbox"));
   await source.locator(".file-preview__mark").waitFor();
-  const markOffset = await source.evaluate((pane) => {
+  const offsets = await source.evaluate((pane) => {
     const paper = pane.querySelector(".file-preview__text");
     const text = paper.firstChild;
     const range = document.createRange();
@@ -116,18 +124,26 @@ export async function verifyCanvasMedia(page, base = "http://127.0.0.1:18422") {
     range.setEnd(text, text.textContent.length);
     const lastRow = range.getBoundingClientRect().top - firstRow;
     const mark = pane.querySelector(".file-preview__mark").getBoundingClientRect().top;
-    return (
+    const markOffset =
       mark -
       paper.getBoundingClientRect().top -
       Number.parseFloat(getComputedStyle(paper).paddingTop) -
-      lastRow
-    );
+      lastRow;
+    const lastNumber = pane.querySelector(".file-preview__gutter").firstChild;
+    range.setStart(lastNumber, lastNumber.textContent.lastIndexOf("7"));
+    range.setEnd(lastNumber, lastNumber.textContent.length);
+    return { markOffset, numberOffset: range.getBoundingClientRect().top - firstRow - lastRow };
   });
-  assert.ok(Math.abs(markOffset) <= 1, "Diff bars follow the rows created by wrapping");
+  assert.ok(Math.abs(offsets.markOffset) <= 1, "Diff bars follow the rows created by wrapping");
+  assert.ok(
+    Math.abs(offsets.numberOffset) <= 1,
+    "Line numbers align with the first row of the wrapped source line",
+  );
   await source.getByRole("textbox", { name: "readme.md", exact: true }).focus();
   await page.keyboard.press("Control+Shift+V");
   await source.getByRole("heading", { name: "Preview title", exact: true }).waitFor();
   assert.equal(await source.locator("strong").textContent(), "rendered");
+  assert.equal(await gutter.count(), 0);
   await page.evaluate(() => {
     const canvas = window.canvasStates["terminal-one"];
     canvas.revision++;
@@ -328,18 +344,21 @@ export async function verifyCanvasMedia(page, base = "http://127.0.0.1:18422") {
     }, path);
   };
   await replaceSource("/tmp/literal.json");
-  await source.locator("pre.canvas-code").waitFor();
+  await source.locator(".file-preview__plain").waitFor();
   assert.equal(
-    await source.locator("pre.canvas-code").textContent(),
+    await source.locator(".file-preview__plain").textContent(),
     '{"integer":9007199254740993,"text":"<script>bad</script>"}',
   );
   await replaceSource("/tmp/wrapped.txt");
   await source.locator(".file-preview__plain").filter({ hasText: "unbroken" }).waitFor();
   await assertWrapped(source.locator(".file-preview__plain"));
+  assert.deepEqual((await gutter.textContent()).split("\n").filter(Boolean), ["1", "2"]);
   await replaceSource("/tmp/table.csv");
   await source.getByRole("cell", { name: "apple", exact: true }).waitFor();
   await replaceSource("/tmp/page.html");
-  await source.frameLocator("iframe").getByRole("heading", { name: "HTML document" }).waitFor();
+  const htmlHeading = source.frameLocator("iframe").getByRole("heading", { name: "HTML document" });
+  await htmlHeading.waitFor();
+  assert.equal(await htmlHeading.evaluate(() => window.htmlExecuted), true);
   assert.equal(await page.evaluate(() => window.htmlExecuted), undefined);
   await source.locator(".page").focus();
   await page.keyboard.press("Control+Shift+V");

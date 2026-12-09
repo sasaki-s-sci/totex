@@ -30,7 +30,7 @@ import {
 } from "../lib/filePreview";
 import { OPEN_PAGE, type PageRequest } from "../lib/openPage";
 import { ZOOM_EVENT, type ZoomStep, zoomed, zoomKey } from "../lib/zoom";
-import { markdownPart, mediaPart, settingsPart } from "../parts";
+import { markdownPart, mediaPart } from "../parts";
 import { keepFrontValue } from "../shell/state";
 import { CanvasFile } from "./CanvasFile";
 import type { CanvasProps } from "./CanvasProps";
@@ -70,13 +70,9 @@ export function Canvas({
   onNewTerminal,
   filePreviews,
   onCloseFilePreview,
-  settingsRequest,
-  onCloseSettings,
 }: CanvasProps) {
-  const { t } = useTranslation();
   const processing = useRef(new Set<number>());
   const current = tabs.find((tab) => tab.id === activeCanvas);
-  const Settings = settingsPart.use(settingsRequest > 0);
   useEffect(() => {
     const stops = sessions.map((session) =>
       guardSessionClose(session.id, () => state.saveSession(canvasOf(session))),
@@ -151,6 +147,7 @@ export function Canvas({
           registerSave={state.registerSave}
           saveSession={state.saveSession}
           refresh={state.refreshes[session.id] ?? 0}
+          onRefresh={() => void state.refresh(session.id)}
           onNewTerminal={() => onNewTerminal(session)}
         />
       ))}
@@ -160,15 +157,6 @@ export function Canvas({
           {state.error}
         </Alert>
       )}
-      <Dialog open={settingsRequest > 0} onClose={onCloseSettings} fullWidth maxWidth="md">
-        <DialogTitle>
-          {t("settings.title")}
-          <Button onClick={onCloseSettings} sx={{ float: "right" }}>
-            {t("common.close", { defaultValue: "Close" })}
-          </Button>
-        </DialogTitle>
-        <DialogContent>{Settings && <Settings />}</DialogContent>
-      </Dialog>
     </div>
   );
 }
@@ -185,6 +173,7 @@ type BoardProps = {
   registerSave: ReturnType<typeof useCanvases>["registerSave"];
   saveSession: ReturnType<typeof useCanvases>["saveSession"];
   refresh?: number;
+  onRefresh?: () => void;
   onNewTerminal?: () => void;
 };
 
@@ -200,6 +189,7 @@ export function SessionCanvas({
   registerSave,
   saveSession,
   refresh = 0,
+  onRefresh,
   onNewTerminal,
 }: BoardProps) {
   const { t } = useTranslation();
@@ -410,6 +400,13 @@ export function SessionCanvas({
       event.preventDefault();
       event.stopImmediatePropagation();
       if (event.key === "Escape") return release();
+      const step = zoomKey(event);
+      if (step !== null) {
+        host.current
+          ?.querySelector(":scope > [data-canvas-pane][data-selected]")
+          ?.dispatchEvent(new CustomEvent(ZOOM_EVENT, { detail: step }));
+        return;
+      }
       if (event.repeat) return;
       const { panes, selected, aspect, layout } = latest.current;
       const at = Math.max(
@@ -621,6 +618,17 @@ export function SessionCanvas({
             }}
           >
             {t("canvas.reloadPage")}
+          </MenuItem>
+        )}
+        {onRefresh && (
+          <MenuItem
+            disabled={!panes.some((pane) => pane.kind !== "empty")}
+            onClick={() => {
+              setMenu(null);
+              onRefresh();
+            }}
+          >
+            {t("canvas.refreshPages")}
           </MenuItem>
         )}
         {menuPane && menuPane.kind !== "empty" && (
@@ -994,6 +1002,7 @@ function Pane({
         }
       }}
       onDrop={(event) => {
+        if (!hasFileDrag(event.dataTransfer)) return;
         const drop = canvasDropTarget(event.target as Element, {
           x: event.clientX,
           y: event.clientY,

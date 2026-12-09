@@ -27,6 +27,15 @@ const scheme = {
   removed: "#f00",
 };
 
+test("workspace glow is opt-in for palettes", () => {
+  const palette = { kind: "colors", id: "x", light: scheme, dark: scheme };
+  assert.equal(readDeclaration(palette).value.glow, false);
+  assert.equal(readDeclaration({ ...palette, glow: true }).value.glow, true);
+  assert.equal(readDeclaration({ ...palette, glow: "true" }).ok, false);
+  const neon = JSON.parse(readFileSync(new URL("neon.colors.json", BUILTIN), "utf8"));
+  assert.equal(readDeclaration(neon).value.glow, true);
+});
+
 test("colours are refused whole when a key is missing, with the path named", () => {
   const { ink: _, ...partial } = scheme;
   const read = readDeclaration({ kind: "colors", id: "x", light: scheme, dark: partial });
@@ -69,6 +78,17 @@ test("out-of-range and unknown values are refused", () => {
     false,
   );
   assert.equal(readDeclaration({ kind: "effects", id: "e", window: { opacity: 2 } }).ok, false);
+  assert.equal(
+    readDeclaration({ kind: "effects", id: "e", window: { contentOpacity: -1 } }).ok,
+    false,
+  );
   assert.equal(readDeclaration({ kind: "palette", id: "p" }).ok, false);
   assert.equal(readDeclaration({ kind: "style", id: "has space" }).ok, false);
+});
+
+test("Transparent composites the entire window once at half opacity", () => {
+  const read = readDeclaration(
+    JSON.parse(readFileSync(new URL("transparent.effects.json", BUILTIN), "utf8")),
+  );
+  assert.deepEqual(read.value.window, { material: "none", opacity: 1, contentOpacity: 0.5 });
 });

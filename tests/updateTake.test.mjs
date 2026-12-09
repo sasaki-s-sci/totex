@@ -7,7 +7,6 @@ import { createServer } from "vite";
 const dependencies = {
   "../../ephemeral/runtime":
     "export const ephemeralIdentity = () => ({ version: '' }); export const swapEphemeral = () => {};",
-  "../../resume/runtime": "export const holdForRestart = () => Promise.resolve();",
   "../../shell/bridge":
     "export const connection = { activate: (...args) => globalThis.activateUpdate(...args) };",
 };

@@ -2,6 +2,10 @@ import type { MediaPlayback } from "../lib/media.ts";
 
 export type CanvasFileView = "text" | "preview";
 
+// A page can run its own browser UI while top-level navigation stays with the canvas.
+export const PAGE_SANDBOX =
+  "allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox allow-pointer-lock allow-presentation allow-orientation-lock allow-storage-access-by-user-activation";
+
 export type CanvasPane = { id: string; title?: string; terminalId?: string } & (
   | { kind: "empty" }
   | { kind: "iframe"; url: string }

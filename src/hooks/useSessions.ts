@@ -10,7 +10,6 @@ import {
 } from "../lib/pty";
 import { orderSessions, restored, type Session } from "../lib/session";
 import { terminalPageId } from "../page/placement";
-import { closing, dismiss } from "../resume/runtime";
 import { frontValue, useFrontState } from "../shell/state";
 
 resumeShells(frontValue<readonly Session[]>("sessions.list") ?? []);
@@ -100,11 +99,9 @@ export function useSessions() {
     select(next.id);
   }, []);
 
-  // A terminal put back after it was lost, where it stood, without taking the panel from anything.
-  const restore = useCallback((next: Session, asPage = true) => {
+  // A new shell for the lower split leaves the upper terminal selected.
+  const openSplit = useCallback((next: Session) => {
     void startShell(next).catch(() => undefined);
-    if (asPage && !currentSessions.current.some((session) => session.id === next.id))
-      setPaged((current) => (current.includes(next.id) ? current : [...current, next.id]));
     setSessions((current) =>
       current.some((session) => session.id === next.id) ? current : [...current, next],
     );
@@ -163,7 +160,6 @@ export function useSessions() {
         try {
           if ((await closeGuards.get(going.id)?.()) === false) return false;
           await endShell(going.id);
-          closing(going.id);
           setCloseFailed(false);
         } catch {
           setCloseFailed(true);
@@ -196,7 +192,6 @@ export function useSessions() {
           .filter((_, index) => results[index].status === "fulfilled")
           .map((session) => session.id),
       );
-      for (const id of ended) dismiss(id);
       forget(ended);
       if (results.some((result) => result.status === "rejected"))
         throw new Error("terminal removal failed");
@@ -229,7 +224,7 @@ export function useSessions() {
     paged,
     attached,
     open,
-    restore,
+    openSplit,
     hide,
     page,
     dock,

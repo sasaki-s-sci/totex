@@ -14,6 +14,7 @@ export async function canvasRequest<T>(
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
     body: JSON.stringify({ command, args }),
     credentials: "omit",
+    keepalive: command === "html_preview_close",
     cache: "no-store",
   });
   const value = await response.json();

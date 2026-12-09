@@ -217,7 +217,7 @@ async function run() {
     capabilities: { "tauri:options": { application: binary } },
   });
   await smoke(browser, repository, step);
-  await canvasDrops(browser, repository, step);
+  await canvasDrops(browser, repository, step, env.DISPLAY);
   if (process.env.TOTEX_E2E_PLAYWRIGHT) {
     const { chromium } = await import(process.env.TOTEX_E2E_PLAYWRIGHT);
     const { browserCanvas } = await import("./browserCanvas.mjs");

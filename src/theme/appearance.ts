@@ -18,3 +18,13 @@ export function useAppearance(): Resolved {
 export function appearanceNow(): Resolved {
   return resolveAppearance(settingsNow().appearance);
 }
+
+/** These layers need a single ground behind the workspace, including its terminal cells. */
+export function hasWorkspaceBackdrop({ colors, effects }: Resolved): boolean {
+  return (
+    [colors.light.ground, colors.dark.ground].some((color) => color.length === 9) ||
+    effects.window.opacity < 1 ||
+    effects.blur > 0 ||
+    (effects.wave.enabled && effects.wave.strength > 0)
+  );
+}

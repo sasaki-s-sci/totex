@@ -31,8 +31,6 @@ export function UsagePanel({ usage }: { usage: TerminalUsage[] }) {
         maxHeight: 160,
         overflowY: "auto",
         scrollbarGutter: "stable",
-        borderTop: 1,
-        borderColor: "divider",
         px: 1.5,
         py: 0.75,
       }}

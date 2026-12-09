@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAppSettings } from "../../../lib/appSettings";
+import { previewView } from "../../../lib/filePreview";
 import type { FilePreviewNodeData } from "../../../lib/graph";
 import type { FilePageActions } from "../../../page/actions";
 import { frontValue, readOnSnapshot } from "../../../shell/state";
@@ -13,9 +14,10 @@ import {
   stepAhead,
   stepBack,
 } from "./history";
+import { markdownCommand, markdownEdit } from "./markdownEditing";
 import { carried, merge } from "./merge";
 import type { useReading } from "./reading";
-import { countLines, draftOf } from "./text";
+import { countLines, draftOf, writeDraft } from "./text";
 
 type Draft = { text: string; disk: string | null; kept: string | null; dirty: boolean };
 
@@ -38,23 +40,30 @@ function caretIn(paper: HTMLElement): number | null {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0 || !selection.focusNode) return null;
   if (!paper.contains(selection.focusNode)) return null;
+  return offsetIn(paper, selection.focusNode, selection.focusOffset);
+}
+
+function offsetIn(paper: HTMLElement, node: Node, offset: number): number {
   const range = document.createRange();
   range.setStart(paper, 0);
-  range.setEnd(selection.focusNode, selection.focusOffset);
+  range.setEnd(node, offset);
   return draftOf(range.cloneContents()).length;
 }
 
-/** Written whole, with the caret put at `at` in it. */
-function put(paper: HTMLElement, text: string, at: number): void {
-  paper.textContent = text;
-  window.getSelection()?.collapse(paper.firstChild ?? paper, Math.min(at, text.length));
+/** Write the entire draft and restore its caret or selection in the new text node. */
+function put(paper: HTMLElement, text: string, start: number, end = start): void {
+  writeDraft(paper, text);
+  const node = paper.firstChild ?? paper;
+  window
+    .getSelection()
+    ?.setBaseAndExtent(node, Math.min(start, text.length), node, Math.min(end, text.length));
 }
 
 /** Written whole, with the caret kept where it stood in what it was carried into. */
 function rewrite(paper: HTMLElement, text: string): void {
   const before = draftOf(paper);
   const at = caretIn(paper);
-  paper.textContent = text;
+  writeDraft(paper, text);
   if (at === null || !paper.firstChild) return;
   const selection = window.getSelection();
   selection?.collapse(paper.firstChild, Math.min(carried(at, before, text), text.length));
@@ -70,6 +79,7 @@ export function useDraft(
   const restored = useRef(frontValue<Draft>(key));
 
   const editable = data.state === "ready" && data.text !== null && !data.truncated;
+  const markdown = previewView(data.path) === "markdown";
 
   const reading = useMemo(
     () => (data.text === null ? null : data.text.replace(/\r\n?/g, "\n")),
@@ -84,7 +94,8 @@ export function useDraft(
   // The draft and the file changed the same place: only a save asked for writes over the file.
   const clashed = useRef(false);
 
-  const [lines, setLines] = useState(1);
+  const [inspectedText, setInspectedText] = useState("");
+  const lines = useMemo(() => countLines(inspectedText), [inspectedText]);
   const [unsaved, setUnsaved] = useState(false);
   const [refused, setRefused] = useState(false);
   const writing = useRef<Promise<boolean> | null>(null);
@@ -181,7 +192,7 @@ export function useDraft(
       }
       cancelInputInspection();
       const draft = draftOf(paper);
-      setLines(countLines(draft));
+      setInspectedText(draft);
       move(0, 0);
       const create = missing.current;
       if (draft === kept.current && !create) {
@@ -237,17 +248,17 @@ export function useDraft(
   useLayoutEffect(() => {
     if (!paper || reading === null) return;
     if (filled.current !== paper) {
-      if (filled.current !== null && left.current !== null) paper.textContent = left.current;
+      if (filled.current !== null && left.current !== null) writeDraft(paper, left.current);
       filled.current = paper;
     }
     const before = restored.current;
     if (before?.dirty) {
       restored.current = undefined;
-      paper.textContent = before.text;
+      writeDraft(paper, before.text);
       kept.current = before.kept;
       disk.current = before.disk;
       dirty.current = true;
-      setLines(countLines(before.text));
+      setInspectedText(before.text);
       setUnsaved(true);
       setRefused(before.disk !== data.text);
       return;
@@ -288,7 +299,7 @@ export function useDraft(
       return;
     }
     if (carriedOver !== draft) {
-      if (first) paper.textContent = carriedOver;
+      if (first) writeDraft(paper, carriedOver);
       else {
         // The file moving under the paper is a step Ctrl+Z can take back like any other.
         remember(
@@ -303,7 +314,7 @@ export function useDraft(
     }
     dirty.current = carriedOver !== reading;
     clashed.current = false;
-    setLines(countLines(carriedOver));
+    setInspectedText(carriedOver);
     setUnsaved(dirty.current);
     setRefused(false);
     if (first) home();
@@ -332,7 +343,7 @@ export function useDraft(
     inputTimer.current = window.setTimeout(() => {
       inputTimer.current = null;
       const draft = draftOf(paper);
-      setLines(countLines(draft));
+      setInspectedText(draft);
       setUnsaved(draft !== kept.current);
       move(0, 0);
     }, 60);
@@ -359,6 +370,38 @@ export function useDraft(
       remember(history.current, here(), kindOf(event.inputType), Date.now(), depth.current);
     };
     const keyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      const command = markdown && markdownCommand(event);
+      if (command) {
+        const selection = window.getSelection();
+        const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+        if (range && paper.contains(range.commonAncestorContainer)) {
+          const text = draftOf(paper);
+          const start = Math.min(
+            text.length,
+            offsetIn(paper, range.startContainer, range.startOffset),
+          );
+          const end = range.collapsed
+            ? start
+            : Math.min(text.length, start + draftOf(range.cloneContents()).length);
+          const edit = markdownEdit(command, text, start, end);
+          if (edit) {
+            event.preventDefault();
+            if (edit.text !== text) {
+              remember(
+                history.current,
+                { text, caret: caretIn(paper) },
+                null,
+                Date.now(),
+                depth.current,
+              );
+              put(paper, edit.text, edit.start, edit.end);
+              onInput();
+            }
+            return;
+          }
+        }
+      }
       // Tab is written by execCommand, which fires no beforeinput.
       if (event.key === "Tab" && !event.ctrlKey && !event.altKey && !event.metaKey) {
         remember(history.current, here(), null, Date.now(), depth.current);
@@ -376,12 +419,13 @@ export function useDraft(
       paper.removeEventListener("beforeinput", beforeInput);
       paper.removeEventListener("keydown", keyDown);
     };
-  }, [paper, editable, onInput]);
+  }, [paper, editable, markdown, onInput]);
 
   return {
     editable,
     reading,
     lines,
+    fileLines: lines - Number(inspectedText.endsWith("\n")),
     unsaved,
     refused,
     clash,

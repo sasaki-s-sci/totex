@@ -131,7 +131,7 @@ function TerminalPage({
               resize={resize}
               scale={scale}
               onEnded={onEnded}
-              background={placement === "sidebar" ? "default" : "paper"}
+              background={placement === "sidebar" || bare ? "default" : "paper"}
             />
           ) : (
             <p className="file-preview__message">{t("filePreview.loading")}</p>

@@ -3,6 +3,10 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 
 fn check(responses: &[&str]) -> PageStatus {
+    check_from(responses, None)
+}
+
+fn check_from(responses: &[&str], ancestor: Option<String>) -> PageStatus {
     let server = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/", server.local_addr().unwrap());
     let responses: Vec<String> = responses.iter().map(|value| value.to_string()).collect();
@@ -27,9 +31,27 @@ fn check(responses: &[&str]) -> PageStatus {
                 .unwrap();
         }
     });
-    let result = tauri::async_runtime::block_on(canvas_page_status(url, None)).unwrap();
+    let result = tauri::async_runtime::block_on(canvas_page_status(url, ancestor)).unwrap();
     thread.join().unwrap();
     result
+}
+
+#[test]
+fn an_opened_page_lets_the_webview_follow_a_web_redirect() {
+    assert!(matches!(
+        check_from(
+            &["302 Found\r\nLocation: https://example.org/next"],
+            Some("http://tauri.localhost".into())
+        ),
+        PageStatus::Ready
+    ));
+    assert!(matches!(
+        check_from(
+            &["302 Found\r\nLocation: http://tauri.localhost/"],
+            Some("http://tauri.localhost".into())
+        ),
+        PageStatus::RedirectBlocked
+    ));
 }
 
 #[test]

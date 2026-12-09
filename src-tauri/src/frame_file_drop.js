@@ -1,5 +1,33 @@
 (() => {
   const type = "totex:frame-file-drop";
+  const hover = "totex:frame-file-hover";
+  // Drag events do not bubble out of frames. Only signal the presence of an OS file,
+  // so the containing pane can expose its narrow split targets during a browser drag.
+  const relay = (active) => {
+    if (window.parent !== window) window.parent.postMessage({ type: hover, active }, "*");
+  };
+  if (window.chrome?.webview?.postMessageWithAdditionalObjects) {
+    for (const name of ["dragenter", "dragover", "drop", "dragleave"]) {
+      window.addEventListener(
+        name,
+        (event) => {
+          if (event.isTrusted && event.dataTransfer?.types.includes("Files"))
+            relay(name === "dragenter" || name === "dragover");
+        },
+        true,
+      );
+    }
+    window.addEventListener("message", (event) => {
+      if (event.data?.type !== hover || typeof event.data.active !== "boolean") return;
+      const child = Array.from(document.querySelectorAll("iframe")).find(
+        (frame) => frame.contentWindow === event.source,
+      );
+      if (!child || child.closest("[inert], [hidden]")) return;
+      if (child.matches(".canvas-frame, .html-reading"))
+        child.dispatchEvent(new CustomEvent(hover, { bubbles: true, detail: event.data.active }));
+      else relay(event.data.active);
+    });
+  }
   const originOf = (frame) => {
     if (frame.hasAttribute("sandbox") && !frame.sandbox.contains("allow-same-origin")) return null;
     const source = frame.getAttribute("src");

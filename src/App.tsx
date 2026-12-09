@@ -1,3 +1,5 @@
+import "@fontsource-variable/archivo/standard.css";
+import "@fontsource-variable/archivo/standard-italic.css";
 import { CssBaseline } from "@mui/material";
 import { ThemeProvider, useColorScheme } from "@mui/material/styles";
 import { useEffect, useMemo, useState } from "react";
@@ -40,7 +42,12 @@ function TornCard() {
 function SettingsTheme() {
   const { theme } = useAppSettings();
   const { setMode } = useColorScheme();
-  useEffect(() => setMode(theme), [theme, setMode]);
+  useEffect(() => {
+    // An iframe with a different used colour scheme gets an opaque browser canvas.
+    const frame = window.frameElement as HTMLIFrameElement | null;
+    if (frame) frame.style.colorScheme = theme === "system" ? "light dark" : theme;
+    setMode(theme);
+  }, [theme, setMode]);
   return null;
 }
 

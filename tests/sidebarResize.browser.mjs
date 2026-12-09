@@ -65,14 +65,15 @@ export async function verifySidebarResize(page, base = "http://127.0.0.1:18422")
     await reset();
     await editor.focus();
     const before = await width(id);
-    await start(id, 200);
-    const destination = id === "folder-sidebar" ? 700 : 550;
-    await page.mouse.move(destination, 200);
+    const frame = await page.locator('[data-canvas-pane="live"] iframe').first().boundingBox();
+    const destination = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
+    await start(id, destination.y);
     assert.equal(
-      await page.evaluate((x) => document.elementFromPoint(x, 200)?.tagName, destination),
+      await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, destination),
       "IFRAME",
-      "The release crosses the embedded page, outside the sidebar",
+      "The next pointer move crosses the embedded page, outside the sidebar",
     );
+    await page.mouse.move(destination.x, destination.y);
     await page.mouse.up();
     const after = await width(id);
     assert.ok(after > before, "Dragging across the iframe still resizes the sidebar");
@@ -119,21 +120,89 @@ export async function verifySidebarResize(page, base = "http://127.0.0.1:18422")
   await page.mouse.up({ button: "right" });
   assert.equal(await width("folder-sidebar"), left, "Only the primary button starts resizing");
 
-  await page.setViewportSize({ width: 900, height: 900 });
+  const center = () =>
+    page
+      .locator("main")
+      .first()
+      .evaluate((node) => node.getBoundingClientRect().width);
+  const fill = async (id) => {
+    await start(id);
+    await page.mouse.move(id === "folder-sidebar" ? 1440 : 0, 750);
+    await page.mouse.up();
+    assert.equal(await center(), 0);
+  };
+
   await reset();
-  assert.equal(await width("cli-sidebar"), 360);
-  const x = await start("cli-sidebar");
-  await page.mouse.move(x + 30, 750, { steps: 6 });
-  await page.mouse.up();
-  assert.equal(
-    await width("cli-sidebar"),
-    330,
-    "Dragging starts from the visible CSS-capped width",
-  );
-  assert.equal(await page.evaluate(() => localStorage.getItem("totex.panel.width")), "330");
-  await reset();
-  await grip("cli-sidebar").focus();
-  await page.keyboard.press("ArrowRight");
-  assert.equal(await width("cli-sidebar"), 344, "Keyboard resizing also starts from visible width");
-  return "Sidebar focus, iframe/outside release, cancellation cleanup and CSS-capped pointer/keyboard width";
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await page.waitForFunction(() => localStorage.getItem("totex.panel.width") === "350");
+  assert.equal(await width("folder-sidebar"), 240);
+  assert.equal(await width("cli-sidebar"), 350);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  assert.equal(await width("folder-sidebar"), 240);
+  assert.equal(await width("cli-sidebar"), 350);
+
+  for (const [id, other] of [
+    ["folder-sidebar", "cli-sidebar"],
+    ["cli-sidebar", "folder-sidebar"],
+  ]) {
+    await reset();
+    const oppositeWidth = await width(other);
+    await fill(id);
+    assert.equal(await width(id), 1440 - oppositeWidth);
+    assert.equal(await width(other), oppositeWidth, "Dragging one side keeps the other in place");
+    for (const side of [id, other]) {
+      assert.ok(
+        await grip(side).evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          return node === document.elementFromPoint(box.x + box.width / 2, 750);
+        }),
+        "Both grips accept pointer input at their shared edge",
+      );
+    }
+    await grip(id).focus();
+    const expand = id === "folder-sidebar" ? "ArrowRight" : "ArrowLeft";
+    await page.keyboard.press(expand);
+    assert.equal(await width(id), 1440 - oppositeWidth);
+    await page.keyboard.press(expand === "ArrowRight" ? "ArrowLeft" : "ArrowRight");
+    assert.equal(await center(), 16);
+  }
+
+  await fill("cli-sidebar");
+  for (const narrow of [901, 350]) {
+    await page.setViewportSize({ width: narrow, height: 900 });
+    await page.waitForFunction(() =>
+      [
+        ["folder-sidebar", "totex.sidebarWidth"],
+        ["cli-sidebar", "totex.panel.width"],
+      ].every(([id, key]) => {
+        const actual = document.getElementById(id).getBoundingClientRect().width;
+        return Math.abs(actual - Number(localStorage.getItem(key))) < 0.02;
+      }),
+    );
+    assert.equal(await center(), 0);
+    const left = await width("folder-sidebar");
+    const right = await width("cli-sidebar");
+    assert.ok(left > 0 && right > 0 && Math.abs(left + right - narrow) < 0.02);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    assert.equal(await width("folder-sidebar"), left);
+    assert.equal(await width("cli-sidebar"), right);
+    assert.equal(await center(), 1440 - narrow);
+    if (narrow === 901) await fill("cli-sidebar");
+  }
+
+  for (const [id, hide, show] of [
+    ["folder-sidebar", "Hide page sidebar", "Show page sidebar"],
+    ["cli-sidebar", "Collapse root folders", "Expand root folders"],
+  ]) {
+    await reset();
+    await page.getByRole("button", { name: hide, exact: true }).click();
+    await fill(id);
+    assert.equal(await width(id), 1440);
+    await page.getByRole("button", { name: show, exact: true }).click();
+    assert.equal(await center(), 0);
+    assert.ok(
+      Math.abs((await width("folder-sidebar")) + (await width("cli-sidebar")) - 1440) < 0.02,
+    );
+  }
+  return "Sidebar focus, captured drag, full-width expansion, independent grips and retained widths after window contraction";
 }

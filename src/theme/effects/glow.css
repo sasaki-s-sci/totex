@@ -1,0 +1,17 @@
+/* Neon uses a shared accent for selection and focus. */
+:root {
+  --workspace-accent: color-mix(
+    in srgb,
+    var(--mui-palette-primary-main) 80%,
+    var(--mui-palette-secondary-main)
+  );
+  --workspace-ink: color-mix(in srgb, var(--workspace-accent) 66%, var(--mui-palette-text-primary));
+}
+
+#folder-sidebar .MuiListItemButton-root.Mui-selected {
+  background-color: color-mix(in srgb, var(--workspace-accent) 10%, transparent);
+}
+
+.session-terminal-empty > svg {
+  color: var(--workspace-ink);
+}

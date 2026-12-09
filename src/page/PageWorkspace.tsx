@@ -114,7 +114,7 @@ export function PageWorkspace({
     };
   }, []);
   const [hosts, setHosts] = useState<ReadonlyMap<string, HTMLElement>>(new Map());
-  const { sessions: terminals, showing, paged, page, dock, hide, restore } = sessions;
+  const { sessions: terminals, showing, paged, page, dock, hide, openSplit } = sessions;
   const shownId = showing === null ? fileShowing : terminalPageId(showing);
   const [sidebarOpen, setSidebarOpen] = useFrontState("pages.sidebarOpen", true);
 
@@ -188,15 +188,24 @@ export function PageWorkspace({
     }
     const shown = terminals.find((session) => terminalPageId(session.id) === shownId);
     if (!shown) return;
-    // Restored, not opened: the shown terminal stays on top.
     const fresh = {
       ...shellSession(shown.cwd, shown.branch, shown.folder),
       canvas: shown.canvas ?? shown.id,
     };
-    restore(fresh, false);
+    openSplit(fresh);
     setSplit(terminalPageId(fresh.id));
     activate(terminalPageId(fresh.id), "sidebar");
-  }, [lower, shownId, entries, placement, terminals, restore, activate, setSplit, setActivePlace]);
+  }, [
+    lower,
+    shownId,
+    entries,
+    placement,
+    terminals,
+    openSplit,
+    activate,
+    setSplit,
+    setActivePlace,
+  ]);
   const latestSplit = useRef(splitSidebar);
   latestSplit.current = splitSidebar;
 

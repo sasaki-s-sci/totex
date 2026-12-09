@@ -69,14 +69,17 @@ export function useFollow(
             truncated: head.truncated,
           }));
       if (stopped) return;
+      const htmlChanged = stamp !== null && page.view === "html";
       stamp = now;
       const held = known.current;
       if (
+        !htmlChanged &&
         read.text === held.text &&
         read.size === held.size &&
         (read.picture === undefined || read.picture === held.picture)
       )
         return;
+      if (held.view === "html") read.htmlRevision = (held.htmlRevision ?? 0) + 1;
       tell.current(held.requestId, read);
     };
     const run = () => {

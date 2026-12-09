@@ -161,7 +161,8 @@ pub async fn canvas_page_status(
     url: String,
     ancestor: Option<String>,
 ) -> Result<PageStatus, String> {
-    let mut url = checked_url(&url, ancestor.is_some())?;
+    let user_opened = ancestor.is_some();
+    let mut url = checked_url(&url, user_opened)?;
     let ancestor = Url::parse(ancestor.as_deref().unwrap_or("http://tauri.localhost")).ok();
     crate::release::fetch::provider();
     let client = reqwest::Client::builder()
@@ -183,12 +184,22 @@ pub async fn canvas_page_status(
                 .and_then(|value| value.to_str().ok())
                 .and_then(|value| url.join(value).ok());
             let Some(next) = next.filter(|next| {
-                next.origin() == url.origin()
-                    && next.username().is_empty()
-                    && next.password().is_none()
+                checked_url(next.as_str(), true).is_ok()
+                    && ancestor
+                        .as_ref()
+                        .is_none_or(|app| app.origin() != next.origin())
             }) else {
                 return Ok(PageStatus::RedirectBlocked);
             };
+            if next.origin() != url.origin() {
+                // Let the browser navigate with its own cookies and embedding checks.
+                // The diagnostic client only contacts the origin the user selected.
+                return Ok(if user_opened {
+                    PageStatus::Ready
+                } else {
+                    PageStatus::RedirectBlocked
+                });
+            }
             url = next;
             continue;
         }

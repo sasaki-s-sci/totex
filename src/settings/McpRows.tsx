@@ -90,9 +90,6 @@ function SetupCommand({ cwd }: { cwd?: string }) {
           command={setup.commands[agent]}
         />
       ))}
-      <Typography variant="caption" color="text.secondary">
-        {t("canvas.mcpStatusHooks")}
-      </Typography>
     </Stack>
   );
 }
@@ -132,8 +129,6 @@ function AgentCommand({ name, command }: { name: string; command: string }) {
         sx={{
           m: 0,
           p: 1,
-          bgcolor: "action.hover",
-          borderRadius: 0.5,
           fontFamily: "monospace",
           fontSize: 12,
           whiteSpace: "pre-wrap",
