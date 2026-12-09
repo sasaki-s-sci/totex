@@ -150,13 +150,12 @@ fn a_press_downloads_the_pages_and_the_next_window_is_drawn_out_of_them() {
     let sessions = totex_persistent::Persistent::new(Some(home.clone()));
     let _server = totex_persistent::serve::stand(Arc::clone(&sessions), &home, Box::new(|| {}))
         .expect("the session service starts");
-    let link = totex_persistent::talk::Link::connect(&home).expect("the host connects");
+    let link = Arc::new(totex_persistent::talk::Link::connect(&home).expect("the host connects"));
+    let terminals = totex_services::Sessions::new(Arc::clone(&link));
     for id in ["one", "two", "three"] {
-        link.ask(
-            "open",
-            serde_json::json!({ "id": id, "cwd": temp.path(), "rows": 24, "cols": 80 }),
-        )
-        .expect("a shell starts");
+        terminals
+            .open(id, &temp.path().to_string_lossy(), 24, 80, None)
+            .expect("a shell starts");
     }
     let before = link
         .ask("sessions", serde_json::json!({}))
