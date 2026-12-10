@@ -13,6 +13,9 @@ pub struct State {
     pub agent: String,
     pub session_id: String,
     pub status: Status,
+    /// OpenCode 2 reports are valid only while this TUI still displays their root.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) bound: bool,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     waiting: BTreeSet<String>,
 }
@@ -36,15 +39,26 @@ pub(super) fn receive(
     body: &[u8],
 ) -> Result<(), String> {
     let event: Value = serde_json::from_slice(body).map_err(|_| "Invalid agent event JSON")?;
+    let bound = agent == "opencode-bound";
+    let agent = if bound { "opencode" } else { agent };
     let Some(mut state) = read(agent, &event)? else {
         return Ok(());
     };
+    state.bound = bound;
     let id = if agent == "codex" {
         let id = door.terminal(&json!({"sessionId": state.session_id}))?;
         if terminal.is_some_and(|terminal| terminal != id) {
             return Err("The event belongs to another terminal".into());
         }
         id
+    } else if bound {
+        let owner = terminal.ok_or("A live terminal binding is required")?;
+        if totex_host::sync::lock(&door.opencode).resolve(&state.session_id)?
+            != (owner, &state.session_id)
+        {
+            return Err("This status belongs to another OpenCode view".into());
+        }
+        owner.to_string()
     } else {
         terminal
             .ok_or("A terminal-scoped address is required")?
@@ -182,6 +196,7 @@ fn read(agent: &str, event: &Value) -> Result<Option<State>, String> {
         agent: agent.into(),
         session_id: session.into(),
         status,
+        bound: false,
         waiting: BTreeSet::new(),
     }))
 }

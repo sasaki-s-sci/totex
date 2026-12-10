@@ -10,6 +10,8 @@ const RESTING: Press = { stage: "rest", progress: null, version: null };
 
 export let state: UpdateState = {
   rungs: null,
+  check: "idle",
+  pin: "idle",
   versions: [],
   choices: [],
   presses: { persistent: RESTING, ephemeral: RESTING },
@@ -46,16 +48,21 @@ export function stageOf(at: UpdateState, layer: Layer): Press["stage"] {
 
 /** Points the row at a version by name, or at whatever is newest. */
 export async function declare(version: string | null): Promise<void> {
+  if (state.pin === "saving") return;
+  settle({ pin: "saving" });
   try {
     await invoke("update_pick", { version });
-  } catch {}
-  // A preference the window re-asks anyway.
-  await askStanding(true);
+    const rungs = await askStanding(true);
+    const saved = rungs?.some((rung) => rung.picked === version);
+    settle({ pin: saved ? "idle" : "failed" });
+  } catch {
+    settle({ pin: "failed" });
+  }
 }
 
-let asking: Promise<Rung[]> | null = null;
+let asking: Promise<Rung[] | null> | null = null;
 
-export function askStanding(again = false): Promise<Rung[]> {
+export function askStanding(again = false): Promise<Rung[] | null> {
   if (asking && !again) return asking;
   const request = invoke<Rung[]>("update_standing").then(
     (rungs) => {
@@ -64,9 +71,9 @@ export function askStanding(again = false): Promise<Rung[]> {
     },
 
     () => {
-      // No answer means no update rows, as an old copy shows.
-      if (asking === request) settle({ rungs: [] });
-      return [];
+      // Keep the last known running version, and retry the native call on the next check.
+      if (asking === request) asking = null;
+      return null;
     },
   );
   asking = request;
@@ -87,15 +94,17 @@ let chosen = 0;
 export function askChoices(within = 0): Promise<void> {
   if (choosing) return choosing;
   if (within > 0 && Date.now() - chosen < within) return Promise.resolve();
-  choosing = askStanding()
+  settle({ check: "checking" });
+  choosing = askStanding(true)
     .then(async (rungs) => {
-      if (!rungs.some((rung) => rung.can)) return;
-      const choices = await invoke<UpdateChoice[]>("update_choices");
+      if (rungs === null) throw new Error("Update capabilities are unavailable");
+      const choices = rungs.some((rung) => rung.can)
+        ? await invoke<UpdateChoice[]>("update_choices")
+        : [];
       chosen = Date.now();
-      const versions = choices.map((choice) => choice.version);
-      settle({ choices, versions: versions.length > 0 ? versions : state.versions });
+      settle({ check: "done", choices, versions: choices.map((choice) => choice.version) });
     })
-    .catch(() => undefined)
+    .catch(() => settle({ check: "failed" }))
     .finally(() => {
       choosing = null;
     });

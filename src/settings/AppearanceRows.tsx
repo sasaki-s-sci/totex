@@ -1,13 +1,12 @@
 import { Stack, Typography } from "@mui/material";
-import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 
 import { updateSettings } from "../lib/appSettings";
 import { useAppearance, useHalf } from "../theme";
 import { LAYER_KINDS, type LayerKind } from "../theme/declaration";
-import { declarationsOf, THEMES_DIRECTORY, useThemeFiles, useThemesError } from "../theme/registry";
+import { declarationsOf, useThemeFiles, useThemesError } from "../theme/registry";
 import { Picker } from "./Picker";
-import { PageButton, Row } from "./Row";
+import { Row } from "./Row";
 
 const LABELS = {
   colors: "settings.colors",
@@ -62,19 +61,6 @@ export function AppearanceRows() {
       {LAYER_KINDS.map((kind) => (
         <LayerRow key={kind} kind={kind} />
       ))}
-      <Row label={t("settings.themeFiles")}>
-        <PageButton
-          title={THEMES_DIRECTORY}
-          onClick={() => {
-            // Opened by the backend: the window may only open web links itself.
-            void invoke("themes_open").catch((error) =>
-              console.error("Could not open the themes folder", error),
-            );
-          }}
-        >
-          {t("settings.openThemes")}
-        </PageButton>
-      </Row>
       {loadError || refused.length > 0 ? (
         <Stack sx={{ gap: 0.25 }}>
           {loadError ? (

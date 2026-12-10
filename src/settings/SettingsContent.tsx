@@ -5,13 +5,11 @@ import { terminalPageId } from "../page/placement";
 import { AppearanceRows } from "./AppearanceRows";
 import { LanguageRow } from "./LanguageRow";
 import { McpRows } from "./McpRows";
-import { Group, Section } from "./Row";
+import { Group } from "./Row";
 import { SettingsSaveStatus } from "./SettingsSaveStatus";
-import { TextSizeRow } from "./TextSizeRow";
 import { ThemeRow } from "./ThemeRow";
 import { UndoRow } from "./UndoRow";
 import { UpdateRow } from "./UpdateRow";
-import { UsageRow } from "./UsageRow";
 import { WheelRow } from "./WheelRow";
 
 export function SettingsContent() {
@@ -30,26 +28,15 @@ export function SettingsContent() {
       }}
     >
       <SettingsSaveStatus />
-      <Section name={t("canvas.title")}>
-        <McpRows cwd={terminal?.cwd} />
-      </Section>
-      <Section name={t("settings.page")}>
-        <TextSizeRow place="page" />
-        <UndoRow />
-      </Section>
-      <Section name={t("settings.terminal")}>
-        <WheelRow />
-        <TextSizeRow place="terminal" />
-      </Section>
-      <Section name={t("settings.other")}>
-        <Group name={t("settings.appearance")}>
-          <ThemeRow />
-          <AppearanceRows />
-        </Group>
-        <UsageRow />
-        <LanguageRow />
-        <UpdateRow />
-      </Section>
+      <McpRows cwd={terminal?.cwd} />
+      <UndoRow />
+      <WheelRow />
+      <Group name={t("settings.appearance")}>
+        <ThemeRow />
+        <AppearanceRows />
+      </Group>
+      <LanguageRow />
+      <UpdateRow />
     </Stack>
   );
 }

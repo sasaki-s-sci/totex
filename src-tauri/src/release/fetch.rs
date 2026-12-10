@@ -130,24 +130,25 @@ fn update_choice(version: String, manifest: super::Manifest) -> UpdateChoice {
 /// be filled before it is opened. The repository listing only says which
 /// versions exist; what each of them needs lives in its manifest, so those
 /// small documents are read in parallel and only the releases whose manifest
-/// answers truthfully are offered. Nothing is drawn for a listing that does not
-/// answer: an empty answer leaves the window with the versions it already had,
-/// and a window that has never had any offers the newest release instead.
+/// answers truthfully are offered. An unavailable listing is an error so the window
+/// can keep its previous choices and offer to check again.
 #[tauri::command]
-pub async fn update_choices<R: Runtime>(app: AppHandle<R>) -> Vec<UpdateChoice> {
-    let Ok((endpoint, _)) = declared(&app) else {
-        return Vec::new();
-    };
-    let Some(url) = listing_url(&endpoint) else {
-        return Vec::new();
-    };
-    let Ok(listing) = ask(&url, SMALL).await else {
-        return Vec::new();
-    };
+pub async fn update_choices<R: Runtime>(app: AppHandle<R>) -> Result<Vec<UpdateChoice>, String> {
+    let (endpoint, _) = declared(&app)?;
+    let url = listing_url(&endpoint).ok_or("the updater has no release listing")?;
+    choices_at(&endpoint, &url).await
+}
 
+pub(crate) async fn choices_at(endpoint: &str, url: &str) -> Result<Vec<UpdateChoice>, String> {
+    let listing = ask(url, SMALL).await?;
+    let listed =
+        versions(&listing).map_err(|error| format!("unreadable release listing: {error}"))?;
+    if listed.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut reading = Vec::new();
-    for version in versions(&listing) {
-        let endpoint = endpoint.clone();
+    for version in listed {
+        let endpoint = endpoint.to_string();
         reading.push(tauri::async_runtime::spawn(async move {
             let manifest = read(&endpoint, Some(&version)).await.ok()?;
             Some(update_choice(version, manifest))
@@ -160,7 +161,11 @@ pub async fn update_choices<R: Runtime>(app: AppHandle<R>) -> Vec<UpdateChoice> 
             found.push(choice);
         }
     }
-    found
+    if found.is_empty() {
+        Err("none of the listed release manifests could be read".to_string())
+    } else {
+        Ok(found)
+    }
 }
 
 #[cfg(test)]
@@ -242,7 +247,7 @@ mod tests {
         // Newest first, and a tag of a cycle this app no longer has is not a
         // version of the app.
         assert_eq!(
-            versions(listing),
+            versions(listing).expect("the release list"),
             vec!["0.1.6".to_string(), "0.1.3".to_string()]
         );
     }
@@ -266,8 +271,9 @@ mod tests {
     }
 
     #[test]
-    fn a_listing_that_is_not_one_offers_nothing() {
-        assert!(versions(b"{\"message\":\"API rate limit exceeded\"}").is_empty());
-        assert!(versions(b"not json at all").is_empty());
+    fn invalid_listings_are_distinct_from_a_successful_check_with_no_releases() {
+        assert!(versions(b"{\"message\":\"API rate limit exceeded\"}").is_err());
+        assert!(versions(b"not json at all").is_err());
+        assert!(versions(b"[]").expect("a release list").is_empty());
     }
 }

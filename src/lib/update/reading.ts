@@ -59,8 +59,8 @@ export function layerOf(at: UpdateState, choice: UpdateChoice): Layer | null {
   const persistent = at.rungs?.find((rung) => rung.layer === "persistent");
   const ephemeral = at.rungs?.find((rung) => rung.layer === "ephemeral");
   if (!persistent || !ephemeral || !choice.ephemeralContract) return null;
-  if (choice.ephemeralContract === persistent.ephemeralContract)
-    return ephemeral.can ? "ephemeral" : null;
+  if (choice.ephemeralContract === persistent.ephemeralContract && ephemeral.can)
+    return "ephemeral";
   return persistent.can && choice.persistentAvailable ? "persistent" : null;
 }
 
@@ -76,32 +76,29 @@ export function reading(at: UpdateState): Reading | null {
   const blocked = at.choices.filter((choice) => !choices.includes(choice));
   const picked = ephemeral.picked ?? persistent.picked ?? LATEST;
   const line = lineOf(persistent.at);
-  let patch: UpdateChoice | null = null;
-  let minor: UpdateChoice | null = null;
-  if (picked === LATEST) {
-    // Newest on the running line, and the newest line beyond it. A line behind
-    // the running one is a downgrade, which nobody takes without naming it.
-    patch =
-      choices.find(
-        (choice) =>
-          lineOf(choice.version) === line &&
-          !ahead(ephemeral.at, choice.version) &&
-          (layerOf(at, choice) === "ephemeral" || ahead(choice.version, persistent.at)),
-      ) ?? null;
-    minor =
-      choices.find(
-        (choice) => lineOf(choice.version) !== line && ahead(choice.version, persistent.at),
-      ) ?? null;
-  } else {
+  // The menu's Latest option always describes the newest eligible release, even while pinned.
+  let patch =
+    choices.find(
+      (choice) =>
+        lineOf(choice.version) === line &&
+        !ahead(ephemeral.at, choice.version) &&
+        (layerOf(at, choice) === "ephemeral" || ahead(choice.version, persistent.at)),
+    ) ?? null;
+  let minor =
+    choices.find(
+      (choice) => lineOf(choice.version) !== line && ahead(choice.version, persistent.at),
+    ) ?? null;
+  const latest = newer(patch?.version ?? null, minor?.version ?? null);
+  if (picked !== LATEST) {
     const named = choices.find((choice) => choice.version === picked) ?? null;
-    if (named && lineOf(named.version) === line) patch = named;
-    if (named && lineOf(named.version) !== line) minor = named;
+    patch = named && lineOf(named.version) === line ? named : null;
+    minor = named && lineOf(named.version) !== line ? named : null;
   }
   return {
     at: ephemeral.at,
     app: persistent.at,
     picked,
-    latest: newer(patch?.version ?? null, minor?.version ?? null),
+    latest,
     choices,
     blocked,
     patch,

@@ -1,0 +1,15 @@
+{
+  "name": "totex",
+  "owner": {
+    "name": "sasaki-s-sci"
+  },
+  "metadata": {
+    "description": "Connect coding agents to the totex workspace."
+  },
+  "plugins": [
+    {
+      "name": "totex",
+      "source": "./plugins/totex"
+    }
+  ]
+}

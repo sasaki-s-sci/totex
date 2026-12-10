@@ -5,6 +5,8 @@ mod agent;
 mod canvas;
 mod door;
 mod install;
+#[cfg(unix)]
+mod opencode;
 mod restart;
 mod shape;
 mod shared;

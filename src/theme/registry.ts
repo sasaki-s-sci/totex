@@ -14,8 +14,6 @@ import {
   type StyleDeclaration,
 } from "./declaration";
 
-export const THEMES_DIRECTORY = "~/.totex/themes";
-
 export const DEFAULT_APPEARANCE = { colors: "neon", style: "default", effects: "none" } as const;
 export type Appearance = Record<LayerKind, string>;
 

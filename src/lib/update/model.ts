@@ -19,6 +19,8 @@ export type UpdateChoice = {
 export type Press = { stage: UpdateStage; progress: number | null; version: string | null };
 export type UpdateState = {
   rungs: Rung[] | null;
+  check: "idle" | "checking" | "done" | "failed";
+  pin: "idle" | "saving" | "failed";
   versions: string[];
   choices: UpdateChoice[];
   presses: Record<Layer, Press>;

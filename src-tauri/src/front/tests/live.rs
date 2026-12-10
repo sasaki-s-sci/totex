@@ -48,7 +48,7 @@ fn every_listed_release_can_be_named() {
     let url = listing_url(&endpoint).expect("the listing of the repository");
     let listing =
         tauri::async_runtime::block_on(ask(&url, release::SMALL)).expect("the listing answers");
-    let versions = versions(&listing);
+    let versions = versions(&listing).expect("a list of releases");
     println!("listed: {versions:?}");
     assert!(!versions.is_empty(), "the pull-down would be empty");
 

@@ -59,6 +59,7 @@ test("a version named in the pull-down is taken by the one button that can bring
   pin(at, "1.0.1");
   let read = reading(at);
   assert.equal(read.patch.version, "1.0.1");
+  assert.equal(read.latest, "2.0.0", "Latest in the picker is independent of the pin");
   assert.equal(read.minor, null);
   assert.equal(wanted(at, "ephemeral"), "1.0.1");
 
@@ -114,6 +115,16 @@ test("a package-managed copy takes patches and shows minors as unavailable", () 
     read.blocked.map((c) => c.version),
     ["2.0.0", "0.9.0", "0.8.0"],
   );
+});
+
+test("an installed copy without a writable view cache can take the complete patch", () => {
+  const at = state();
+  at.rungs[1].can = false;
+  const read = reading(at);
+  assert.equal(read.patch.version, "1.0.2");
+  assert.equal(layerOf(at, read.patch), "persistent");
+  assert.equal(read.reopens, true);
+  assert.equal(layerOf(at, choice("1.0.3", "host-a", false)), null);
 });
 
 test("after the restart into a minor the row is up to date on the new line", () => {

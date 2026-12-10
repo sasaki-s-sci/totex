@@ -59,6 +59,27 @@ test("a late startup response cannot replace standing refreshed after activation
   }
 });
 
+test("a failed capabilities check can be retried without losing the running version", async () => {
+  const rungs = ["persistent", "ephemeral"].map((layer) => ({ layer, at: "1.2.3", can: true }));
+  let available = true;
+  mockIPC((command) => {
+    if (!available) throw new Error("Native updater unavailable");
+    if (command === "update_standing") return rungs;
+    if (command === "update_choices") return [];
+    assert.fail(command);
+  });
+  await store.askStanding(true);
+  available = false;
+  await store.askStanding(true);
+  await store.askChoices();
+  assert.equal(store.state.check, "failed");
+  assert.deepEqual(store.state.rungs, rungs);
+  available = true;
+  await store.askChoices();
+  assert.equal(store.state.check, "done");
+  assert.deepEqual(store.state.choices, []);
+});
+
 test("a shell refusing activation rolls back the staged patch so it can be retried", async () => {
   const calls = [];
   let pending = false;

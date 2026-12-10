@@ -21,17 +21,58 @@ const DOING_LIMIT: usize = 240;
 const TITLE_LIMIT: usize = 120;
 const STEPS_LIMIT: usize = 32;
 
+pub(super) enum Scope<'a> {
+    Shared,
+    OpenCode,
+    Inherited(&'a str),
+    Terminal(&'a str),
+}
+
+impl Scope<'_> {
+    fn terminal(&self, door: &Door, params: &Value) -> Result<String, String> {
+        let meta = &params["_meta"];
+        if let Self::OpenCode = self {
+            let id = meta["ai.opencode/sessionID"]
+                .as_str()
+                .ok_or("OpenCode did not identify the session for this tool call.")?;
+            let terminal = totex_host::sync::lock(&door.opencode)
+                .resolve(id)?
+                .0
+                .to_string();
+            return door
+                .sessions
+                .running()
+                .into_iter()
+                .any(|s| s.id == terminal)
+                .then_some(terminal)
+                .ok_or_else(|| "The terminal has ended".to_string());
+        }
+        let owner = match self {
+            Self::Terminal(owner) | Self::Inherited(owner) => Some(*owner),
+            _ => None,
+        };
+        let needs_identity = !matches!(self, Self::Terminal(_))
+            || meta.get("threadId").is_some()
+            || meta.get("sessionId").is_some();
+        if let Some(owner) = owner
+            && (!needs_identity || !matches!(params["name"].as_str(), Some("canvas" | "terminal")))
+        {
+            return Ok(owner.to_owned());
+        }
+        let terminal = door.terminal(meta)?;
+        if owner.is_some_and(|owner| owner != terminal) {
+            return Err("This inherited MCP URL belongs to another terminal. Use the registered totex MCP connection with this conversation's metadata.".into());
+        }
+        Ok(terminal)
+    }
+}
+
 /// Answers one message, or says there is nothing to answer.
 ///
 /// `None` is a notification — a message with no id, which is a client telling
 /// rather than asking. There is exactly one of those in the handshake and
 /// nothing is expected back.
-pub fn answer(
-    door: &Door,
-    session: Option<&str>,
-    body: &[u8],
-    terminal_scoped: bool,
-) -> Option<Value> {
+pub(super) fn answer(door: &Door, scope: Scope<'_>, body: &[u8]) -> Option<Value> {
     let Ok(message) = serde_json::from_slice::<Value>(body) else {
         return Some(fault(Value::Null, -32700, "the message is not json"));
     };
@@ -46,45 +87,31 @@ pub fn answer(
         return None;
     }
 
+    if let Some(reply) = catalog_response(&message) {
+        return Some(reply);
+    }
     Some(match method {
-        "initialize" => said(id, hello(&params)),
-        "ping" => said(id, json!({})),
-        "tools/list" => said(
+        "tools/call" => said(
             id,
-            json!({ "tools": [super::canvas::tool(), super::terminal::tool()] }),
+            match scope.terminal(door, &params) {
+                Ok(terminal) => call(door, &terminal, &params),
+                Err(why) => refused(&why),
+            },
         ),
-        "tools/call" => {
-            // shortcut: terminal-scoped clients require separate CLI processes; attached/shared servers need per-conversation binding.
-            let needs_identity = !terminal_scoped
-                || params["_meta"].get("threadId").is_some()
-                || params["_meta"].get("sessionId").is_some();
-            let terminal = if matches!(params["name"].as_str(), Some("canvas" | "terminal"))
-                && needs_identity
-            {
-                // Shared agent processes inherit the first terminal's environment credentials.
-                door.terminal(&params["_meta"]).and_then(|terminal| {
-                    if session.is_some_and(|owner| owner != terminal) {
-                        Err("This inherited MCP URL belongs to another terminal. Use the registered totex MCP connection with this conversation's metadata.".to_string())
-                    } else {
-                        Ok(terminal)
-                    }
-                })
-            } else {
-                session
-                    .map(str::to_string)
-                    .map(Ok)
-                    .unwrap_or_else(|| door.terminal(&params["_meta"]))
-            };
-            said(
-                id,
-                match terminal {
-                    Ok(terminal) => call(door, &terminal, &params),
-                    Err(why) => refused(&why),
-                },
-            )
-        }
         _ => fault(id, -32601, "there is no such method"),
     })
+}
+
+/// Public protocol and tool descriptions. Discovery also works before a window opens.
+pub fn catalog_response(message: &Value) -> Option<Value> {
+    let id = message.get("id").filter(|id| !id.is_null())?;
+    let result = match message["method"].as_str()? {
+        "initialize" => hello(&message["params"]),
+        "ping" => json!({}),
+        "tools/list" => json!({ "tools": [super::canvas::tool(), super::terminal::tool()] }),
+        _ => return None,
+    };
+    Some(said(id.clone(), result))
 }
 
 /// The answer to being connected to.

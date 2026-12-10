@@ -1,84 +1,120 @@
+import { Stack, Typography } from "@mui/material";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { askChoices, declare, type Layer, layerOf, reading, take, useUpdate } from "../lib/update";
-import { PageButton } from "./Row";
+import { version as buildVersion } from "../../package.json";
+import { ephemeralIdentity } from "../ephemeral/runtime";
+import {
+  askChoices,
+  declare,
+  LATEST,
+  layerOf,
+  type Reading,
+  reading,
+  take,
+  type UpdateState,
+  useUpdate,
+} from "../lib/update";
+import { PageButton, Row } from "./Row";
 import { VersionRow } from "./VersionRow";
 
-/**
- * One button per cost. A patch stays on the running line and keeps every
- * terminal: the pages are swapped under the running app, or the program is
- * installed and the window reopened. A minor installs and restarts the app,
- * and every terminal goes with it.
- */
 type Cost = "patch" | "minor";
-const BUTTONS = { patch: "update.patch", minor: "update.minor" } as const satisfies Record<
-  Cost,
-  string
->;
+
+function ApplyVersion({
+  cost,
+  at,
+  read,
+  busy,
+}: {
+  cost: Cost;
+  at: UpdateState;
+  read: Reading;
+  busy: boolean;
+}) {
+  const { t } = useTranslation();
+  const isPatch = cost === "patch";
+  const target = isPatch ? read.patch : read.minor;
+  const layer = (target && layerOf(at, target)) ?? (isPatch ? "ephemeral" : "persistent");
+  const press = at.presses[layer];
+  const stage = target && press.version === target.version ? press.stage : "rest";
+  const moves = target && target.version !== (isPatch ? read.at : read.app);
+  const kind = t(isPatch ? "update.patch" : "update.minor");
+  const params = { kind, version: target?.version };
+  let label = moves ? t("update.take", params) : kind;
+  const action = !isPatch ? "update.restart" : read.reopens ? "update.reopen" : "update.take";
+  let title = moves ? t(action, params) : t(target ? "update.kept" : "update.none", params);
+  if (stage === "taking" || stage === "ready") {
+    label = t(stage === "taking" ? "update.adjusting" : "update.ready");
+    title = label;
+  } else if (stage === "failed" || stage === "held") {
+    label = t("update.retry", params);
+    title = t(stage === "held" ? "update.unavailable" : "update.failed");
+  }
+  return (
+    <PageButton
+      danger={stage === "failed" || (!isPatch && Boolean(moves))}
+      disabled={busy || !moves}
+      title={title}
+      onClick={() => {
+        if (target) void take(layer, target.version);
+      }}
+    >
+      {label}
+    </PageButton>
+  );
+}
 
 export function UpdateRow() {
   const { t } = useTranslation();
   const at = useUpdate();
-  // Opening the page is looking for a release, so the list is asked for again rather than
-  // left at whatever the last round of the poll found.
   useEffect(() => {
     void askChoices();
   }, []);
   const read = reading(at);
-  if (!read) return null;
-  const busy = Object.values(at.presses).some(
-    (press) => press.stage === "taking" || press.stage === "ready",
-  );
+  const current = read?.at || ephemeralIdentity().version || buildVersion;
+  const busy =
+    at.pin === "saving" ||
+    Object.values(at.presses).some((press) => press.stage === "taking" || press.stage === "ready");
+  let status: string | undefined;
+  if (at.check === "failed") status = t("update.checkFailed");
+  else if (at.pin === "failed") status = t("update.pinFailed");
+  else if (at.check === "done") {
+    if (!read?.can) status = t("update.unsupported");
+    else if (read.picked === LATEST && (!read.latest || read.latest === current))
+      status = t("update.noUpdates");
+  }
   return (
-    <VersionRow
-      read={read}
-      disabled={busy}
-      onChange={(version) => {
-        void declare(version);
-      }}
-    >
-      {(["patch", "minor"] as Cost[]).map((cost) => {
-        const target = cost === "patch" ? read.patch : read.minor;
-        const there = cost === "patch" ? read.at : read.app;
-        // Which layer brings it is the release's to say; a patch is taken by either.
-        const layer: Layer =
-          (target && layerOf(at, target)) ?? (cost === "patch" ? "ephemeral" : "persistent");
-        const press = at.presses[layer];
-        const failed = press.stage === "failed";
-        const moves = Boolean(target) && target?.version !== there;
-        return (
-          <PageButton
-            key={cost}
-            danger={failed || (cost === "minor" && moves)}
-            disabled={busy || !target || (!moves && !failed)}
-            title={
-              press.stage === "taking"
-                ? t("update.adjusting")
-                : press.stage === "ready"
-                  ? t("update.ready")
-                  : failed
-                    ? t("update.failed")
-                    : t(
-                        moves
-                          ? cost === "patch" && read.reopens
-                            ? "update.reopen"
-                            : "update.take"
-                          : target
-                            ? "update.kept"
-                            : "update.none",
-                        { kind: t(BUTTONS[cost]), version: target?.version },
-                      )
-            }
-            onClick={() => {
-              if (target) void take(layer, target.version);
-            }}
-          >
-            {moves
-              ? t("update.take", { kind: t(BUTTONS[cost]), version: target?.version })
-              : t(BUTTONS[cost])}
-          </PageButton>
-        );
-      })}
-    </VersionRow>
+    <Stack component="section" aria-label={t("update.version")} sx={{ gap: 0.5 }}>
+      <Row label={t("update.version")}>
+        <Stack
+          direction="row"
+          sx={{ alignItems: "center", justifyContent: "flex-end", flexWrap: "wrap", gap: 1 }}
+        >
+          <Typography variant="body2">{current}</Typography>
+          {(read?.can || at.check === "failed") && (
+            <PageButton
+              disabled={busy || at.check === "checking"}
+              onClick={() => void askChoices()}
+            >
+              {t(at.check === "checking" ? "update.checking" : "update.check")}
+            </PageButton>
+          )}
+        </Stack>
+      </Row>
+      {read?.can && (
+        <VersionRow read={read} disabled={busy} onChange={(version) => void declare(version)}>
+          <ApplyVersion cost="patch" at={at} read={read} busy={busy} />
+          <ApplyVersion cost="minor" at={at} read={read} busy={busy} />
+        </VersionRow>
+      )}
+      {status && (
+        <Typography
+          role="status"
+          variant="caption"
+          sx={{ color: "text.secondary", textAlign: "end" }}
+        >
+          {status}
+        </Typography>
+      )}
+    </Stack>
   );
 }

@@ -2,14 +2,14 @@ import { Stack, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { LATEST, type Reading } from "../lib/update";
 import { Picker } from "./Picker";
-import { Row } from "./Row";
 
 function Latest({ version }: { version: string | null }) {
+  const { t } = useTranslation();
   return (
     <Stack component="span" direction="row" sx={{ alignItems: "baseline", gap: 0.5, minWidth: 0 }}>
       {version && <span>{version}</span>}
       <Typography component="span" variant="caption" sx={{ color: "text.secondary" }}>
-        {LATEST}
+        {t("update.latest")}
       </Typography>
     </Stack>
   );
@@ -35,8 +35,7 @@ function VersionSelect({
     <Picker
       label={t("update.pin")}
       value={picked}
-      disabled={disabled || !can || choices.length === 0}
-      displayValue={picked === LATEST ? <Latest version={latest} /> : picked || "—"}
+      disabled={disabled || !can || (picked === LATEST && choices.length + blocked.length === 0)}
       options={[
         { value: LATEST, label: <Latest version={latest} /> },
         ...(held ? [{ value: held, label: held, disabled: true }] : []),
@@ -64,13 +63,13 @@ export function VersionRow({
   onChange: (version: string | null) => void;
   children?: React.ReactNode;
 }) {
-  const { t } = useTranslation();
   return (
-    <Row label={t("update.version")}>
-      <Stack direction="row" sx={{ alignItems: "center", gap: 1, flexWrap: "nowrap" }}>
-        {children}
-        <VersionSelect read={read} disabled={disabled} onChange={onChange} />
-      </Stack>
-    </Row>
+    <Stack
+      direction="row"
+      sx={{ alignItems: "center", justifyContent: "flex-end", gap: 1, flexWrap: "wrap" }}
+    >
+      {children}
+      <VersionSelect read={read} disabled={disabled} onChange={onChange} />
+    </Stack>
   );
 }

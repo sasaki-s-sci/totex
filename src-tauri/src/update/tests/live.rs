@@ -39,7 +39,7 @@ fn the_newest_released_front_is_taken() {
     let listing = tauri::async_runtime::block_on(release::fetch::ask(&listing, release::SMALL))
         .expect("the listing answers");
 
-    let versions = release::url::versions(&listing);
+    let versions = release::url::versions(&listing).expect("a list of releases");
     println!("{}*: {versions:?}", release::url::TAG);
     let newest = versions.first().expect("something has been released");
     drawn(newest);

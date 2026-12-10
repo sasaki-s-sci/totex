@@ -65,11 +65,9 @@ pub fn listing_url(endpoint: &str) -> Option<String> {
 /// the list — and what kept the tags of the cycles this app used to have out
 /// of it, which is why what follows the prefix has to be a version and
 /// nothing else.
-pub fn versions(listing: &[u8]) -> Vec<String> {
-    let Ok(Value::Array(releases)) = serde_json::from_slice::<Value>(listing) else {
-        return Vec::new();
-    };
-    releases
+pub fn versions(listing: &[u8]) -> serde_json::Result<Vec<String>> {
+    let releases: Vec<Value> = serde_json::from_slice(listing)?;
+    Ok(releases
         .iter()
         .filter(|release| {
             release["draft"] != Value::Bool(true) && release["prerelease"] != Value::Bool(true)
@@ -78,7 +76,7 @@ pub fn versions(listing: &[u8]) -> Vec<String> {
         .filter_map(|tag| tag.strip_prefix(TAG))
         .filter(|tag| is_version(tag))
         .map(str::to_string)
-        .collect()
+        .collect())
 }
 
 /// Whether a string is the three numbers a release is tagged under.

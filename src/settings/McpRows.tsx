@@ -1,17 +1,32 @@
-import { Alert, Button, Checkbox, Stack, Typography } from "@mui/material";
+import CheckIcon from "@mui/icons-material/Check";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import KeyboardArrowRightIcon from "@mui/icons-material/KeyboardArrowRight";
+import OpenInNewIcon from "@mui/icons-material/OpenInNew";
+import {
+  Alert,
+  Box,
+  Button,
+  ButtonBase,
+  Checkbox,
+  IconButton,
+  Stack,
+  Typography,
+} from "@mui/material";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { updateSettings, useAppSettings } from "../lib/appSettings";
 import { copyText } from "../lib/clipboard";
 import { type McpSetup, prepareMcp } from "../lib/mcp";
-import { PageButton, Row, TICK_SX } from "./Row";
+import { Picker } from "./Picker";
+import { Row, TICK_SX } from "./Row";
 
 export function McpRows({ cwd }: { cwd?: string }) {
   const { t } = useTranslation();
   const { mcpServing } = useAppSettings();
   return (
     <>
-      <Row label={t("canvas.mcp")}>
+      <Row label="MCP">
         <Checkbox
           size="small"
           sx={TICK_SX}
@@ -71,12 +86,7 @@ function SetupCommand({ cwd }: { cwd?: string }) {
       </Typography>
     );
   return (
-    <Stack sx={{ gap: 1.5, minWidth: 0 }}>
-      <Row label={t("canvas.mcpEnvironment")}>
-        <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
-          {setup.environment}
-        </Typography>
-      </Row>
+    <Box sx={{ pl: 1.5, minWidth: 0 }}>
       {(
         [
           ["codex", "Codex"],
@@ -88,57 +98,175 @@ function SetupCommand({ cwd }: { cwd?: string }) {
           key={`${agent}:${setup.commands[agent]}`}
           name={name}
           command={setup.commands[agent]}
+          url={setup.pluginUrl && `${setup.pluginUrl}#${name.toLowerCase().replaceAll(" ", "-")}`}
+          legacyCommand={agent === "opencode" ? setup.commands.opencodeV1 : undefined}
         />
       ))}
+    </Box>
+  );
+}
+
+function AgentCommand({
+  name,
+  command,
+  url,
+  legacyCommand,
+}: {
+  name: string;
+  command: string;
+  url?: string;
+  legacyCommand?: string;
+}) {
+  const { t } = useTranslation();
+  const contents = useId();
+  const [open, setOpen] = useState(false);
+  const [version, setVersion] = useState(2);
+  const [linkFailed, setLinkFailed] = useState(false);
+  // Older native releases return one complete shell statement per line.
+  const shown = (version === 1 && legacyCommand ? legacyCommand : command).replace(/\r?\n/g, "; ");
+  const repoLabel = t("canvas.mcpRepository", { agent: name });
+  return (
+    <Stack
+      direction="row"
+      role="group"
+      aria-label={name}
+      sx={{ minWidth: 0, minHeight: 30, alignItems: "center", gap: 0.5 }}
+    >
+      <ButtonBase
+        type="button"
+        aria-expanded={open}
+        aria-controls={contents}
+        onClick={() => setOpen(!open)}
+        sx={{
+          flexShrink: 0,
+          gap: 0.25,
+          minHeight: 26,
+          typography: "body2",
+          whiteSpace: "nowrap",
+          "&:focus-visible": { outline: "1px solid var(--mui-palette-primary-main)" },
+        }}
+      >
+        <KeyboardArrowRightIcon
+          sx={{ fontSize: 14, transform: open ? "rotate(90deg)" : undefined }}
+        />
+        {name}
+      </ButtonBase>
+      <Box
+        id={contents}
+        hidden={!open}
+        sx={{
+          "&:not([hidden])": { display: "flex" },
+          alignItems: "center",
+          flex: 1,
+          gap: 0.5,
+          minWidth: 0,
+        }}
+      >
+        {open && (
+          <>
+            {url && (
+              <IconButton
+                component="a"
+                href={url}
+                size="small"
+                aria-label={repoLabel}
+                title={linkFailed ? t("canvas.browserFailed") : repoLabel}
+                color={linkFailed ? "error" : "default"}
+                sx={{ flexShrink: 0, width: 22, height: 24 }}
+                onClick={(event) => {
+                  event.preventDefault();
+                  setLinkFailed(false);
+                  void openUrl(url).catch(() => setLinkFailed(true));
+                }}
+              >
+                <OpenInNewIcon sx={{ fontSize: 13 }} />
+              </IconButton>
+            )}
+            {legacyCommand && (
+              <Box sx={{ flexShrink: 0 }}>
+                <Picker
+                  label={t("canvas.mcpOpenCodeVersion")}
+                  width={52}
+                  value={version}
+                  options={[
+                    { value: 2, label: "2.x" },
+                    { value: 1, label: "1.x" },
+                  ]}
+                  onChange={setVersion}
+                />
+              </Box>
+            )}
+            <CommandCopy key={shown} name={name} command={shown} />
+            {linkFailed && (
+              <Box role="alert" sx={readerOnly}>
+                {t("canvas.browserFailed")}
+              </Box>
+            )}
+          </>
+        )}
+      </Box>
     </Stack>
   );
 }
 
-function AgentCommand({ name, command }: { name: string; command: string }) {
+const readerOnly = {
+  position: "absolute",
+  width: "1px",
+  height: "1px",
+  clipPath: "inset(50%)",
+  overflow: "hidden",
+} as const;
+
+function CommandCopy({ name, command }: { name: string; command: string }) {
   const { t } = useTranslation();
-  const heading = useId();
   const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
+  const copyLabel = t("canvas.mcpCopyNamed", { agent: name });
+  const feedback =
+    copied === "failed"
+      ? t("canvas.mcpCopyFailed")
+      : copied === "copied"
+        ? t("canvas.mcpCopied")
+        : "";
   return (
-    <Stack component="section" aria-labelledby={heading} sx={{ gap: 0.75, minWidth: 0 }}>
-      <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between", gap: 1 }}>
-        <Typography component="h3" id={heading} variant="body2" sx={{ fontWeight: 600 }}>
-          {name}
-        </Typography>
-        <PageButton
-          title={t("canvas.mcpCopyNamed", { agent: name })}
-          onClick={() => {
-            void copyText(command).then(
-              () => setCopied("copied"),
-              () => setCopied("failed"),
-            );
-          }}
-        >
-          <Typography
-            component="span"
-            variant="inherit"
-            sx={{ color: "text.primary" }}
-            aria-live="polite"
-          >
-            {t(copied === "copied" ? "canvas.mcpCopied" : "canvas.mcpCopy")}
-          </Typography>
-        </PageButton>
-      </Stack>
+    <>
       <Typography
         component="pre"
+        tabIndex={0}
         aria-label={t("canvas.mcpCommand", { agent: name })}
         sx={{
+          flex: 1,
+          minWidth: 0,
           m: 0,
-          p: 1,
+          py: 0.25,
           fontFamily: "monospace",
           fontSize: 12,
-          whiteSpace: "pre-wrap",
-          overflowWrap: "anywhere",
+          lineHeight: "18px",
+          whiteSpace: "pre",
+          overflowX: "auto",
+          overflowY: "hidden",
           userSelect: "text",
         }}
       >
         <code>{command}</code>
       </Typography>
-      {copied === "failed" && <Alert severity="error">{t("canvas.mcpCopyFailed")}</Alert>}
-    </Stack>
+      <IconButton
+        size="small"
+        aria-label={copyLabel}
+        title={feedback || copyLabel}
+        color={copied === "failed" ? "error" : "default"}
+        sx={{ width: 26, height: 26, flexShrink: 0, "& svg": { fontSize: 16 } }}
+        onClick={() => {
+          void copyText(command).then(
+            () => setCopied("copied"),
+            () => setCopied("failed"),
+          );
+        }}
+      >
+        {copied === "copied" ? <CheckIcon /> : <ContentCopyIcon />}
+      </IconButton>
+      <Box component="span" role="status" sx={readerOnly}>
+        {feedback}
+      </Box>
+    </>
   );
 }

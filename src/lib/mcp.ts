@@ -1,8 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export type McpSetup = {
-  commands: Record<"codex" | "claude" | "opencode", string>;
+  commands: Record<"codex" | "claude" | "opencode", string> & { opencodeV1?: string };
   environment: string;
+  pluginUrl?: string;
 };
 
 export function prepareMcp(cwd?: string): Promise<McpSetup | null> {

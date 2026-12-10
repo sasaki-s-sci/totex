@@ -163,7 +163,9 @@ pub(super) fn route(door: &Door, request: &Request) -> (&'static str, Option<Vec
             Err(_) => ("400 Bad Request", None),
         };
     }
-    let shared = target
+    let opencode = target.strip_suffix("/opencode");
+    let shared = opencode
+        .unwrap_or(target)
         .strip_prefix("/mcp/")
         .is_some_and(|token| lock(&door.credential).as_deref() == Some(token));
     let id = if shared && door.serving().is_some() {
@@ -179,9 +181,15 @@ pub(super) fn route(door: &Door, request: &Request) -> (&'static str, Option<Vec
     match request.method.as_str() {
         "POST" => match rpc::answer(
             door,
-            id.as_deref(),
+            match id.as_deref() {
+                Some(id) if target.starts_with("/s/") && target.ends_with("/terminal") => {
+                    rpc::Scope::Terminal(id)
+                }
+                Some(id) => rpc::Scope::Inherited(id),
+                None if opencode.is_some() => rpc::Scope::OpenCode,
+                None => rpc::Scope::Shared,
+            },
             &request.body,
-            target.starts_with("/s/") && target.ends_with("/terminal"),
         ) {
             // A notification: there is nothing to answer, and saying so is the
             // whole of the reply.

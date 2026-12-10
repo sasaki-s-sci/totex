@@ -1,7 +1,4 @@
-import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
-import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
-import { Button, ButtonBase, Stack, Typography } from "@mui/material";
-import { useState } from "react";
+import { Button, Stack, Typography } from "@mui/material";
 
 export const ROW_HEIGHT = 26;
 
@@ -22,51 +19,11 @@ export function Row({ label, children }: { label: string; children?: React.React
   );
 }
 
-/** Indentation groups each set of controls under its heading. */
-export const NEST_SX = {
-  gap: 0.5,
-  ml: 0.75,
-  pl: 1.5,
-} as const;
-
-/** A top-level heading that folds its rows away. */
-export function Section({ name, children }: { name: string; children: React.ReactNode }) {
-  const [open, setOpen] = useState(true);
-  return (
-    <>
-      <ButtonBase
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        sx={{
-          minHeight: ROW_HEIGHT,
-          justifyContent: "flex-start",
-          gap: 0.5,
-          mt: 0.5,
-          borderRadius: 1,
-          textAlign: "left",
-        }}
-      >
-        <Typography component="span" variant="subtitle2" sx={{ fontWeight: 600 }}>
-          {name}
-        </Typography>
-        {open ? (
-          <KeyboardArrowUpIcon aria-hidden="true" sx={{ fontSize: 16, color: "text.secondary" }} />
-        ) : (
-          <KeyboardArrowDownIcon
-            aria-hidden="true"
-            sx={{ fontSize: 16, color: "text.secondary" }}
-          />
-        )}
-      </ButtonBase>
-      {open && <Stack sx={NEST_SX}>{children}</Stack>}
-    </>
-  );
-}
-
 export function Group({ name, children }: { name: string; children: React.ReactNode }) {
   return (
-    <Stack sx={{ gap: 0.5, mt: 0.5 }}>
+    <Stack component="section" aria-label={name} sx={{ gap: 0.5, mt: 0.5 }}>
       <Typography
+        component="h3"
         variant="body2"
         sx={{
           color: "text.secondary",
@@ -78,7 +35,7 @@ export function Group({ name, children }: { name: string; children: React.ReactN
       >
         {name}
       </Typography>
-      <Stack sx={NEST_SX}>{children}</Stack>
+      <Stack sx={{ gap: 0.5, ml: 0.75, pl: 1.5 }}>{children}</Stack>
     </Stack>
   );
 }

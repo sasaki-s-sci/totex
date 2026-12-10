@@ -22,7 +22,7 @@ export async function take(layer: Layer, target?: string | null): Promise<Update
   settlePress(layer, {
     stage: "taking",
     progress: null,
-    version: state.rungs?.find((rung) => rung.layer === layer)?.picked ?? null,
+    version,
   });
   let staged = false;
   let undo: (() => void) | undefined;

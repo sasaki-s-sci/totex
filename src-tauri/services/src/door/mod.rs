@@ -9,6 +9,7 @@ pub mod canvas;
 pub mod connection;
 mod http;
 pub mod install;
+mod opencode;
 mod report;
 mod rpc;
 mod serve;
@@ -27,6 +28,7 @@ use totex_host::sync::lock;
 use crate::session::{Event, Sessions};
 
 pub use install::{Agent, Setup};
+pub use rpc::catalog_response;
 
 /// What a session is told its own address in. The name is the whole of the
 /// registration an agent that expands one is set up with — see `install` — so
@@ -121,6 +123,7 @@ pub struct Door {
     tokens: Mutex<HashMap<String, String>>,
     credential: Mutex<Option<String>>,
     bindings: Mutex<binding::Binding>,
+    opencode: Mutex<opencode::Clients>,
     /// The port the last server took, asked for again when the server is stood
     /// up a second time so that terminals holding the old address are right.
     last: AtomicU16,
@@ -149,6 +152,7 @@ impl Door {
             tokens: Mutex::new(sessions.memory("mcp.tokens")?),
             credential: Mutex::new(None),
             bindings: Mutex::new(sessions.memory("mcp.bindings")?),
+            opencode: Mutex::default(),
             last: AtomicU16::new(sessions.memory("mcp.port")?),
             standing: Mutex::new(None),
             said: Mutex::new(sessions.memory("mcp.reports")?),
@@ -193,7 +197,13 @@ impl Door {
             sessions.link.asked("sessions", serde_json::json!({}))?;
         let live: HashSet<String> = running.iter().map(|session| session.id.clone()).collect();
         lock(&door.tokens).retain(|id, _| live.contains(id));
-        door.said().retain(|id, _| live.contains(id));
+        door.said().retain(|id, report| {
+            // A TUI must reconnect before its status can be shown after a window restart.
+            if report.cli.as_ref().is_some_and(|state| state.bound) {
+                report.cli = None;
+            }
+            live.contains(id) && !report.empty()
+        });
         lock(&door.bindings).retain(&live);
         let canvases: HashSet<String> = running.iter().map(canvas::shared_id).collect();
         let folders = lock(&door.canvas_folders);
@@ -218,6 +228,7 @@ impl Door {
     }
 
     fn ended(&self, id: &str) {
+        lock(&self.opencode).close(Some(id));
         let result = (|| -> Result<(), String> {
             let mut bindings = lock(&self.bindings);
             bindings.forget(id);
@@ -258,6 +269,7 @@ impl Door {
         if let Some(up) = self.standing().take() {
             up.stopping.store(true, Ordering::Relaxed);
         }
+        lock(&self.opencode).close(None);
         if let Err(error) = self
             .sessions
             .remember("mcp.bindings", &*lock(&self.bindings))
@@ -335,9 +347,11 @@ impl Door {
     /// corrected is a card that will be wrong. The sessions carry on — none of
     /// this was theirs.
     pub fn unserve(&self) {
+        let _event = lock(&self.events);
         if let Some(up) = self.standing().take() {
             up.stopping.store(true, Ordering::Relaxed);
         }
+        lock(&self.opencode).close(None);
 
         let dropped: Vec<String> = self.said().drain().map(|(id, _)| id).collect();
         if let Err(error) = self.sessions.remember("mcp.reports", &*self.said()) {

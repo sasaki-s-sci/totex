@@ -157,13 +157,17 @@ export async function installCanvasNative(page) {
       },
       async invoke(cmd, args = {}) {
         window.pageCalls.push({ cmd, args });
+        if (cmd.startsWith("update_") && window.pageUpdate) return window.pageUpdate(cmd, args);
         if (cmd === "mcp_setup")
           return {
             commands: {
-              codex: "'/home/a/Applications/totex/bin/totex' --register-codex-mcp",
-              claude: "claude mcp add --scope user totex -- /test/totex --mcp-stdio",
-              opencode: "opencode mcp add totex -- /test/totex --mcp-stdio",
+              codex:
+                "codex plugin marketplace add sasaki-s-sci/totex && codex plugin add totex@totex",
+              claude: "claude plugin install totex --marketplace sasaki-s-sci/totex",
+              opencode: 'opencode plugin add "github:sasaki-s-sci/totex#main::path:plugins/totex"',
+              opencodeV1: "'/test/totex' --register-agent-status opencode",
             },
+            pluginUrl: "https://github.com/sasaki-s-sci/totex/tree/main/plugins/totex",
             environment: "Linux",
           };
         if (cmd === "canvas_read")

@@ -110,16 +110,27 @@ fn talk(door: Arc<Door>, stream: TcpStream, stopping: Arc<AtomicBool>) -> std::i
     stream.set_read_timeout(Some(LISTEN_FOR))?;
     let mut writing = stream.try_clone()?;
     let mut reading = BufReader::new(stream);
+    let mut binding = super::opencode::Connection::new(&door);
 
     loop {
         match take(&mut reading) {
             Taken::Message(request) => {
-                let _event = totex_host::sync::lock(&door.events);
-                if stopping.load(Ordering::Relaxed) {
+                let (status, body, close) = {
+                    let _event = totex_host::sync::lock(&door.events);
+                    if stopping.load(Ordering::Relaxed) {
+                        return Ok(());
+                    }
+                    if let Some(status) = binding.handle(&request, &writing) {
+                        (status, None, status != "204 No Content")
+                    } else {
+                        let (status, body) = route(&door, &request);
+                        (status, body, false)
+                    }
+                };
+                reply(&mut writing, status, body.as_deref())?;
+                if close {
                     return Ok(());
                 }
-                let (status, body) = route(&door, &request);
-                reply(&mut writing, status, body.as_deref())?;
             }
             // Nothing said yet. The agent is thinking, or is between turns.
             Taken::Waiting => {

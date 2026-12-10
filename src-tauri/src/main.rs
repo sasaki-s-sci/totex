@@ -19,6 +19,12 @@ fn main() {
         let _ = totex_lib::agent_hook(&args[1..]);
         return;
     }
+    if args.first().is_some_and(|arg| arg == "--opencode-bind") {
+        if args.len() != 1 || totex_lib::opencode_bind().is_err() {
+            std::process::exit(1);
+        }
+        return;
+    }
     if args.first().is_some_and(|arg| arg == "--mcp-stdio") {
         if let Err(error) = totex_lib::mcp_stdio(&args[1..]) {
             eprintln!("{error}");
@@ -45,9 +51,7 @@ fn main() {
             totex_lib::register_agent_status(&args[1..])
         };
         match registered {
-            Ok(()) => println!(
-                "totex registered. Restart the coding agent; review new Codex hooks with /hooks."
-            ),
+            Ok(()) => println!("totex registered."),
             Err(error) => {
                 eprintln!("Could not register totex MCP: {error}");
                 std::process::exit(1);

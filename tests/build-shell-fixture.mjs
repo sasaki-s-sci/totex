@@ -11,6 +11,7 @@ for (const name of [
   "src",
   "src-tauri",
   "scripts",
+  "plugins",
   "package.json",
   "pnpm-lock.yaml",
   "index.html",

@@ -3,6 +3,7 @@
 
 use tauri::{AppHandle, Runtime};
 
+mod opencode;
 mod probe;
 mod register;
 mod setup;
@@ -18,6 +19,10 @@ pub fn register_agent_status(args: &[String]) -> Result<(), String> {
 
 pub fn mcp_stdio(args: &[String]) -> Result<(), String> {
     stdio::run(args)
+}
+
+pub fn opencode_bind() -> Result<(), String> {
+    opencode::run()
 }
 
 pub fn register_codex(args: &[String]) -> Result<(), String> {
@@ -43,9 +48,9 @@ pub async fn mcp_setup<R: Runtime>(
     app: AppHandle<R>,
     cwd: Option<String>,
 ) -> Result<Option<setup::Prepared>, String> {
-    let port = crate::persistent::services(&app).door.serve()?;
+    crate::persistent::services(&app).door.serve()?;
     probe::ready(&totex_services::door::connection::url()?).await?;
-    setup::prepare(cwd.as_deref().unwrap_or(""), port).map(Some)
+    setup::prepare(cwd.as_deref().unwrap_or("")).map(Some)
 }
 
 /// Stands it up, and says which port it took.

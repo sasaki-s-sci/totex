@@ -6,6 +6,8 @@ use std::net::TcpListener;
 fn only_a_local_terminal_address_can_be_relayed() {
     let own = "http://127.0.0.1:26374/s/0123456789abcdef";
     assert_eq!(endpoint(own).unwrap(), format!("{own}/terminal"));
+    let current = format!("http://127.0.0.1:26374/s/{}", "a1".repeat(32));
+    assert_eq!(endpoint(&current).unwrap(), format!("{current}/terminal"));
     for invalid in [
         "",
         "https://127.0.0.1:26374/s/0123456789abcdef",
@@ -66,8 +68,12 @@ fn check(input: &str, replies: &[(&str, &str)]) -> (Result<(), String>, String) 
         .build()
         .unwrap();
     let mut output = Vec::new();
-    let result =
-        tauri::async_runtime::block_on(relay(&client, &url, &mut input.as_bytes(), &mut output));
+    let result = tauri::async_runtime::block_on(relay(
+        &client,
+        &Target::Fixed(url),
+        &mut input.as_bytes(),
+        &mut output,
+    ));
     server.join().unwrap();
     (result, String::from_utf8(output).unwrap())
 }
@@ -83,6 +89,44 @@ fn notifications_are_silent_and_tool_errors_are_preserved() {
     assert_eq!(
         serde_json::from_str::<Value>(lines[0]).unwrap()["result"]["isError"],
         true
+    );
+}
+
+#[test]
+fn opencode_discovers_the_public_tools_before_a_window_exists() {
+    let input = [
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}),
+        json!({"jsonrpc":"2.0","id":3,"method":"ping"}),
+    ].map(|message| message.to_string()).join("\n");
+    crate::release::fetch::provider();
+    let mut output = Vec::new();
+    tauri::async_runtime::block_on(relay(
+        &reqwest::Client::new(),
+        &Target::OpenCode,
+        &mut input.as_bytes(),
+        &mut output,
+    ))
+    .unwrap();
+    let replies: Vec<Value> = String::from_utf8(output)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(replies.len(), 3);
+    assert_eq!(replies[0]["result"]["protocolVersion"], "2025-03-26");
+    let tools = replies[1]["result"]["tools"].as_array().unwrap();
+    assert_eq!(
+        tools
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["canvas", "terminal"]
+    );
+    assert_eq!(replies[2]["result"], json!({}));
+    assert!(
+        totex_services::door::catalog_response(&json!({"id":4,"method":"tools/call"})).is_none()
     );
 }
 

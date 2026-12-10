@@ -1,3 +1,6 @@
+import assert from "node:assert/strict";
+import { installCanvasNative } from "./fixtures/canvas-native.mjs";
+
 /** Production builds on 18422 and 18423; native IPC is mocked, React and xterm are real. */
 export async function verifyShell(
   page,
@@ -402,4 +405,139 @@ export async function verifyShell(
     "A new terminal must have its own empty canvas",
   );
   return { ...result, errors };
+}
+
+/** Start at the main window's Settings button and exercise the native updater through IPC. */
+export async function verifySettingsUpdates(page, base = "http://127.0.0.1:18422") {
+  await installCanvasNative(page);
+  await page.addInitScript(() => {
+    if (window !== window.top) return;
+    const can = !location.search.includes("unsupported");
+    const current = "1.2.3";
+    const versions = [
+      [current, "host-a", true],
+      ["1.2.4", "host-a", true],
+      ["1.3.0", "host-b", true],
+      ["1.4.0", "other-platform", false],
+    ].map(([version, ephemeralContract, persistentAvailable]) => ({
+      version,
+      ephemeralContract,
+      persistentAvailable,
+    }));
+    const fixture = { offline: true, currentOnly: false, applyFails: true, pinFails: false };
+    window.updateFixture = fixture;
+    let picked = null;
+    window.pageUpdate = async (cmd, args) => {
+      if (cmd === "update_standing")
+        return ["persistent", "ephemeral"].map((layer) => ({
+          layer,
+          at: current,
+          can,
+          picked,
+          ephemeralContract: "host-a",
+        }));
+      if (cmd === "update_choices") {
+        if (fixture.pauseCheck)
+          await new Promise((resolve) => {
+            window.continueUpdateCheck = resolve;
+          });
+        if (fixture.offline) throw new Error("Release listing is offline");
+        return fixture.currentOnly ? [versions[0]] : versions;
+      }
+      if (cmd === "update_pick") {
+        if (fixture.pinFails) throw new Error("Selection unavailable");
+        picked = args.version;
+      }
+      if (cmd === "update_take") {
+        if (fixture.applyFails) throw new Error("Download interrupted");
+        return "taken";
+      }
+    };
+  });
+  const front = page.frameLocator('iframe[title="totex"]');
+  const section = front.getByRole("region", { name: "Version", exact: true });
+  const status = section.getByRole("status");
+  const check = section.getByRole("button", { name: "Check for updates", exact: true });
+  const picker = section.getByRole("combobox", { name: "Pin the version" });
+  const open = async (query) => {
+    await page.goto(`${base}/?${query}`);
+    await front.locator('[aria-controls="settings-panel"]').click();
+    await section.getByText("1.2.3", { exact: true }).first().waitFor();
+  };
+  const configure = (change) =>
+    page.evaluate((values) => Object.assign(window.updateFixture, values), change);
+  const choose = async (option) => {
+    await picker.click();
+    await front.getByRole("option", { name: option, exact: true }).click();
+  };
+
+  await open("unsupported");
+  await status.filter({ hasText: "installer or package manager" }).waitFor();
+  assert.equal(await check.count(), 0);
+  assert.equal(await picker.count(), 0);
+  assert.ok(
+    await page.evaluate(() => !window.pageCalls.some(({ cmd }) => cmd === "update_choices")),
+  );
+
+  await open("installed");
+  await status.filter({ hasText: "Couldn’t check for updates" }).waitFor();
+  assert.ok(await picker.isDisabled());
+  await configure({ offline: false, currentOnly: true, pauseCheck: true });
+  await check.click();
+  await page.waitForFunction(() => Boolean(window.continueUpdateCheck));
+  assert.ok(await section.getByRole("button", { name: "Checking…", exact: true }).isDisabled());
+  await configure({ pauseCheck: false });
+  await page.evaluate(() => window.continueUpdateCheck());
+  await status.filter({ hasText: "No newer compatible release" }).waitFor();
+  assert.ok(await section.getByRole("button", { name: "patch", exact: true }).isDisabled());
+
+  await configure({ currentOnly: false });
+  await check.click();
+  const patch = section.getByRole("button", { name: "patch 1.2.4", exact: true });
+  await patch.waitFor();
+  assert.ok(await patch.isEnabled());
+  await configure({ offline: true });
+  await check.click();
+  await status.filter({ hasText: "Couldn’t check for updates" }).waitFor();
+  assert.ok(await patch.isEnabled(), "A failed recheck preserves the previous choices");
+  await configure({ offline: false });
+  await check.click();
+  await status.waitFor({ state: "hidden" });
+  await configure({ pinFails: true });
+  await choose("1.2.4");
+  await status.filter({ hasText: "Couldn’t select that version" }).waitFor();
+  await configure({ pinFails: false });
+  await picker.click();
+  assert.ok(await front.getByRole("option", { name: /1\.4\.0.*Unavailable/ }).isDisabled());
+  await front.getByRole("option", { name: "1.2.4", exact: true }).click();
+  await picker.getByText("1.2.4", { exact: true }).waitFor();
+  await patch.click();
+  await section.getByRole("button", { name: "Retry patch 1.2.4", exact: true }).waitFor();
+  await choose(/1\.3\.0.*Latest/);
+  await choose("1.3.0");
+  await picker.getByText("1.3.0", { exact: true }).waitFor();
+  assert.ok(await section.getByText("1.2.3", { exact: true }).isVisible());
+  const minor = section.getByRole("button", { name: "minor 1.3.0", exact: true });
+  assert.match(await minor.getAttribute("title"), /Running terminals will close/);
+  await minor.click();
+  const retry = section.getByRole("button", { name: "Retry minor 1.3.0", exact: true });
+  await retry.waitFor();
+  await configure({ applyFails: false });
+  await retry.click();
+  await section.getByRole("button", { name: "Restarting", exact: true }).waitFor();
+  const operations = await page.evaluate(() =>
+    window.pageCalls
+      .filter(({ cmd }) => ["update_pick", "update_take", "update_restart"].includes(cmd))
+      .map(({ cmd, args }) => [cmd, args.layer ?? null, args.version ?? null]),
+  );
+  assert.deepEqual(operations, [
+    ["update_pick", null, "1.2.4"],
+    ["update_pick", null, "1.2.4"],
+    ["update_take", "ephemeral", "1.2.4"],
+    ["update_pick", null, null],
+    ["update_pick", null, "1.3.0"],
+    ["update_take", "persistent", "1.3.0"],
+    ["update_take", "persistent", "1.3.0"],
+    ["update_restart", null, null],
+  ]);
 }

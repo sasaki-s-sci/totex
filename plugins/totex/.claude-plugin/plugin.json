@@ -1,0 +1,14 @@
+{
+  "name": "totex",
+  "version": "1.0.0",
+  "description": "Show and update the workspace canvas and terminal status in totex.",
+  "author": { "name": "sasaki-s-sci" },
+  "repository": "https://github.com/sasaki-s-sci/totex",
+  "mcpServers": {
+    "totex": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/bridge.mjs", "mcp", "claude"],
+      "env": { "TOTEX_MCP_URL": "${TOTEX_MCP_URL:-}" }
+    }
+  }
+}

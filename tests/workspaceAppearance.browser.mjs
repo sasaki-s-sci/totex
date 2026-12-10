@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import pkg from "../package.json" with { type: "json" };
 import { installCanvasNative } from "./fixtures/canvas-native.mjs";
 
 /** Exercise the production shell as well as the embedded frontend. */
@@ -220,4 +221,91 @@ export async function verifyWorkspaceAppearance(page, base = "http://127.0.0.1:1
   assert.equal(await mounted.evaluate((e) => e.isConnected), true);
   assert.equal(await preview.locator("body").evaluate(() => window.canvasFixtureMount), frameId);
   await terminal.getByText("Retained terminal", { exact: false }).first().waitFor();
+
+  await toggle.click();
+  const heading = panel.getByRole("heading", { name: "Settings", exact: true });
+  const mcp = panel.getByRole("checkbox", { name: /MCP/ });
+  await mcp.uncheck();
+  const undo = panel.getByRole("slider", { name: "Undo steps in a file", exact: true });
+  const wheel = panel.getByRole("slider", { name: "Wheel speed", exact: true });
+  const appearance = panel.getByRole("region", { name: "Appearance", exact: true });
+  const language = panel.getByRole("combobox", { name: "Language", exact: true });
+  const version = panel.getByText("Version", { exact: true });
+  const sections = await Promise.all(
+    [mcp, undo, wheel, appearance, language, version].map(
+      async (locator) => (await locator.boundingBox()).y,
+    ),
+  );
+  assert.deepEqual(
+    sections,
+    sections.toSorted((a, b) => a - b),
+  );
+  assert.deepEqual(
+    await appearance
+      .getByRole("combobox")
+      .evaluateAll((picks) => picks.map((field) => field.getAttribute("aria-label"))),
+    ["Theme", "Colors", "Style", "Effects"],
+  );
+  assert.equal(await panel.getByRole("slider").count(), 2);
+  assert.equal(await panel.getByRole("checkbox").count(), 1);
+  assert.equal(
+    await panel.getByRole("button", { name: /^(Canvas|Page|Terminal|Other)$/ }).count(),
+    0,
+  );
+  assert.ok(
+    await panel.getByText(pkg.version, { exact: true }).isVisible(),
+    "The running version stays visible without the update service",
+  );
+  assert.ok(
+    await panel.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return ["Top", "Right", "Bottom", "Left"].every(
+        (side) =>
+          parseFloat(style[`border${side}Width`]) > 0 &&
+          style[`border${side}Color`] !== "rgba(0, 0, 0, 0)",
+      );
+    }),
+    "Settings has a visible border on every side",
+  );
+  const dragTo = async (handle, x, y) => {
+    await handle.hover();
+    await page.mouse.down();
+    await page.mouse.move(x, y, { steps: 8 });
+    await page.mouse.up();
+  };
+  const start = await panel.boundingBox();
+  const grab = await heading.boundingBox();
+  await dragTo(heading, grab.x + grab.width / 2 + 180, grab.y + grab.height / 2 + 70);
+  const moved = await panel.boundingBox();
+  assert.ok(Math.abs(moved.x - start.x - 180) < 2 && Math.abs(moved.y - start.y - 70) < 2);
+  await dragTo(
+    panel.getByText("Undo steps in a file", { exact: true }),
+    moved.x + 15,
+    moved.y + 10,
+  );
+  assert.deepEqual(
+    await panel.boundingBox(),
+    moved,
+    "Dragging a setting leaves the panel in place",
+  );
+
+  const insideWindow = async () => {
+    const { x, y, width, height } = await panel.boundingBox();
+    const viewport = page.viewportSize();
+    assert.ok(
+      x >= 0 && y >= 0 && x + width <= viewport.width + 1 && y + height <= viewport.height + 1,
+    );
+  };
+  const viewport = page.viewportSize();
+  await dragTo(heading, viewport.width - 1, viewport.height - 1);
+  assert.ok((await panel.boundingBox()).x > moved.x);
+  await insideWindow();
+  await preview.getByRole("button", { name: "Count 1" }).click();
+  await preview.getByRole("button", { name: "Count 2" }).waitFor();
+  assert.ok(await panel.isVisible());
+  await page.setViewportSize({ width: 640, height: 420 });
+  await heading.hover();
+  await insideWindow();
+  await panel.getByRole("button", { name: "Close", exact: true }).click();
+  await panel.waitFor({ state: "hidden" });
 }

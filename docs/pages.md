@@ -146,69 +146,13 @@ running terminal service.
 
 ## Agent-driven evidence
 
-Starting totex starts its MCP listener at the fixed loopback address
-`127.0.0.1:26374`. The shared endpoint exposes `canvas` and `terminal`; each call is routed to
-the terminal running that Codex thread. MCP is enabled by default for new
-settings. The Canvas section in Settings has one app-wide enable switch:
-turning it on enables MCP for every folder, and turning it off stops access for
-all folders. An explicit `"mcpServing": false` remains disabled. A port conflict
-is reported as an error instead of silently choosing another port. The explorer
-has no MCP button.
+Totex serves MCP at `127.0.0.1:26374`. The MCP switch at the top of Settings applies to every folder. It is on by default for new settings. Turning it off stops the listener. If that port is already occupied, Settings shows the startup error and a retry action.
 
-Settings → Canvas groups MCP setup by environment and then by agent, with separate
-command and copy controls for Codex, Claude Code and OpenCode. Copying never
-executes a command. The Codex command invokes the totex executable with
-`--register-codex-mcp`; start Codex normally afterwards. Shared Codex daemons are
-supported, and terminal shells need no connection variables or reopening.
-Codex's `/mcp` shows the connection.
+Settings checks the running service's handshake, canvas tool and status API. Expand an agent below the **MCP** switch to see its command for the selected terminal. Long commands scroll horizontally. The icon at the right copies the full command, and the link beside the agent's name opens its plugin repository. Preparing the commands records the native executable's absolute path in `~/.totex/agent-executable` in that environment. The plugin uses that file to launch the installed app, including Windows totex from WSL. SSH terminals show an unavailable message. See [the agent plugins](../plugins/totex/README.md) for installation and migration.
 
-The settings command and registration check the running server's MCP handshake
-and `canvas` tool first. If an older terminal service is still running, registration
-reports the incompatibility and leaves Codex's settings unchanged. Updating the
-window alone does not replace that service; it must be updated or restarted once
-its running terminals can be closed safely.
+Codex uses a shared loopback connection. Put **Thread ID** first in Codex's `/title` picker. Totex matches the terminal title with the thread metadata on each MCP call or status event. A missing or ambiguous identity returns an error. The native app reads the shared credential from `~/.totex/mcp-token`.
 
-Registration writes a stable credential-bearing loopback URL into Codex's MCP
-configuration and puts `thread-id` first in `tui.terminal_title`, preserving the
-other title items. Totex associates Codex's terminal title with its thread
-metadata on MCP calls. Switching the visible terminal or running two Codex
-threads in the same folder does not redirect their canvases.
-Codex canvas reads and writes require this metadata, including calls through a
-legacy per-terminal URL or bearer token. The resolved terminal must also match
-that credential's owner. Do not use an inherited `TOTEX_MCP_URL` as a fallback:
-a shared agent process can retain another terminal's environment. Missing or
-mismatched identities return a tool error without reading or changing a canvas.
-Keep the `thread-id` title item enabled. If the same conversation is opened in
-two terminals, canvas calls report the ambiguity instead of choosing a terminal.
-The private credential is retained in `~/.totex/mcp-token` across app restarts.
-
-Claude Code and OpenCode register the totex executable as a local stdio server,
-using their own `mcp add` commands. The relay reads `TOTEX_MCP_URL` at agent
-startup, validates the loopback terminal address, and forwards JSON-RPC to the
-explicit `/s/<token>/terminal` endpoint. Each terminal token is scoped to its
-live terminal; it cannot select another canvas. Existing Codex endpoints retain
-metadata checks, and Codex identities sent to the terminal endpoint must still
-match its owner. New terminals opened with MCP enabled receive the address.
-Use a separate Claude Code or OpenCode CLI process in each terminal; attaching
-multiple terminals to one shared agent server is not supported by this transport.
-In WSL the registered shell command passes the current terminal address to the
-Windows executable at runtime, so it reaches Windows loopback under NAT too.
-No current terminal credential is written into the registration command.
-Claude registration replaces only its user-scoped `totex` entry. OpenCode's CLI
-manages its own config format and scope (global in v1, project in v2); run the
-shown command in the project where it is needed.
-
-Registration syntax follows the [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp),
-[OpenCode MCP documentation](https://opencode.ai/docs/mcp-servers/) and its
-[v1.18.18 CLI implementation](https://github.com/anomalyco/opencode/blob/v1.18.18/packages/opencode/src/cli/cmd/mcp.ts).
-
-For WSL, the command invokes the Windows totex executable with `--wsl` and the
-distribution's Codex home. Registration prepares the Windows curl bridge and
-updates Codex's configuration in that distribution. No manual bridge creation
-is needed. Preparing or copying the command does not register Codex; only running
-it changes Codex's settings. SSH terminals cannot reach the local listener and
-show an unsupported-environment error. Legacy `.totex/settings.json` files are
-left intact, but their `mcp` value no longer overrides the app-wide switch.
+Start each agent in its own totex terminal with MCP enabled. Claude Code and OpenCode 1.x use the live terminal's `TOTEX_MCP_URL` for MCP. With OpenCode 2.x (2.0.15 or later), run `opencode`. Its CLI plugin registers the session displayed in that terminal. The server plugin routes MCP calls using OpenCode's session ID, including when several terminals share a server in the same folder. Closing the client releases the registration. The install commands contain no terminal credentials.
 
 Call `terminal` to set the current terminal's work title and reported state.
 Describe the user-requested target, concrete action and current phase in the

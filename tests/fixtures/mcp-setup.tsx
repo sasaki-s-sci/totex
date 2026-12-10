@@ -5,6 +5,7 @@ import { loadSettings } from "../../src/lib/appSettings";
 import { keepFrontValue, snapshot } from "../../src/shell/state";
 import { appearanceNow, themeFrom } from "../../src/theme";
 import "../../src/i18n";
+import "../../src/theme/rail.css";
 
 keepFrontValue("sessions.list", [
   { id: "mcp-local", cwd: "/projects/local", branch: "local" },

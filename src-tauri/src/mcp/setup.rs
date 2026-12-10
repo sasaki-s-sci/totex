@@ -1,143 +1,139 @@
+use std::path::{Path, PathBuf};
+
 use serde::Serialize;
 use totex_host::{host::Host, remote::quote, wsl};
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Prepared {
     pub commands: Commands,
     pub environment: String,
+    pub plugin_url: &'static str,
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Commands {
     pub codex: String,
-    pub claude: String,
-    pub opencode: String,
+    pub claude: &'static str,
+    pub opencode: &'static str,
+    pub opencode_v1: String,
 }
 
-pub fn prepare(cwd: &str, _port: u16) -> Result<Prepared, String> {
-    let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+fn app_executable() -> Result<PathBuf, String> {
+    // An AppImage's mounted binary disappears when the window closes.
+    if cfg!(target_os = "linux")
+        && tauri::utils::platform::bundle_type() == Some(tauri::utils::config::BundleType::AppImage)
+        && let Some(image) = std::env::var_os("APPIMAGE")
+    {
+        return Ok(image.into());
+    }
+    std::env::current_exe().map_err(|error| error.to_string())
+}
+
+pub(super) fn terminal_executable(host: &Host) -> Result<String, String> {
+    let executable = app_executable()?;
     let executable = executable
         .to_str()
         .ok_or("The totex path is not valid UTF-8.")?;
-    match Host::of_str(cwd) {
-        Host::Local => Ok(Prepared {
-            commands: commands(executable, cfg!(windows), None)?,
-            environment: match std::env::consts::OS {
-                "windows" => "Windows",
-                "macos" => "macOS",
-                "linux" => "Linux",
-                other => other,
-            }.into(),
-        }),
+    match host {
+        Host::Local => Ok(executable.to_string()),
         Host::Wsl(distro) => {
             let said = wsl::script(
-                &distro,
+                distro,
                 None,
                 r#"p=$(wslpath -u "$1") && test -x "$p" && printf '%s' "$p""#,
                 &[executable],
             )?;
-            if !said.ok() {
+            let path = said.text();
+            if !said.ok() || !path.starts_with('/') || path.contains(['\0', '\n', '\r']) {
                 return Err(format!("{distro}: totex cannot run through WSL interop."));
             }
-            Ok(Prepared {
-                commands: commands(&said.text(), false, Some(&distro))?,
-                environment: format!("WSL · {distro}"),
-            })
+            Ok(path)
         }
         Host::Ssh(_) => Err(
-            "MCP setup is unavailable for SSH terminals: the remote host cannot reach totex's local server."
-                .into(),
+            "MCP setup is unavailable for SSH terminals: the remote host cannot reach totex's local server.".into()
         ),
     }
 }
 
-fn commands(executable: &str, windows: bool, distro: Option<&str>) -> Result<Commands, String> {
-    let codex = match distro {
-        Some(distro) => wsl_command(executable, distro)?,
-        None => local_command(executable, windows)?,
+pub fn prepare(cwd: &str) -> Result<Prepared, String> {
+    let host = Host::of_str(cwd);
+    let executable = terminal_executable(&host)?;
+    let environment = match &host {
+        Host::Wsl(distro) => format!("WSL · {distro}"),
+        _ => match std::env::consts::OS {
+            "windows" => "Windows",
+            "macos" => "macOS",
+            "linux" => "Linux",
+            other => other,
+        }
+        .into(),
     };
-    let relay = if distro.is_some() {
-        // WSL interop does not forward arbitrary environment variables to Windows.
-        format!(
-            "sh -c 'exec \"$1\" --mcp-stdio \"$TOTEX_MCP_URL\"' sh {}",
-            quote(executable)
-        )
-    } else if windows {
-        format!("'{}' --mcp-stdio", executable.replace('\'', "''"))
-    } else {
-        format!("{} --mcp-stdio", quote(executable))
-    };
-    let status = |agent: &str| {
-        let command = if windows {
-            format!("& '{}'", executable.replace('\'', "''"))
-        } else {
-            quote(executable)
-        };
-        let destination = distro
-            .map(|distro| {
-                format!(
-                    " --wsl {} --home {}",
-                    quote(distro),
-                    if agent == "claude" {
-                        "\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}\""
-                    } else {
-                        "\"${XDG_CONFIG_HOME:-$HOME/.config}/opencode\""
-                    }
-                )
-            })
-            .unwrap_or_default();
-        format!(
-            "{command} --register-agent-status {agent}{destination}{}",
-            if windows { " | Out-Host" } else { "" }
-        )
-    };
-    Ok(Commands {
-        codex,
-        claude: format!(
-            "{}\nclaude mcp remove --scope user totex\nclaude mcp add --scope user --transport stdio totex -- {relay}",
-            status("claude")
-        ),
-        opencode: format!("{}\nopencode mcp add totex -- {relay}", status("opencode")),
+    let home = host
+        .home()
+        .ok_or("The terminal's home directory is unavailable.")?;
+    let commands = commands(&host, &executable)?;
+    remember(&host, &home, &executable)?;
+    Ok(Prepared {
+        commands,
+        environment,
+        plugin_url: "https://github.com/sasaki-s-sci/totex/tree/main/plugins/totex",
     })
 }
 
-fn clean(value: &str) -> Result<(), String> {
-    if value.is_empty() || value.contains(['\n', '\r', '\0']) {
-        return Err("The registration command contains an invalid path or distribution.".into());
+// The agent environment learns the absolute executable once, including its WSL spelling.
+// Credentials and agent configuration never enter this file.
+fn remember(host: &Host, home: &Path, executable: &str) -> Result<(), String> {
+    let path = host.join(home, ".totex/agent-executable");
+    let before = super::register::read(host, &path)?;
+    if before.as_deref() != Some(executable) {
+        super::register::atomic(host, &path, executable, before.as_deref())?;
     }
     Ok(())
 }
 
-fn local_command(executable: &str, windows: bool) -> Result<String, String> {
-    clean(executable)?;
-    if windows {
-        let path = executable.as_bytes();
-        let drive = path.len() >= 3
-            && path[0].is_ascii_alphabetic()
-            && path[1] == b':'
-            && matches!(path[2], b'\\' | b'/');
-        if !(drive || executable.starts_with(r"\\")) {
-            return Err("The totex executable path must be absolute.".into());
-        }
-        Ok(format!(
-            "& '{}' --register-codex-mcp | Out-Host",
-            executable.replace('\'', "''")
-        ))
-    } else {
-        if !executable.starts_with('/') {
-            return Err("The totex executable path must be absolute.".into());
-        }
-        Ok(format!("{} --register-codex-mcp", quote(executable)))
+fn commands(host: &Host, executable: &str) -> Result<Commands, String> {
+    let absolute = match host {
+        Host::Local => Path::new(executable).is_absolute(),
+        Host::Wsl(_) => executable.starts_with('/'),
+        Host::Ssh(_) => false,
+    };
+    if !absolute || executable.contains(['\0', '\n', '\r']) {
+        return Err("The totex executable path must be absolute and on one line.".into());
     }
-}
-
-fn wsl_command(executable: &str, distro: &str) -> Result<String, String> {
-    clean(distro)?;
-    Ok(format!(
-        "{} --wsl {} --codex-home \"${{CODEX_HOME:-$HOME/.codex}}\"",
-        local_command(executable, false)?,
-        quote(distro),
-    ))
+    let opencode_v1 = match host {
+        Host::Wsl(distro) => {
+            if distro.is_empty() || distro.contains(['\0', '\n', '\r']) {
+                return Err("Invalid WSL executable or distribution.".into());
+            }
+            format!(
+                "{} --register-agent-status opencode --wsl {} --home \"${{XDG_CONFIG_HOME:-$HOME/.config}}/opencode\"",
+                quote(executable),
+                quote(distro)
+            )
+        }
+        Host::Local if cfg!(windows) => format!(
+            "& '{}' --register-agent-status opencode | Out-Host",
+            executable.replace('\'', "''")
+        ),
+        Host::Local => format!("{} --register-agent-status opencode", quote(executable)),
+        Host::Ssh(_) => return Err("MCP requires a local or WSL terminal.".into()),
+    };
+    let install_codex =
+        "codex plugin marketplace add sasaki-s-sci/totex && codex plugin add totex@totex";
+    let codex = if matches!(host, Host::Local) && cfg!(windows) {
+        // Windows PowerShell 5.1 has no &&. Let cmd run both CLI steps.
+        format!(r#"cmd /d /c "{install_codex}""#)
+    } else {
+        install_codex.to_owned()
+    };
+    Ok(Commands {
+        codex,
+        claude: "claude plugin install totex --marketplace sasaki-s-sci/totex",
+        opencode: r#"opencode plugin add "github:sasaki-s-sci/totex#main::path:plugins/totex""#,
+        opencode_v1,
+    })
 }
 
 #[cfg(test)]

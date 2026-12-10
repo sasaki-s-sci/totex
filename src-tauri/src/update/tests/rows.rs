@@ -1,6 +1,6 @@
 //! The rows, asked for the way the window asks for them.
 
-use super::{TempDir, asked, window};
+use super::{Page, TempDir, asked, window};
 
 /// The names the settings page sends -- see `src/lib/update` and
 /// `src/settings/UpdateRow.tsx`.
@@ -129,14 +129,37 @@ fn a_press_reaches_the_layer_it_names() {
 }
 
 #[test]
-fn compatible_choices_are_asked_for_in_one_go() {
+fn the_window_can_distinguish_an_unavailable_release_list_from_no_updates() {
     let temp = TempDir::new("versions");
     let (_app, view) = window(temp.path());
 
-    // Nothing answers the listing here, and the answer to that is an empty
-    // list rather than a failure: a pull-down that cannot be filled is a row
-    // that still works, pointed at whatever the release page says is newest.
-    let found =
-        asked(&view, "update_choices", serde_json::json!({})).expect("asking is not a failure");
-    assert!(found.as_array().is_some_and(|found| found.is_empty()));
+    let error = asked(&view, "update_choices", serde_json::json!({}))
+        .expect_err("this installation has no release listing");
+    assert!(
+        error
+            .as_str()
+            .is_some_and(|value| value.contains("listing"))
+    );
+}
+
+#[test]
+fn a_release_check_can_recover_after_a_listing_or_its_manifests_fail() {
+    let page = Page::holding(Default::default());
+    let listing = page.url("/releases");
+    let check = || {
+        tauri::async_runtime::block_on(crate::release::fetch::choices_at(page.endpoint(), &listing))
+    };
+    assert!(check().is_err(), "the listing is offline");
+    page.also(
+        "/releases",
+        br#"[{"tag_name":"v1.2.4"},{"tag_name":"v1.2.3"}]"#.to_vec(),
+    );
+    assert!(check().is_err(), "none of the manifests is readable");
+    page.also("/releases/download/v1.2.4/latest.json", br#"{"version":"1.2.4","front":{"needs":2,"runtime":"test-runtime","url":"","signature":""}}"#.to_vec());
+    let found = serde_json::to_value(check().expect("one valid release")).unwrap();
+    assert_eq!(found.as_array().unwrap().len(), 1);
+    assert_eq!(found[0]["version"], "1.2.4");
+    assert_eq!(found[0]["ephemeralContract"], "test-runtime");
+    page.also("/releases", b"[]".to_vec());
+    assert!(check().expect("a valid empty list").is_empty());
 }
