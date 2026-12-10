@@ -319,6 +319,14 @@ export async function smoke(browser, repository, step) {
     const editor = await browser.$('[role="textbox"][aria-label="editing.md"]');
     await editor.waitForDisplayed();
     await editor.click();
+    await controlKey("-");
+    await browser.$('.canvas-pane-zoom[data-zoom="0.8"]').waitForExist();
+    const rightGap = await browser.execute((editor) => {
+      const viewport = editor.closest(".canvas-pane-content").getBoundingClientRect();
+      return viewport.right - editor.getBoundingClientRect().right;
+    }, editor);
+    assert.ok(Math.abs(rightGap) <= 1, `The zoomed Markdown editor leaves ${rightGap}px unused`);
+    await controlKey("0");
     await browser.keys("End");
     await browser.keys("Enter");
     await controlKey("b");

@@ -2,6 +2,26 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { installCanvasNative } from "./fixtures/canvas-native.mjs";
 
+async function assertTextFillsPane(pane) {
+  const layout = await pane.evaluate((element) => {
+    const viewport = element.querySelector(".canvas-pane-content");
+    const text = element.querySelector(
+      ".canvas-code, .file-preview__markdown, .file-preview__text",
+    );
+    const bounds = viewport.getBoundingClientRect();
+    return {
+      gap: bounds.right - text.getBoundingClientRect().right,
+      overflow: viewport.scrollWidth - viewport.clientWidth,
+      rightEdgeReceivesInput: text.contains(
+        document.elementFromPoint(bounds.right - 8, bounds.top + 18),
+      ),
+    };
+  });
+  assert.ok(Math.abs(layout.gap) <= 1, `Text ends ${layout.gap}px from the pane edge`);
+  assert.ok(layout.overflow <= 1, "Zoomed text fits without horizontal pane scrolling");
+  assert.ok(layout.rightEdgeReceivesInput, "The right edge belongs to the text");
+}
+
 export async function verifyResourceZoom(page, base = "http://127.0.0.1:18426") {
   await installCanvasNative(page);
   await page.addInitScript({
@@ -34,6 +54,7 @@ export async function verifyResourceZoom(page, base = "http://127.0.0.1:18426") 
         "1.25",
       id,
     );
+    if (id !== "movie") await assertTextFillsPane(pane);
     await page.keyboard.press("Control+-");
     await page.keyboard.press("Control+-");
     await page.waitForFunction(
@@ -42,6 +63,7 @@ export async function verifyResourceZoom(page, base = "http://127.0.0.1:18426") 
         "0.8",
       id,
     );
+    if (id !== "movie") await assertTextFillsPane(pane);
     await page.keyboard.press("Control+0");
     await page.waitForFunction(
       (id) =>

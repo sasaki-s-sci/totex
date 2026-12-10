@@ -15,7 +15,16 @@ import {
 } from "@mui/material";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  Fragment,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { baseName } from "../folder/format";
 import { guardSessionClose } from "../hooks/useSessions";
@@ -1045,7 +1054,7 @@ function Pane({
           <div
             className="canvas-pane-zoom"
             data-zoom={zoom}
-            style={{ transform: zoom === 1 ? undefined : `scale(${zoom})` }}
+            style={{ "--pane-zoom": zoom } as CSSProperties}
           >
             <Fragment key={pane.kind === "iframe" ? pane.url : reload}>{content}</Fragment>
           </div>
