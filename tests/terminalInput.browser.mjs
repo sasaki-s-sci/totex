@@ -75,7 +75,12 @@ export async function verifyTerminalInput(page, base = "http://127.0.0.1:18422")
     }, data);
   };
   const cdp = await page.context().newCDPSession(page);
-  const committed = "長い日本語の入力テキスト".repeat(25);
+  const cells = await page.evaluate(() => {
+    const terminal = window.pageTerminals.get("terminal-one");
+    return terminal.cols * terminal.rows;
+  });
+  const phrase = "長い日本語の入力テキスト";
+  const committed = phrase.repeat(Math.ceil((cells + 1) / phrase.length));
   let commits = 0;
   try {
     for (const mode of ["normal", "alternate"]) {

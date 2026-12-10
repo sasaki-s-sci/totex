@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use totex_host::sync::lock;
 
-use super::{addressed, held, post, reported, session};
+use super::{addressed, held, post, session};
 
 struct Tui {
     connection: BufReader<TcpStream>,
@@ -76,16 +76,8 @@ fn tool(shared: &str, meta: Value) -> Value {
 fn meta(id: &str) -> Value {
     json!({"ai.opencode/sessionID": id})
 }
-fn status(terminal: &str, root: &str) -> String {
-    post(
-        &format!("{terminal}/status/opencode-bound"),
-        &json!({"type":"permission.asked","properties":{"sessionID":root,"id":"permission_one"}}),
-    )
-    .0
-}
-
 #[test]
-fn shared_calls_and_permission_events_follow_only_live_visible_session_families() {
+fn shared_calls_follow_only_live_visible_session_families() {
     let app = held();
     let (folder, first) = session(&app, "one");
     let cwd = folder.path().display().to_string();
@@ -119,7 +111,6 @@ fn shared_calls_and_permission_events_follow_only_live_visible_session_families(
         Tui::open(&shared).send(first_family.clone()),
         "HTTP/1.1 404 Not Found"
     );
-    assert!(status(&first, "ses_one").contains("400"));
 
     one.show(first_family.clone());
     two.show(second_family.clone());
@@ -130,18 +121,12 @@ fn shared_calls_and_permission_events_follow_only_live_visible_session_families(
         tool(&shared, meta("ses_two"))["structuredContent"]["id"],
         "two"
     );
-    assert!(status(&first, "ses_one").contains("200"));
-    assert!(status(&second, "ses_one").contains("400"));
-    assert!(status(&first, "ses_child").contains("400"));
-    assert!(reported(&app.door, "one").unwrap().cli.is_some());
 
     // The second TUI has not loaded the child yet. Its root still makes both IDs ambiguous.
     two.show(json!({"sessionID":"ses_one"}));
     for id in [root.clone(), child.clone(), meta("ses_two")] {
         assert_eq!(tool(&shared, id)["isError"], true);
     }
-    assert!(reported(&app.door, "one").is_none());
-    assert!(status(&first, "ses_one").contains("400"));
     two.show(json!({"sessionID":null}));
     assert_eq!(
         tool(&shared, child.clone())["structuredContent"]["id"],
@@ -162,7 +147,6 @@ fn shared_calls_and_permission_events_follow_only_live_visible_session_families(
     );
     replacement.show(second_family.clone());
     assert_eq!(tool(&shared, child.clone())["isError"], true);
-    assert!(status(&first, "ses_one").contains("400"));
     replacement.closed();
     assert_eq!(tool(&shared, meta("ses_two"))["isError"], true);
 

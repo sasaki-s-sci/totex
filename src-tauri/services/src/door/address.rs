@@ -1,8 +1,7 @@
 //! A session's own door, and whether it can reach it at all.
 
-use totex_host::sync::lock;
-
 use totex_host::host::Host;
+use totex_host::sync::lock;
 
 use super::{Door, LOOPBACK};
 
@@ -39,16 +38,22 @@ pub fn dressing(door: &Door, id: &str, cwd: &str) -> Result<Vec<(String, String)
     ])
 }
 
-/// The address a session working in `cwd` can reach this server at, or nothing
-/// where it cannot reach it at all.
-///
-/// A session in a WSL distribution is handed the same loopback address. Its
-/// agent does not dial it from the distribution, whose loopback is this
-/// machine's only under mirrored networking: it is registered there with a
-/// bridge that posts through Windows' own curl — see `install` — which is on
-/// this machine's loopback whatever networking the distribution has. A
-/// session on a machine reached over ssh is never in doubt: that machine's
-/// loopback is its own, and this server listens on nothing else.
+/// Looks up the live terminal that owns a scoped MCP credential.
+pub(super) fn session_of(door: &Door, offered: &str) -> Option<String> {
+    door.standing().as_ref()?;
+    // Release the tokens lock before querying the session service.
+    let id = lock(&door.tokens)
+        .iter()
+        .find(|(_, token)| token.as_str() == offered)
+        .map(|(id, _)| id.clone())?;
+    door.sessions
+        .running()
+        .into_iter()
+        .find(|session| session.id == id)
+        .map(|session| session.id)
+}
+
+/// WSL clients invoke the Windows MCP relay, which shares the app's loopback.
 fn reachable(cwd: &str) -> Option<&'static str> {
     match Host::of_str(cwd) {
         Host::Local | Host::Wsl(_) => Some(LOOPBACK),

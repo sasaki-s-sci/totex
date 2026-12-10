@@ -85,10 +85,6 @@ export function CardBoard({
           pointerEvents: "none",
         },
         "--card-text-scale": cardText / 100,
-        "& [data-card-folder] .monitor-badge__row > svg": {
-          width: "calc(14px * var(--card-text-scale))",
-          height: "calc(14px * var(--card-text-scale))",
-        },
       }}
     >
       <PageBoard

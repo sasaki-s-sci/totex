@@ -42,17 +42,6 @@ function merge(one: SettingsPatch, two: SettingsPatch): SettingsPatch {
   return {
     ...one,
     ...two,
-    ...(one.monitor || two.monitor
-      ? {
-          monitor: {
-            ...one.monitor,
-            ...two.monitor,
-            features: { ...one.monitor?.features, ...two.monitor?.features },
-            preview: { ...one.monitor?.preview, ...two.monitor?.preview },
-            browser: { ...one.monitor?.browser, ...two.monitor?.browser },
-          },
-        }
-      : {}),
     ...(one.appearance || two.appearance
       ? { appearance: { ...one.appearance, ...two.appearance } }
       : {}),

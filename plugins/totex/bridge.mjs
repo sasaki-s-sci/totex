@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 
 const [mode, agent] = process.argv.slice(2);
-const observing = mode === "hook" || mode === "bind";
+const binding = mode === "bind" && agent === "opencode";
 
 function run() {
   let args;
@@ -13,20 +13,16 @@ function run() {
       if (agent !== "opencode") return failed();
       args = ["--opencode-bind"];
       break;
-    case "hook":
-      args = ["--agent-hook", agent];
-      if (agent === "opencode") args.push("--bound");
-      break;
     case "mcp":
       args = agent === "claude" ? ["--mcp-stdio"] : ["--mcp-stdio", `--${agent}`];
       break;
     default:
-      return failed("Expected mcp, hook or bind and a supported agent name.");
+      return failed("Expected mcp or bind and a supported agent name.");
   }
   if (!["codex", "claude", "opencode"].includes(agent)) return failed();
-  const scoped = agent === "claude" || (agent === "opencode" && observing);
+  const scoped = agent === "claude" || binding;
   if (scoped && !process.env.TOTEX_MCP_URL) {
-    if (observing) return;
+    if (binding) return;
     return failed("Start the agent in a new totex terminal with MCP enabled.");
   }
   const executable = readFileSync(join(homedir(), ".totex", "agent-executable"), "utf8");
@@ -51,14 +47,14 @@ function run() {
   child.once("close", (code) => {
     process.removeListener("SIGTERM", stop);
     process.removeListener("SIGINT", stop);
-    if (!observing && process.exitCode !== 1) process.exitCode = code ?? 1;
+    if (!binding && process.exitCode !== 1) process.exitCode = code ?? 1;
   });
 }
 
 function failed(
   message = "Open Settings → MCP in totex for this terminal environment, then reconnect.",
 ) {
-  if (observing) return;
+  if (binding) return;
   console.error(message);
   process.exitCode = 1;
 }

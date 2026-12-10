@@ -1,10 +1,8 @@
-//! The road an agent's report travels, from the door to whoever is listening.
+//! MCP connections, tool calls, and terminal routing.
 
-#[cfg(unix)]
-mod agent;
 mod canvas;
+#[cfg(unix)]
 mod door;
-mod install;
 #[cfg(unix)]
 mod opencode;
 mod restart;
@@ -20,7 +18,6 @@ use serde_json::Value;
 
 use super::*;
 use crate::Services as Persistent;
-#[cfg(unix)]
 use crate::tests::TempDir;
 
 pub(super) fn held() -> Arc<Persistent> {
@@ -89,7 +86,6 @@ pub(super) fn knock(url: &str, message: &Value, bearer: Option<&str>) -> (String
 }
 
 /// Opens a shell and hands back the address its agent would be given.
-#[cfg(unix)]
 pub(super) fn session(held: &Persistent, id: &str) -> (TempDir, String) {
     let temp = TempDir::new("door-workspace");
     let settings = temp.path().join(".totex");
@@ -114,9 +110,7 @@ pub(super) fn addressed(door: &Door, id: &str, cwd: &str) -> Option<String> {
         .map(|(_, url)| url)
 }
 
-pub(super) fn reported(door: &Door, id: &str) -> Option<Report> {
-    door.reports()
-        .into_iter()
-        .find(|said| said.id == id)
-        .and_then(|said| said.report)
+#[cfg(unix)]
+pub(super) fn metadata(door: &Door, id: &str) -> Option<super::terminal::Metadata> {
+    lock(&door.metadata).get(id).cloned()
 }

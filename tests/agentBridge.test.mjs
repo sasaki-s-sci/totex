@@ -17,22 +17,16 @@ function fixture(t) {
     spawnSync(process.execPath, [bridge, mode, agent], {
       encoding: "utf8",
       env: { ...process.env, HOME: home, USERPROFILE: home, TOTEX_MCP_URL: "", ...env },
-      input: "lifecycle or MCP message\n",
+      input: "MCP message\n",
     });
   return { home, call };
 }
 
-test("observers outside totex exit quietly; an unavailable MCP connection reports setup", (t) => {
+test("a binding outside totex exits quietly and an unavailable MCP connection reports setup", (t) => {
   const { call } = fixture(t);
-  for (const [mode, agent] of [
-    ["hook", "claude"],
-    ["bind", "opencode"],
-    ["hook", "opencode"],
-  ]) {
-    const observer = call(mode, agent);
-    assert.equal(observer.status, 0);
-    assert.equal(observer.stdout + observer.stderr, "");
-  }
+  const binding = call("bind", "opencode");
+  assert.equal(binding.status, 0);
+  assert.equal(binding.stdout + binding.stderr, "");
   const mcp = call("mcp", "claude");
   assert.equal(mcp.status, 1);
   assert.match(mcp.stderr, /terminal with MCP enabled/);
@@ -59,11 +53,9 @@ test("shared MCP excludes the launch terminal address, while its TUI and termina
   writeFileSync(join(home, ".totex", "agent-executable"), exe);
   for (const [mode, agent, args, scoped] of [
     ["mcp", "codex", ["--mcp-stdio", "--codex"], false],
-    ["hook", "codex", ["--agent-hook", "codex"], false],
     ["mcp", "opencode", ["--mcp-stdio", "--opencode"], false],
     ["mcp", "claude", ["--mcp-stdio"], true],
     ["bind", "opencode", ["--opencode-bind"], true],
-    ["hook", "opencode", ["--agent-hook", "opencode", "--bound"], true],
   ]) {
     const result = call(mode, agent, {
       TOTEX_MCP_URL: address,
@@ -73,7 +65,7 @@ test("shared MCP excludes the launch terminal address, while its TUI and termina
     assert.equal(result.status, 0, result.stderr);
     const child = JSON.parse(result.stdout);
     assert.deepEqual(child.args, args);
-    assert.equal(child.input, "lifecycle or MCP message\n");
+    assert.equal(child.input, "MCP message\n");
     assert.equal(child.scoped, scoped ? address : undefined);
     assert.equal(child.token, undefined);
     if (process.platform === "linux")

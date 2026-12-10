@@ -59,7 +59,6 @@
     "up": "Up",
     "enter": "Go to",
     "graph": "Open as a folder",
-    "door": "Agents report from {{space}}",
     "move": "Move",
     "shell": "Shell",
     "addPane": "Open in a new folder pane",
@@ -277,76 +276,6 @@
     "mediaRangeInvalid": "Enter nonnegative seconds, with end after start and position inside the range.",
     "mediaPlayFailed": "Playback could not start. Use the player’s Play button to try again.",
     "mediaSeekFailed": "This source cannot seek to that position. Try again after it loads, or open a local copy."
-  },
-  "monitor": {
-    "title": "Monitor",
-    "enabled": "Enabled",
-    "everyTerminal": "Monitor every terminal",
-    "agent": "Agent",
-    "cli": "Coding agent",
-    "custom": "Custom ACP",
-    "command": "ACP command",
-    "args": "Arguments (JSON)",
-    "model": "Model",
-    "default": "Agent default",
-    "interval": "Text refresh interval (s)",
-    "features": "Features",
-    "status": "Status",
-    "agents": "Agents",
-    "taskSummary": "Current task",
-    "requestSummary": "User request",
-    "estimate": "Time estimate",
-    "goal": "Goal",
-    "argsInvalid": "Use a JSON array of strings",
-    "commandRequired": "Set an ACP command for the custom agent to start monitoring.",
-    "refresh": "Refresh",
-    "unknown": "Unknown",
-    "estimateValue": "≈ {{minutes}} min · {{confidence}} confidence",
-    "states": {
-      "unknown": "Unknown",
-      "running": "Running",
-      "permission": "Asking",
-      "stopped": "Stopped",
-      "success": "Success",
-      "failure": "Failed",
-      "initial": "Initial",
-      "idle": "Idle"
-    },
-    "goals": {
-      "active": "Active",
-      "paused": "Paused",
-      "blocked": "Blocked",
-      "complete": "Complete"
-    },
-    "confidence": {
-      "low": "Low",
-      "medium": "Medium",
-      "high": "High"
-    },
-    "preview": "Shown in preview",
-    "text": "Badge text",
-    "texts": {
-      "agent": "Agent summary",
-      "stdio": "Typed line",
-      "none": "None"
-    },
-    "previewWidth": "Card max width",
-    "browser": "Browser",
-    "browserEnabled": "Let the observer look at pages",
-    "browserProfile": "Profile",
-    "browserUrl": "Allowed URL pattern",
-    "profiles": {
-      "separate": "Shared by all folders",
-      "folder": "Inside the folder"
-    },
-    "kinds": {
-      "monitor": "Monitor",
-      "subagent": "Subagent",
-      "background": "Background",
-      "shell": "Shell"
-    },
-    "running": "Running command",
-    "history": "Observation history"
   },
   "canvas": {
     "tabs": "Canvases",

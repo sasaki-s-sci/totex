@@ -71,7 +71,6 @@ export async function verifyFileFollow(page, base = "http://127.0.0.1:18422") {
         if (
           [
             "pty_sessions",
-            "pty_doing",
             "list_roots",
             "describe_folders",
             "update_standing",

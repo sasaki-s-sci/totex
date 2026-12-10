@@ -46,9 +46,6 @@ pub(super) async fn ready(url: &str) -> Result<(), String> {
     }) {
         return Err("The running totex service has no canvas tool. Update and restart the terminal service.".into());
     }
-    if !hello["result"]["capabilities"]["experimental"]["agentStatus"].is_object() {
-        return Err("The running terminal service has no agent status API. Update and restart the terminal service before registering hooks.".into());
-    }
     Ok(())
 }
 

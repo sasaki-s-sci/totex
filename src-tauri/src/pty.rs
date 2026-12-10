@@ -10,7 +10,7 @@ use serde::Serialize;
 use serde_json::json;
 use tauri::{AppHandle, Runtime};
 
-pub use totex_persistent::session::{Event, Held, Running, Said};
+pub use totex_persistent::session::{Held, Running, Said};
 #[cfg(not(windows))]
 pub use totex_services::session::shell;
 
@@ -109,7 +109,6 @@ pub fn pty_attach<R: Runtime>(app: AppHandle<R>, id: String) -> Result<Option<At
 /// Sends what was typed. Keystrokes, not lines: the shell does the editing.
 #[tauri::command(async)]
 pub fn pty_write<R: Runtime>(app: AppHandle<R>, id: String, data: String) -> Result<(), String> {
-    crate::ask::watch::keyed(&app, &id, &data);
     crate::persistent::link(&app)
         .ask("write", json!({ "id": id, "data": data }))
         .map(|_| ())

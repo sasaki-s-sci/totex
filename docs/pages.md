@@ -148,34 +148,13 @@ running terminal service.
 
 Totex serves MCP at `127.0.0.1:26374`. The MCP switch at the top of Settings applies to every folder. It is on by default for new settings. Turning it off stops the listener. If that port is already occupied, Settings shows the startup error and a retry action.
 
-Settings checks the running service's handshake, canvas tool and status API. With **MCP** enabled, Settings shows the Codex, Claude Code and OpenCode 2.x commands for the selected terminal. Long commands scroll horizontally. The copy button copies the full command, and the link to its right opens the agent’s plugin repository. Preparing the commands records the native executable's absolute path in `~/.totex/agent-executable` in that environment. The plugin uses that file to launch the installed app, including Windows totex from WSL. SSH terminals show an unavailable message. See [the agent plugins](../plugins/totex/README.md) for installation and migration.
+Settings checks the running service's MCP handshake and canvas tool. With **MCP** enabled, Settings shows the Codex, Claude Code and OpenCode 2.x commands for the selected terminal. Long commands scroll horizontally. The copy button copies the full command, and the link to its right opens the agent’s plugin repository. Preparing the commands records the native executable's absolute path in `~/.totex/agent-executable` in that environment. The plugin uses that file to launch the installed app, including Windows totex from WSL. SSH terminals show an unavailable message. See [the agent plugins](../plugins/totex/README.md) for installation.
 
-Codex uses a shared loopback connection. Put **Thread ID** first in Codex's `/title` picker. Totex matches the terminal title with the thread metadata on each MCP call or status event. A missing or ambiguous identity returns an error. The native app reads the shared credential from `~/.totex/mcp-token`.
+Codex uses a shared loopback connection. Put **Thread ID** first in Codex's `/title` picker. Totex matches the terminal title with the thread metadata on each MCP call. A missing or ambiguous identity returns an error. The native app reads the shared credential from `~/.totex/mcp-token`.
 
-Start each agent in its own totex terminal with MCP enabled. Claude Code and OpenCode 1.x use the live terminal's `TOTEX_MCP_URL` for MCP. With OpenCode 2.x (2.0.15 or later), run `opencode`. Its CLI plugin registers the session displayed in that terminal. The server plugin routes MCP calls using OpenCode's session ID, including when several terminals share a server in the same folder. Closing the client releases the registration. The install commands contain no terminal credentials.
+Start each agent in its own totex terminal with MCP enabled. Claude Code uses the live terminal's `TOTEX_MCP_URL` for MCP. With OpenCode 2.x (2.0.15 or later), run `opencode`. Its CLI plugin registers the session displayed in that terminal. The server plugin routes MCP calls using OpenCode's session ID, including when several terminals share a server in the same folder. Closing the client releases the registration. The install commands contain no terminal credentials.
 
-Call `terminal` to set the current terminal's work title and reported state.
-Describe the user-requested target, concrete action and current phase in the
-user's language. For example:
-
-```json
-{ "title": "サイドバーから要約欄を削除中", "status": "running" }
-```
-
-Omitted fields remain unchanged; `{}` reads the current values. An empty title
-clears it; `unknown` clears the reported status. Titles allow 120 characters.
-Status accepts `unknown`, `running`, `permission`, `stopped`, `success` or `failure`.
-Update when work starts, the user's request or work phase changes, and work ends.
-For example, change the title to “要約欄の削除を検証中” during verification and
-“要約欄を削除済み” only after completion. Keep distinguishing context first;
-generic labels such as “情報を表示” do not describe the user's task.
-
-These updates use the same conversation identity checks as `canvas`, but belong
-to the individual terminal even when several terminals share a canvas. Reports
-survive reopening the window while the terminal service runs; ending the terminal
-or stopping MCP clears them. Existing legacy `report` calls remain accepted.
-Adding this tool requires updating the persistent service as well as the frontend;
-a frontend reload alone cannot expose it to an already connected agent.
+The `terminal` tool reads and updates the work title and reported state of the calling terminal, including when several terminals share a canvas. For example, `{"title":"要約欄の削除を検証中","status":"running"}` updates both fields. An empty object reads them. Titles allow up to 120 characters. Status accepts `unknown`, `running`, `permission`, `stopped`, `success` and `failure`. These values survive window replacement and are cleared when the terminal ends or MCP stops.
 
 Call `canvas` with `{}` to read `{ id, revision, panes }`. Merge the desired
 changes with the returned panes, then submit the complete array with the revision
@@ -336,8 +315,8 @@ browser test exercises a mouse-driven reorder, a JavaScript module, CSS and a fo
 `tests/mcpSetup.browser.mjs` checks the settings switch, command preparation and
 copying, failure/retry, and selected-terminal changes without retaining an old
 environment's command. It also covers a fixed-port startup error and retry.
-Native setup tests cover registration, shell quoting, preserved Codex settings,
-and terminal routing through Codex thread identity.
+Native setup tests cover plugin commands for local and WSL shells and the saved
+executable path. MCP routing tests cover Codex thread identity.
 
 The terminal ordering, input and context-menu browser checks cover insertion,
 renumbering, long IME composition, URL/path actions and retained terminal state.

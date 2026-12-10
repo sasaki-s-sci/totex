@@ -1,9 +1,14 @@
-use serde_json::{Value, json};
-use std::sync::{Arc, mpsc};
+#[cfg(unix)]
+use serde_json::Value;
+use serde_json::json;
+#[cfg(unix)]
 use totex_host::sync::lock;
 
-use super::{held, post, reported, session};
+use super::held;
+#[cfg(unix)]
+use super::{metadata, post, session};
 
+#[cfg(unix)]
 fn call(arguments: Value) -> Value {
     json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
         "name":"terminal","arguments":arguments
@@ -25,10 +30,6 @@ fn terminal_metadata_updates_independently_and_survives_a_new_window() {
             Some(json!({"canvas":"one"}).to_string()),
         )
         .unwrap();
-    let (tx, rx) = mpsc::channel();
-    held.door.follow(Arc::new(move |reported| {
-        let _ = tx.send(reported.clone());
-    }));
     let url = format!("{address}/terminal");
     let (_, listed) = post(&url, &json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}));
     assert_eq!(listed["result"]["tools"][1]["name"], "terminal");
@@ -52,12 +53,9 @@ fn terminal_metadata_updates_independently_and_survives_a_new_window() {
             .len(),
         3
     );
-    let event = rx.recv().unwrap();
-    assert_eq!(event.id, "one");
-    assert_eq!(event.report.unwrap().title, "サイドバーから 要約欄を削除中");
     post(&url, &call(json!({"status":"permission"})));
     assert_eq!(
-        reported(&held.door, "one").unwrap().title,
+        metadata(&held.door, "one").unwrap().title,
         "サイドバーから 要約欄を削除中"
     );
     post(
@@ -72,31 +70,19 @@ fn terminal_metadata_updates_independently_and_survives_a_new_window() {
     );
     assert_eq!(read["result"]["structuredContent"]["status"], "success");
     assert!(
-        reported(&held.door, "two").is_none(),
+        metadata(&held.door, "two").is_none(),
         "metadata is terminal-scoped, not canvas-scoped"
     );
-    let restored = reported(&held.door, "one").unwrap();
+    let restored = metadata(&held.door, "one").unwrap();
     assert_eq!(
         serde_json::to_value(&restored).unwrap()["title"],
         "要約欄の削除を検証中"
     );
-    post(
-        &url,
-        &json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"report","arguments":{"doing":"legacy update"}}}),
-    );
-    let legacy = reported(&held.door, "one").unwrap();
-    assert_eq!(legacy.title, restored.title);
-    assert_eq!(legacy.status, restored.status);
-    assert_eq!(legacy.doing, "legacy update");
-    post(
-        &url,
-        &json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"report","arguments":{"doing":""}}}),
-    );
     post(&url, &call(json!({"title":"","status":"unknown"})));
-    assert!(reported(&held.door, "one").is_none());
+    assert!(metadata(&held.door, "one").is_none());
     post(&url, &call(json!({"title":"要約欄を削除済み"})));
     held.sessions.close("one");
-    assert!(reported(&held.door, "one").is_none());
+    assert!(metadata(&held.door, "one").is_none());
     held.sessions.close("two");
     held.door.unserve();
 }
@@ -129,10 +115,10 @@ fn invalid_updates_are_atomic_and_old_reports_still_deserialize() {
             original
         );
     }
-    let old: super::super::Report =
+    let old: super::super::terminal::Metadata =
         serde_json::from_value(json!({"doing":"old summary","steps":[]})).unwrap();
     assert!(old.title.is_empty());
-    assert_eq!(old.status, crate::monitor::Status::Unknown);
+    assert_eq!(old.status, super::super::terminal::Status::Unknown);
     held.door.unserve();
 }
 
@@ -162,9 +148,9 @@ fn shared_terminal_updates_require_the_calling_conversations_identity() {
     assert_eq!(refused["result"]["isError"], true);
     let (_, accepted) = post(&shared, &message);
     assert_eq!(accepted["result"]["structuredContent"]["id"], "two");
-    assert!(reported(&held.door, "one").is_none());
+    assert!(metadata(&held.door, "one").is_none());
     assert_eq!(
-        reported(&held.door, "two").unwrap().title,
+        metadata(&held.door, "two").unwrap().title,
         "設定画面から旧ログイン機能を削除中"
     );
     held.sessions.close("one");

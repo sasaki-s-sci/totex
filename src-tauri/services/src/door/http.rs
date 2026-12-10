@@ -13,9 +13,7 @@ const LINE_LIMIT: u64 = 8 * 1024;
 /// How many headers are read before the request is refused.
 const HEADER_LIMIT: usize = 64;
 
-/// The most a message may be. A report is a sentence and a short list, and
-/// reading a hundred times that into memory because somebody said it was coming
-/// is the one thing a listener must not do.
+/// Maximum accepted size of a JSON-RPC request body.
 const BODY_LIMIT: usize = 256 * 1024;
 
 /// What is being asked, out of one request.
@@ -145,24 +143,6 @@ pub(super) fn route(door: &Door, request: &Request) -> (&'static str, Option<Vec
     }
 
     let target = request.target.split('?').next().unwrap_or("");
-    if let Some((address, agent)) = target.rsplit_once("/status/") {
-        if request.method != "POST" {
-            return ("405 Method Not Allowed", None);
-        }
-        let shared = address
-            .strip_prefix("/mcp/")
-            .is_some_and(|token| lock(&door.credential).as_deref() == Some(token));
-        let terminal = address
-            .strip_prefix("/s/")
-            .and_then(|token| super::report::session_of(door, token));
-        if door.serving().is_none() || (!shared && terminal.is_none()) {
-            return ("404 Not Found", None);
-        }
-        return match super::agent::receive(door, terminal.as_deref(), agent, &request.body) {
-            Ok(()) => ("200 OK", Some(b"{}".to_vec())),
-            Err(_) => ("400 Bad Request", None),
-        };
-    }
     let opencode = target.strip_suffix("/opencode");
     let shared = opencode
         .unwrap_or(target)
@@ -171,7 +151,7 @@ pub(super) fn route(door: &Door, request: &Request) -> (&'static str, Option<Vec
     let id = if shared && door.serving().is_some() {
         None
     } else {
-        let Some(id) = named(request).and_then(|token| super::report::session_of(door, token))
+        let Some(id) = named(request).and_then(|token| super::address::session_of(door, token))
         else {
             return ("404 Not Found", None);
         };

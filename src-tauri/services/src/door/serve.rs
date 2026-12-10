@@ -1,17 +1,5 @@
-//! The door itself: one loopback listener, and a thread per agent talking
-//! through it.
-//!
-//! Enough HTTP to be an MCP endpoint and no more. What arrives is a POST with a
-//! JSON-RPC message in it and what goes back is one with the answer, which is
-//! the whole of the traffic — the other half of the transport, the stream a
-//! server pushes to a client down, is not built because nothing here has
-//! anything to push: the window is where the agent's work is shown, and the
-//! agent is the one doing the telling.
-//!
-//! A thread per connection rather than anything cleverer. The connections are
-//! one per running agent, they are open for as long as that agent is, and they
-//! say something every few minutes at most: this is a handful of threads asleep
-//! on a socket, which is what they are for.
+//! A loopback listener with one thread per MCP connection. Clients send
+//! JSON-RPC requests and notifications over HTTP POST.
 
 use std::io::BufReader;
 use std::net::{TcpListener, TcpStream};

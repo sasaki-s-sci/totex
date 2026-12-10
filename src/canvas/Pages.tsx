@@ -58,7 +58,7 @@ export function Pages({
               place="cards"
               focus={
                 workspace.active === id && workspace.activePlace === "cards"
-                  ? ".page-agent button, .xterm-helper-textarea"
+                  ? ".xterm-helper-textarea"
                   : undefined
               }
             >

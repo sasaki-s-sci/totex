@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use super::{Door, Report, Step};
+use super::Door;
 
 /// The version of the protocol this speaks, and the ones it will answer in.
 ///
@@ -10,16 +10,6 @@ use super::{Door, Report, Step};
 /// call. So a client that asks for an older one is answered in it rather than
 /// being argued with.
 const SPOKEN: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
-
-/// How much of a line is kept.
-///
-/// The card cuts what it draws to the room it has; this is the other cut, at
-/// the seam, so that what is held is a sentence rather than whatever an agent
-/// felt like sending. Generous enough that the cut is never what the card is
-/// showing.
-const DOING_LIMIT: usize = 240;
-const TITLE_LIMIT: usize = 120;
-const STEPS_LIMIT: usize = 32;
 
 pub(super) enum Scope<'a> {
     Shared,
@@ -37,7 +27,6 @@ impl Scope<'_> {
                 .ok_or("OpenCode did not identify the session for this tool call.")?;
             let terminal = totex_host::sync::lock(&door.opencode)
                 .resolve(id)?
-                .0
                 .to_string();
             return door
                 .sessions
@@ -55,7 +44,7 @@ impl Scope<'_> {
             || meta.get("threadId").is_some()
             || meta.get("sessionId").is_some();
         if let Some(owner) = owner
-            && (!needs_identity || !matches!(params["name"].as_str(), Some("canvas" | "terminal")))
+            && !needs_identity
         {
             return Ok(owner.to_owned());
         }
@@ -123,9 +112,9 @@ fn hello(params: &Value) -> Value {
 
     json!({
         "protocolVersion": version,
-        "capabilities": { "tools": { "listChanged": false }, "experimental": { "agentStatus": {} } },
+        "capabilities": { "tools": { "listChanged": false } },
         "serverInfo": { "name": "totex", "version": totex_persistent::VERSION },
-        "instructions": "Use the canvas tool to show evidence while you work: running web apps, Playwright screenshots, files, code and explanations. totex identifies the terminal running this conversation automatically; do not ask the user for terminal IDs. Keep existing pane IDs when updating evidence. Read the canvas before replacing user-added material. The user can navigate and remove panes with the keyboard. Use the terminal tool to keep the reported work title aligned with the user's latest request: the affected target, concrete change and current phase, in the user's language. For example, サイドバーから要約欄を削除中 identifies the work; サイドバーの情報を表示 does not. Update at the start, request or phase changes, and completion. Put evidence in the canvas.",
+        "instructions": "Use the canvas tool to show evidence while you work: running web apps, Playwright screenshots, files, code and explanations. totex identifies the terminal running this conversation automatically; do not ask the user for terminal IDs. Keep existing pane IDs when updating evidence. Read the canvas before replacing user-added material. The user can navigate and remove panes with the keyboard. The terminal tool reads and updates the calling terminal's work title and reported state.",
     })
 }
 
@@ -156,79 +145,7 @@ fn call(door: &Door, session: &str, params: &Value) -> Value {
             Err(why) => refused(&why),
         };
     }
-    if name != "report" {
-        return refused(&format!("there is no tool called {name}"));
-    }
-
-    // Keep the legacy report call without overwriting the terminal's title or status.
-
-    let arguments = params.get("arguments").cloned().unwrap_or(Value::Null);
-    let report = super::report::update(door, session, |report| {
-        report.doing = line(arguments.get("doing").and_then(Value::as_str).unwrap_or(""));
-        report.steps = steps(arguments.get("steps"));
-    });
-    let report = match report {
-        Ok(report) => report,
-        Err(why) => return refused(&why),
-    };
-    let shown = shown(&report);
-
-    json!({ "content": [{ "type": "text", "text": shown }] })
-}
-
-/// What the agent is told back, which is what the window is now showing.
-fn shown(report: &Report) -> String {
-    if report.doing.is_empty() && report.steps.is_empty() {
-        return "Nothing is being shown beside this terminal now.".to_string();
-    }
-    let done = report.steps.iter().filter(|step| step.done).count();
-    match report.steps.len() {
-        0 => format!("Shown beside this terminal: {}", report.doing),
-        all => format!(
-            "Shown beside this terminal: {} ({done}/{all})",
-            report.doing
-        ),
-    }
-}
-
-/// One line, cut to what is kept.
-///
-/// Whatever arrives with a newline in it was meant as one line by somebody who
-/// had a paragraph — the card draws a line, and a line is what is kept.
-fn line(said: &str) -> String {
-    let flat: String = said
-        .split_whitespace()
-        .collect::<Vec<&str>>()
-        .join(" ")
-        .chars()
-        .take(DOING_LIMIT)
-        .collect();
-    flat
-}
-
-fn steps(said: Option<&Value>) -> Vec<Step> {
-    let Some(all) = said.and_then(Value::as_array) else {
-        return Vec::new();
-    };
-    all.iter()
-        .filter_map(|step| {
-            let title: String = step
-                .get("title")
-                .and_then(Value::as_str)
-                .map(line)?
-                .chars()
-                .take(TITLE_LIMIT)
-                .collect();
-            if title.is_empty() {
-                return None;
-            }
-            Some(Step {
-                title,
-                done: step.get("done").and_then(Value::as_bool).unwrap_or(false),
-            })
-        })
-        .take(STEPS_LIMIT)
-        .collect()
+    refused(&format!("there is no tool called {name}"))
 }
 
 /// A result, under the id it was asked for.

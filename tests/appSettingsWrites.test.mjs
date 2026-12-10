@@ -9,13 +9,12 @@ let serial = 0;
 const document = (value) => ({ path: "/settings.json", text: JSON.stringify(value), value });
 const fresh = () => import(`../src/lib/appSettings.ts?write-test=${++serial}`);
 
-test("batched monitor edits preserve every preview and browser field", async () => {
+test("batched edits preserve the appearance layers and terminal settings", async () => {
   const patches = [];
   const saved = structuredClone(DEFAULT_SETTINGS);
-  saved.monitor.preview.agents = false;
-  saved.monitor.preview.taskSummary = false;
-  saved.monitor.browser.enabled = true;
-  saved.monitor.browser.profile = "folder";
+  saved.appearance.colors = "custom";
+  saved.appearance.effects = "glow";
+  saved.terminalText = 125;
   mockIPC((command, args) => {
     if (command === "app_settings_read") return document(DEFAULT_SETTINGS);
     assert.equal(command, "app_settings_patch");
@@ -24,14 +23,13 @@ test("batched monitor edits preserve every preview and browser field", async () 
   });
   const settings = await fresh();
   await settings.loadSettings();
-  settings.updateSettings({ monitor: { preview: { agents: false } } });
-  settings.updateSettings({ monitor: { preview: { taskSummary: false } } });
-  settings.updateSettings({ monitor: { browser: { enabled: true } } });
-  settings.updateSettings({ monitor: { browser: { profile: "folder" } } });
+  settings.updateSettings({ appearance: { colors: "custom" } });
+  settings.updateSettings({ terminalText: 125 });
+  settings.updateSettings({ appearance: { effects: "glow" } });
   await settings.flushSettings();
-  assert.equal(patches.length, 1);
-  assert.deepEqual(patches[0].monitor.preview, { agents: false, taskSummary: false });
-  assert.deepEqual(patches[0].monitor.browser, { enabled: true, profile: "folder" });
+  assert.deepEqual(patches, [
+    { appearance: { colors: "custom", effects: "glow" }, terminalText: 125 },
+  ]);
   assert.deepEqual(settings.settingsNow(), saved);
 });
 
@@ -40,10 +38,7 @@ test("failed writes retain nested edits and newer choices win when retried", asy
   const writing = Promise.withResolvers();
   const patches = [];
   const saved = structuredClone(DEFAULT_SETTINGS);
-  saved.monitor.preview.agents = true;
-  saved.monitor.preview.taskSummary = false;
-  saved.monitor.browser.enabled = true;
-  saved.monitor.browser.profile = "folder";
+  saved.appearance = { colors: "custom", style: "second", effects: "glow" };
   mockIPC(async (command, args) => {
     if (command === "app_settings_read") return document(DEFAULT_SETTINGS);
     assert.equal(command, "app_settings_patch");
@@ -56,18 +51,17 @@ test("failed writes retain nested edits and newer choices win when retried", asy
   });
   const settings = await fresh();
   await settings.loadSettings();
-  settings.updateSettings({ monitor: { preview: { agents: false }, browser: { enabled: true } } });
+  settings.updateSettings({ appearance: { colors: "custom", style: "first" } });
   const first = settings.flushSettings();
   await entered.promise;
-  settings.updateSettings({
-    monitor: { preview: { agents: true, taskSummary: false }, browser: { profile: "folder" } },
-  });
+  settings.updateSettings({ appearance: { style: "second", effects: "glow" } });
   writing.reject(new Error("disk full"));
   await first;
   assert.match(settings.settingsError(), /disk full/);
   await settings.flushSettingsForHandoff();
-  assert.deepEqual(patches[1].monitor.preview, { agents: true, taskSummary: false });
-  assert.deepEqual(patches[1].monitor.browser, { enabled: true, profile: "folder" });
+  assert.deepEqual(patches[1], {
+    appearance: { colors: "custom", style: "second", effects: "glow" },
+  });
   assert.deepEqual(settings.settingsNow(), saved);
   assert.equal(settings.settingsError(), null);
 });

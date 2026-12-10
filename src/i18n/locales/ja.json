@@ -59,7 +59,6 @@
     "up": "上へ",
     "enter": "移動",
     "graph": "フォルダとして開く",
-    "door": "{{space}} のエージェントの報告",
     "move": "動かす",
     "shell": "シェル",
     "addPane": "新しいフォルダーペインで開く",
@@ -277,76 +276,6 @@
     "mediaRangeInvalid": "0以上の秒数で、終了は開始より後、再生位置は区間内にしてください。",
     "mediaPlayFailed": "再生を開始できませんでした。プレーヤーの再生ボタンで再試行してください。",
     "mediaSeekFailed": "この配信元では指定位置に移動できません。読み込み後に再試行するか、ローカルファイルを開いてください。"
-  },
-  "monitor": {
-    "title": "Monitor",
-    "enabled": "有効",
-    "everyTerminal": "全てのターミナルを監視",
-    "agent": "エージェント",
-    "cli": "コーディングエージェント",
-    "custom": "カスタム ACP",
-    "command": "ACP コマンド",
-    "args": "引数 (JSON)",
-    "model": "モデル",
-    "default": "エージェント既定",
-    "interval": "テキスト更新の間隔 (秒)",
-    "features": "機能",
-    "status": "ステータス",
-    "agents": "エージェント",
-    "taskSummary": "現在のタスク",
-    "requestSummary": "ユーザーの依頼",
-    "estimate": "時間の推定",
-    "goal": "ゴール",
-    "argsInvalid": "文字列の JSON 配列を指定",
-    "commandRequired": "カスタムエージェントの ACP コマンドを設定すると監視を開始します。",
-    "refresh": "更新",
-    "unknown": "不明",
-    "estimateValue": "約 {{minutes}} 分 · 確度 {{confidence}}",
-    "states": {
-      "unknown": "不明",
-      "running": "実行中",
-      "permission": "質問中",
-      "stopped": "停止",
-      "success": "成功",
-      "failure": "失敗",
-      "initial": "未入力",
-      "idle": "待機"
-    },
-    "goals": {
-      "active": "進行中",
-      "paused": "一時停止",
-      "blocked": "ブロック",
-      "complete": "達成"
-    },
-    "confidence": {
-      "low": "低",
-      "medium": "中",
-      "high": "高"
-    },
-    "preview": "プレビューに出す項目",
-    "text": "バッジの文字",
-    "texts": {
-      "agent": "エージェントの要約",
-      "stdio": "打った行",
-      "none": "なし"
-    },
-    "previewWidth": "カードの最大幅",
-    "browser": "ブラウザ",
-    "browserEnabled": "観測役がページを見られるようにする",
-    "browserProfile": "プロファイル",
-    "browserUrl": "許可する URL パターン",
-    "profiles": {
-      "separate": "全フォルダで共有",
-      "folder": "フォルダの中に置く"
-    },
-    "kinds": {
-      "monitor": "モニター",
-      "subagent": "サブエージェント",
-      "background": "バックグラウンド",
-      "shell": "シェル"
-    },
-    "running": "実行中のコマンド",
-    "history": "観測の履歴"
   },
   "canvas": {
     "tabs": "Canvas",

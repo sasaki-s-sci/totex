@@ -64,7 +64,7 @@ test("only a listed file moves the contract, and never a release number", () => 
   const first = shellContract(base);
   put("src/App.tsx", "export const App = () => undefined;\n");
   put("src-tauri/src/tests.rs", "#[test]\nfn reaches() {}\n");
-  put("src-tauri/src/ask/tests/mod.rs", "#[test]\nfn reaches() {}\n");
+  put("src-tauri/src/fs_browse/tests/mod.rs", "#[test]\nfn reaches() {}\n");
   assert.equal(shellContract(base), first, "unlisted and test sources stay out");
   put("src-tauri/Cargo.toml", '[package]\nname = "totex"\nversion = "9.9.9"\n');
   put("src-tauri/Cargo.lock", 'name = "totex"\nversion = "9.9.9"\n');

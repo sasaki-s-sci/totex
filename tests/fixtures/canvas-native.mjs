@@ -165,7 +165,6 @@ export async function installCanvasNative(page) {
                 "codex plugin marketplace add sasaki-s-sci/totex && codex plugin add totex@totex",
               claude: "claude plugin install totex --marketplace sasaki-s-sci/totex",
               opencode: 'opencode plugin add "github:sasaki-s-sci/totex#main::path:plugins/totex"',
-              opencodeV1: "'/test/totex' --register-agent-status opencode",
             },
             pluginUrl: "https://github.com/sasaki-s-sci/totex/tree/main/plugins/totex",
             environment: "Linux",
@@ -253,48 +252,12 @@ export async function installCanvasNative(page) {
           close();
           return null;
         }
-        if (cmd === "pty_standing")
-          return (
-            window.pageStanding ??
-            (window.pageAgent
-              ? [
-                  {
-                    id: "terminal-one",
-                    doing: "working",
-                    asking: false,
-                    said: "Canvas review",
-                    running: "claude",
-                    tail: "agent output",
-                  },
-                ]
-              : [])
-          );
-        if (cmd === "monitor_snapshots")
-          return [
-            {
-              id: "terminal-one",
-              environment: "local",
-              source: "observed",
-              status: "running",
-              goal: null,
-              taskSummary: "Legacy task summary must not be rendered",
-              requestSummary: "Legacy request summary must not be rendered",
-              estimate: null,
-              updatedAt: Date.now(),
-              error: null,
-              monitorStatus: "idle",
-              shot: null,
-              agents: [],
-            },
-          ];
-        if (["pty_doing", "list_roots", "describe_folders", "update_standing"].includes(cmd))
-          return [];
+        if (["list_roots", "describe_folders", "update_standing"].includes(cmd)) return [];
         if (cmd === "themes_read") return [];
         if (cmd === "app_settings_read" || cmd === "app_settings_patch") {
           settings ??= {
             ...args.initial,
             ...(ordering ? { terminalSort: "createdAt" } : {}),
-            monitor: { ...args.initial.monitor, enabled: location.search.includes("grouped") },
           };
           if (args.patch) {
             settings = {

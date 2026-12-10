@@ -201,10 +201,8 @@ export async function verifyFiles(page, base = "http://127.0.0.1:18422") {
   await row("日本語.txt").waitFor();
 
   await reset();
-  assert.equal(await page.getByRole("button", { name: /^Agents report from / }).count(), 0);
   await row("other").getByRole("button", { name: "Go to", exact: true }).click();
   await page.getByRole("button", { name: "other", exact: true }).first().waitFor();
-  assert.equal(await page.getByRole("button", { name: /^Agents report from / }).count(), 0);
 
   await reset();
   await page.getByRole("button", { name: "Add a folder or repositories", exact: true }).click();

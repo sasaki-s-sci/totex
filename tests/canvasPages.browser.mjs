@@ -88,7 +88,6 @@ export async function verifyCanvasPagesRestore(page, base = "http://127.0.0.1:18
     if (window.top !== window) return;
     window.canvasStates["terminal-one"].panes = [];
     window.pageBacklog = { text: "https://backlog.example/\r\n", upto: 1 };
-    window.pageStanding = [{ id: "terminal-one", doing: "running", said: "pnpm dev" }];
     const invoke = window.__TAURI_INTERNALS__.invoke;
     window.__TAURI_INTERNALS__.invoke = async (cmd, args = {}) => {
       if (cmd === "persistent_get" && args.name === "totex.relaunch")

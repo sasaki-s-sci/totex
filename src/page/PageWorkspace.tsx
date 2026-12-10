@@ -392,7 +392,7 @@ export function PageWorkspace({
       host.scrollIntoView({ block: "nearest", inline: "nearest" });
       const target =
         host.querySelector<HTMLElement>(
-          '.page-agent button, .xterm-helper-textarea, [contenteditable]:not([contenteditable="false"])',
+          '.xterm-helper-textarea, [contenteditable]:not([contenteditable="false"])',
         ) ?? host.querySelector<HTMLElement>(".page");
       target?.focus({ preventScroll: true });
     };

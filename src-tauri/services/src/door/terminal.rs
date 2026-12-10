@@ -1,18 +1,40 @@
 //! The user's current task, reported by the agent for this terminal.
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use totex_host::sync::lock;
 
-use super::{Door, report};
-use crate::monitor::Status;
+use super::Door;
+
+pub(super) const STORAGE_KEY: &str = "mcp.reports";
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Status {
+    #[default]
+    Unknown,
+    Running,
+    Permission,
+    Stopped,
+    Success,
+    Failure,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub(super) struct Metadata {
+    pub(super) title: String,
+    pub(super) status: Status,
+}
 
 pub fn tool() -> Value {
     json!({
         "name": "terminal",
-        "description": "Set this terminal's current work title. Write in the user's language and perspective: name the user-requested target and concrete change, with the current phase. For example: サイドバーから要約欄を削除中, then 要約欄の削除を検証中, then 要約欄を削除済み. Reflect the latest user instruction and its scope; avoid generic labels such as xxxの情報を表示, 作業中, agent names or internal implementation steps that obscure the requested outcome. Update when work begins, the user's request changes, the phase changes or work finishes; do not claim completion early. Identity is automatic, even when terminals share a canvas; never ask for a terminal ID. Omitted fields stay unchanged; {} reads the current values. An empty title clears it. The status field records the agent's reported state.",
+        "description": "Read or update this terminal's work title and reported state. Use the user's language for the title. An empty object reads both fields. An empty title or the status unknown clears that field.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "title": { "type": "string", "maxLength": 120, "description": "User-requested target + concrete action + current phase. Keep the distinguishing context first, e.g. 設定画面から旧ログイン機能を削除中. Use the user's language; a new instruction replaces the previous task title." },
+                "title": { "type": "string", "maxLength": 120, "description": "The user's task and current phase." },
                 "status": { "type": "string", "enum": ["unknown", "running", "permission", "stopped", "success", "failure"] }
             },
             "additionalProperties": false
@@ -39,19 +61,26 @@ pub fn call(door: &Door, id: &str, arguments: &Value) -> Result<Value, String> {
         .get("status")
         .map(|value| serde_json::from_value::<Status>(value.clone()).map_err(|why| why.to_string()))
         .transpose()?;
-    let report = if fields.is_empty() {
-        door.said().get(id).cloned().unwrap_or_default()
-    } else {
-        report::update(door, id, |report| {
-            if let Some(title) = fields.get("title").and_then(Value::as_str) {
-                report.title = title.split_whitespace().collect::<Vec<_>>().join(" ");
-            }
-            if let Some(status) = status {
-                report.status = status;
-            }
-        })?
-    };
+    let mut stored = lock(&door.metadata);
+    let before = stored.get(id).cloned().unwrap_or_default();
+    let mut metadata = before.clone();
+    if let Some(title) = fields.get("title").and_then(Value::as_str) {
+        metadata.title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    }
+    if let Some(status) = status {
+        metadata.status = status;
+    }
+    if metadata != before {
+        let mut next = stored.clone();
+        if metadata == Metadata::default() {
+            next.remove(id);
+        } else {
+            next.insert(id.to_owned(), metadata.clone());
+        }
+        door.sessions.remember(STORAGE_KEY, &next)?;
+        *stored = next;
+    }
     Ok(json!({
-        "id": id, "title": report.title, "status": report.status
+        "id": id, "title": metadata.title, "status": metadata.status
     }))
 }

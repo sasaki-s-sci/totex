@@ -4,9 +4,6 @@ import { displayPath } from "../folder/format";
 import { useAppSettings } from "../lib/appSettings";
 import type { FilePreviewNodeData } from "../lib/graph";
 import type { Session } from "../lib/session";
-import { MonitorAgents, MonitorBadge } from "../monitor/MonitorBadge";
-import { isAgent } from "../monitor/model";
-import { useMonitorGlance } from "../monitor/runtime";
 import { terminalPart } from "../parts";
 import type { FilePageActions } from "./actions";
 import { FilePage } from "./FilePage";
@@ -60,40 +57,19 @@ function TerminalPage({
   onEnded,
 }: Extract<Props, { kind: "terminal" }>) {
   const { t } = useTranslation();
-  const { fileTitle, monitor } = useAppSettings();
-  const glance = useMonitorGlance(session.id);
-  const agent = monitor.enabled && isAgent(glance);
-  const agentSummary = placement === "canvas" && compact && agent;
+  const { fileTitle } = useAppSettings();
   const terminalBody = useRef<HTMLDivElement>(null);
-  const focused = useRef(false);
-  const previousView = useRef({ agentSummary, compact });
+  const previousCompact = useRef(compact);
   useLayoutEffect(() => {
-    const page = terminalBody.current?.closest(".page");
-    const trackFocus = (event: Event) => {
-      focused.current = event.target instanceof Node && Boolean(page?.contains(event.target));
-    };
-    focused.current = Boolean(page?.contains(document.activeElement));
-    document.addEventListener("focusin", trackFocus);
-    document.addEventListener("pointerdown", trackFocus, true);
-    return () => {
-      document.removeEventListener("focusin", trackFocus);
-      document.removeEventListener("pointerdown", trackFocus, true);
-    };
-  }, []);
-  useLayoutEffect(() => {
-    const previous = previousView.current;
-    previousView.current = { agentSummary, compact };
+    const body = terminalBody.current;
     if (
-      !focused.current ||
-      (previous.agentSummary === agentSummary && previous.compact === compact)
-    )
-      return;
-    // Remember focus before the old view is hidden or removed; idle cards never take it.
-    terminalBody.current
-      ?.closest(".page")
-      ?.querySelector<HTMLElement>(agentSummary ? ".page-agent button" : ".xterm-helper-textarea")
-      ?.focus({ preventScroll: true });
-  }, [agentSummary, compact]);
+      previousCompact.current !== compact &&
+      body?.closest(".page")?.contains(document.activeElement)
+    ) {
+      body.querySelector<HTMLElement>(".xterm-helper-textarea")?.focus({ preventScroll: true });
+    }
+    previousCompact.current = compact;
+  }, [compact]);
   const Terminal = terminalPart.use(true);
   const name = fileTitle === "path" ? displayPath(session.cwd) : session.branch;
   return (
@@ -110,39 +86,22 @@ function TerminalPage({
       compact={compact}
       tools={<PageTools name={name} placement={placement} controls={controls} />}
     >
-      <div className="page-terminal-content">
-        {agentSummary && (
-          <div className="page-agent nodrag nopan nowheel">
-            <MonitorBadge id={session.id} workers={false} />
-          </div>
+      <div ref={terminalBody} className="cli-page__terminal nodrag nopan nowheel">
+        {Terminal ? (
+          <Terminal
+            session={session}
+            shown={shown}
+            compact={compact}
+            viewer={viewer}
+            resize={resize}
+            scale={scale}
+            onEnded={onEnded}
+            background={placement === "sidebar" || bare ? "default" : "paper"}
+          />
+        ) : (
+          <p className="file-preview__message">{t("filePreview.loading")}</p>
         )}
-        <div
-          ref={terminalBody}
-          className="cli-page__terminal nodrag nopan nowheel"
-          aria-hidden={agentSummary || undefined}
-          inert={agentSummary}
-        >
-          {Terminal ? (
-            <Terminal
-              session={session}
-              shown={shown}
-              compact={compact}
-              viewer={viewer}
-              resize={resize}
-              scale={scale}
-              onEnded={onEnded}
-              background={placement === "sidebar" || bare ? "default" : "paper"}
-            />
-          ) : (
-            <p className="file-preview__message">{t("filePreview.loading")}</p>
-          )}
-        </div>
       </div>
-      {placement === "canvas" && agent && (
-        <div className="page-agent-workers">
-          <MonitorAgents id={session.id} />
-        </div>
-      )}
     </Page>
   );
 }

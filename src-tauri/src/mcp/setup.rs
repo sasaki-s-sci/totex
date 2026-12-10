@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use totex_host::{host::Host, remote::quote, wsl};
+use totex_host::{host::Host, wsl};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -17,7 +17,6 @@ pub struct Commands {
     pub codex: String,
     pub claude: &'static str,
     pub opencode: &'static str,
-    pub opencode_v1: String,
 }
 
 fn app_executable() -> Result<PathBuf, String> {
@@ -31,7 +30,7 @@ fn app_executable() -> Result<PathBuf, String> {
     std::env::current_exe().map_err(|error| error.to_string())
 }
 
-pub(super) fn terminal_executable(host: &Host) -> Result<String, String> {
+fn terminal_executable(host: &Host) -> Result<String, String> {
     let executable = app_executable()?;
     let executable = executable
         .to_str()
@@ -73,10 +72,9 @@ pub fn prepare(cwd: &str) -> Result<Prepared, String> {
     let home = host
         .home()
         .ok_or("The terminal's home directory is unavailable.")?;
-    let commands = commands(&host, &executable)?;
     remember(&host, &home, &executable)?;
     Ok(Prepared {
-        commands,
+        commands: commands(&host),
         environment,
         plugin_url: "https://github.com/sasaki-s-sci/totex/tree/main/plugins/totex",
     })
@@ -86,40 +84,59 @@ pub fn prepare(cwd: &str) -> Result<Prepared, String> {
 // Credentials and agent configuration never enter this file.
 fn remember(host: &Host, home: &Path, executable: &str) -> Result<(), String> {
     let path = host.join(home, ".totex/agent-executable");
-    let before = super::register::read(host, &path)?;
-    if before.as_deref() != Some(executable) {
-        super::register::atomic(host, &path, executable, before.as_deref())?;
-    }
-    Ok(())
-}
-
-fn commands(host: &Host, executable: &str) -> Result<Commands, String> {
     let absolute = match host {
-        Host::Local => Path::new(executable).is_absolute(),
         Host::Wsl(_) => executable.starts_with('/'),
+        Host::Local => Path::new(executable).is_absolute(),
         Host::Ssh(_) => false,
     };
     if !absolute || executable.contains(['\0', '\n', '\r']) {
         return Err("The totex executable path must be absolute and on one line.".into());
     }
-    let opencode_v1 = match host {
-        Host::Wsl(distro) => {
-            if distro.is_empty() || distro.contains(['\0', '\n', '\r']) {
-                return Err("Invalid WSL executable or distribution.".into());
-            }
-            format!(
-                "{} --register-agent-status opencode --wsl {} --home \"${{XDG_CONFIG_HOME:-$HOME/.config}}/opencode\"",
-                quote(executable),
-                quote(distro)
-            )
+    let before = read_locator(host, &path)?;
+    if before.as_deref() == Some(executable) {
+        return Ok(());
+    }
+    let parent = host
+        .parent(&path)
+        .ok_or("The settings path has no parent directory.")?;
+    host.create_dir_all(&parent)?;
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|error| error.to_string())?
+        .as_nanos();
+    let staging = host.join(
+        &parent,
+        &format!(".totex-locator-{}-{nonce}", std::process::id()),
+    );
+    host.create_private_dir(&staging)?;
+    let writing = host.join(&staging, "agent-executable");
+    let result = (|| {
+        host.write_new(&writing, executable.as_bytes())?;
+        host.set_mode(&writing, 0o600)?;
+        if read_locator(host, &path)? != before {
+            return Err("The totex executable path changed during setup. Try again.".into());
         }
-        Host::Local if cfg!(windows) => format!(
-            "& '{}' --register-agent-status opencode | Out-Host",
-            executable.replace('\'', "''")
-        ),
-        Host::Local => format!("{} --register-agent-status opencode", quote(executable)),
-        Host::Ssh(_) => return Err("MCP requires a local or WSL terminal.".into()),
-    };
+        host.rename(&writing, &path)
+    })();
+    host.remove_all(&staging);
+    result
+}
+
+fn read_locator(host: &Host, path: &Path) -> Result<Option<String>, String> {
+    const LIMIT: u64 = 1024 * 1024;
+    if !host.exists(path) {
+        return Ok(None);
+    }
+    let (bytes, length) = host.read_head(path, LIMIT)?;
+    if length > LIMIT {
+        return Err("The totex executable path file exceeds 1 MiB.".into());
+    }
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|_| "The totex executable path file is not valid UTF-8.".into())
+}
+
+fn commands(host: &Host) -> Commands {
     let install_codex =
         "codex plugin marketplace add sasaki-s-sci/totex && codex plugin add totex@totex";
     let codex = if matches!(host, Host::Local) && cfg!(windows) {
@@ -128,12 +145,11 @@ fn commands(host: &Host, executable: &str) -> Result<Commands, String> {
     } else {
         install_codex.to_owned()
     };
-    Ok(Commands {
+    Commands {
         codex,
         claude: "claude plugin install totex --marketplace sasaki-s-sci/totex",
         opencode: r#"opencode plugin add "github:sasaki-s-sci/totex#main::path:plugins/totex""#,
-        opencode_v1,
-    })
+    }
 }
 
 #[cfg(test)]

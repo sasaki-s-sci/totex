@@ -5,17 +5,8 @@ use tauri::{AppHandle, Runtime};
 
 mod opencode;
 mod probe;
-mod register;
 mod setup;
-mod status;
 mod stdio;
-
-pub fn agent_hook(args: &[String]) -> Result<(), String> {
-    status::hook(args)
-}
-pub fn register_agent_status(args: &[String]) -> Result<(), String> {
-    status::register(args)
-}
 
 pub fn mcp_stdio(args: &[String]) -> Result<(), String> {
     stdio::run(args)
@@ -24,17 +15,6 @@ pub fn mcp_stdio(args: &[String]) -> Result<(), String> {
 pub fn opencode_bind() -> Result<(), String> {
     opencode::run()
 }
-
-pub fn register_codex(args: &[String]) -> Result<(), String> {
-    register::run(args)
-}
-
-pub use totex_services::door::Reported;
-
-/// Carries what a session says it is doing, and its going away again. Sent
-/// whether or not a terminal is being drawn for it: the panel is only one of the
-/// places what is happening in there can be seen.
-pub const REPORT_EVENT: &str = "mcp:report";
 
 /// The port the server is on, or nothing when it is not standing.
 #[tauri::command(async)]
@@ -63,12 +43,6 @@ pub fn mcp_serve<R: Runtime>(app: AppHandle<R>) -> Result<u16, String> {
 #[tauri::command(async)]
 pub fn mcp_stop<R: Runtime>(app: AppHandle<R>) {
     crate::persistent::services(&app).door.unserve();
-}
-
-/// Everything being worked on right now.
-#[tauri::command(async)]
-pub fn mcp_reports<R: Runtime>(app: AppHandle<R>) -> Vec<Reported> {
-    crate::persistent::services(&app).door.reports()
 }
 
 #[tauri::command(async)]

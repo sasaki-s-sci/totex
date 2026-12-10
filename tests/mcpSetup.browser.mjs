@@ -16,16 +16,12 @@ async function installSetupNative(page) {
     const pluginUrl = "https://github.com/sasaki-s-sci/totex/tree/main/plugins/totex";
     const replies = {
       [local]: {
-        commands: { ...plugins, opencodeV1: "'/opt/totex' --register-agent-status opencode" },
+        commands: { ...plugins },
         pluginUrl,
         environment: "Linux",
       },
       [wsl]: {
-        commands: {
-          ...plugins,
-          opencodeV1:
-            "'/mnt/c/Program Files/totex/totex.exe' --register-agent-status opencode --wsl Ubuntu --home /home/dev/.config/opencode",
-        },
+        commands: { ...plugins },
         pluginUrl,
         environment: "WSL · Ubuntu",
       },
@@ -116,8 +112,6 @@ async function installSetupNative(page) {
         if (
           [
             "canvas_read",
-            "pty_doing",
-            "pty_standing",
             "list_roots",
             "describe_folders",
             "git_readings",
@@ -305,7 +299,6 @@ export async function verifyMcpSetup(page, base = "http://127.0.0.1:18422") {
       window.mcpSetupFixture.copied.length = 0;
     });
     assert.equal(await page.evaluate(() => window.mcpSetupFixture.port), 26374);
-    assert.equal(await panel.getByText(/These commands also register status hooks/).count(), 0);
     await page.setViewportSize({ width: 720, height: 1000 });
     for (const agent of ["Codex", "Claude Code", "OpenCode"]) await verifyCommandRow(panel, agent);
     const copyCodex = panel.getByRole("button", { name: "Copy Codex command", exact: true });
@@ -411,30 +404,24 @@ export async function verifyMcpSetup(page, base = "http://127.0.0.1:18422") {
     await switchTerminal(page, 1, "mcp-local");
     assert.equal(await enabledCheckbox(page).isChecked(), false, "OFF applies to every folder");
     assert.equal(await commandBox(page).count(), 0);
-    const oldSteps = [
-      "'/opt/totex  preview/totex' --register-agent-status claude",
-      "claude mcp remove --scope user totex",
-    ];
+    const steps = replies.local.commands.codex.split(" && ");
     await page.evaluate((steps) => {
       const fixture = window.mcpSetupFixture;
       fixture.modes[fixture.local] = "ready";
       delete fixture.replies[fixture.local].pluginUrl;
-      fixture.replies[fixture.local].commands.claude = steps.join("\r\n");
-    }, oldSteps);
+      fixture.replies[fixture.local].commands.codex = steps.join("\r\n");
+    }, steps);
     await enabledCheckbox(page).check();
     await savedEnabled(page, true);
-    await assertCommand(page, replies.local.commands.codex);
-    const oldClaude = panel.getByRole("group", { name: "Claude Code", exact: true });
-    assert.equal(await oldClaude.getByRole("link").count(), 0);
+    await assertCommand(page, steps.join("; "));
+    const codexGroup = panel.getByRole("group", { name: "Codex", exact: true });
+    assert.equal(await codexGroup.getByRole("link").count(), 0);
     assert.equal(
-      await oldClaude.getByLabel("Claude Code MCP registration command").innerText(),
-      oldSteps.join("; "),
+      await codexGroup.getByLabel("Codex MCP registration command").innerText(),
+      steps.join("; "),
     );
-    await oldClaude.getByRole("button", { name: "Copy Claude Code command" }).click();
-    assert.equal(
-      await page.evaluate(() => window.mcpSetupFixture.copied.at(-1)),
-      oldSteps.join("; "),
-    );
+    await codexGroup.getByRole("button", { name: "Copy Codex command" }).click();
+    assert.equal(await page.evaluate(() => window.mcpSetupFixture.copied.at(-1)), steps.join("; "));
 
     const state = await page.evaluate(async () => {
       const fixture = window.mcpSetupFixture;

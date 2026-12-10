@@ -1,10 +1,9 @@
 {
   "name": "totex",
-  "version": "1.0.0",
-  "description": "Show and update the workspace canvas and terminal status in totex.",
+  "version": "1.0.1",
+  "description": "Connect Codex to the totex canvas and terminal tools.",
   "author": { "name": "sasaki-s-sci" },
   "repository": "https://github.com/sasaki-s-sci/totex",
-  "hooks": "./hooks/codex.json",
   "mcpServers": {
     "totex": {
       "command": "node",

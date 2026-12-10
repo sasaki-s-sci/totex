@@ -6,7 +6,7 @@ use std::net::{Shutdown, TcpStream};
 use serde::Deserialize;
 use totex_host::sync::lock;
 
-use super::{Door, http::Request, report};
+use super::{Door, address, http::Request};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -48,7 +48,7 @@ pub(super) struct Clients {
 }
 
 impl Clients {
-    pub fn resolve(&self, session: &str) -> Result<(&str, &str), &'static str> {
+    pub fn resolve(&self, session: &str) -> Result<&str, &'static str> {
         let mut matching = self.live.values().filter(|client| {
             client.view.root.as_deref() == Some(session) || client.view.family.contains(session)
         });
@@ -76,7 +76,7 @@ impl Clients {
                 "This OpenCode session is visible in multiple terminals. Keep it open in one to use totex tools.",
             );
         }
-        Ok((&first.terminal, root))
+        Ok(&first.terminal)
     }
 
     pub fn close(&mut self, terminal: Option<&str>) {
@@ -125,7 +125,7 @@ impl<'a> Connection<'a> {
             .target
             .strip_prefix("/s/")
             .and_then(|s| s.strip_suffix("/opencode-bind"))
-            .and_then(|token| report::session_of(self.door, token))
+            .and_then(|token| address::session_of(self.door, token))
             .ok_or("404 Not Found")?;
         let view = View::parse(&request.body).ok_or("400 Bad Request")?;
         let mut clients = lock(&self.door.opencode);
@@ -149,18 +149,12 @@ impl<'a> Connection<'a> {
             );
             self.key = Some(key);
         }
-        drop(clients);
-        clear_stale_status(self.door);
         Ok(())
     }
 
     fn release(&mut self) {
-        if self
-            .key
-            .take()
-            .is_some_and(|key| lock(&self.door.opencode).live.remove(&key).is_some())
-        {
-            clear_stale_status(self.door);
+        if let Some(key) = self.key.take() {
+            lock(&self.door.opencode).live.remove(&key);
         }
     }
 }
@@ -170,25 +164,6 @@ impl Drop for Connection<'_> {
         if self.key.is_some() {
             let _event = lock(&self.door.events);
             self.release();
-        }
-    }
-}
-
-fn clear_stale_status(door: &Door) {
-    let clients = lock(&door.opencode);
-    let stale: Vec<_> = door
-        .said()
-        .iter()
-        .filter_map(|(terminal, report)| {
-            let state = report.cli.as_ref().filter(|state| state.bound)?;
-            (clients.resolve(&state.session_id) != Ok((terminal, &state.session_id)))
-                .then(|| terminal.clone())
-        })
-        .collect();
-    drop(clients);
-    for terminal in stale {
-        if let Err(error) = report::update(door, &terminal, |report| report.cli = None) {
-            eprintln!("Could not clear the closed OpenCode session status: {error}");
         }
     }
 }

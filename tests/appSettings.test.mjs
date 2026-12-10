@@ -17,7 +17,6 @@ test("migrates the user preferences that survive, reading the reading size", () 
   assert.deepEqual(
     legacySettings((key) => values.get(key) ?? null),
     {
-      monitor: DEFAULT_SETTINGS.monitor,
       theme: "dark",
       appearance: { colors: "classic", style: "default", effects: "none" },
       language: "ja",
@@ -54,11 +53,9 @@ test("missing and invalid legacy preferences fall back to valid defaults", () =>
 });
 
 test("partial JSON uses defaults independently of migrated local preferences", () => {
-  const settings = settingsFrom({ fileTitle: "path", monitor: { text: "none" } });
+  const settings = settingsFrom({ fileTitle: "path" });
   assert.equal(settings.theme, "system");
   assert.equal(settings.fileTitle, "path");
-  assert.equal(settings.monitor.text, "none");
-  assert.equal(settingsFrom({ monitor: { text: "llm" } }).monitor.text, "agent");
 });
 
 test("canvas MCP is enabled for new settings and preserves an explicit opt-out", () => {
@@ -79,20 +76,9 @@ test("a partial appearance keeps the other layers at their defaults", () => {
   });
 });
 
-test("monitor feature patches preserve independent defaults", () => {
-  const settings = settingsFrom({
-    monitor: { enabled: true, features: { estimate: true, agents: false } },
-  });
-  assert.equal(settings.monitor.enabled, true);
-  assert.equal(settings.monitor.features.status, true);
-  assert.equal(settings.monitor.features.estimate, true);
-  assert.equal(settings.monitor.features.agents, false);
-  assert.equal(DEFAULT_SETTINGS.monitor.enabled, false);
-  assert.equal(DEFAULT_SETTINGS.monitor.features.agents, true);
-});
-
 test("retired preferences do not enter runtime settings", () => {
   const removed = {
+    monitor: { enabled: true },
     resume: { crash: "auto" },
     walkWrap: false,
     layout: "canvas",

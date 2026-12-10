@@ -194,12 +194,11 @@ version = "1.0.0"
     def test_application_services_are_program_patches(self):
         paths = [
             "src-tauri/services/src/door/rpc.rs",
-            "src-tauri/services/src/door/agent.rs",
+            "src-tauri/services/src/door/binding.rs",
             "src-tauri/services/src/door/canvas.rs",
-            "src-tauri/services/src/monitor/mod.rs",
+            "src-tauri/services/src/door/instructions.md",
             "src-tauri/services/src/session/command.rs",
             "src-tauri/services/src/update.rs",
-            "src-tauri/services/src/monitor/prompt.md",
             "src-tauri/services/Cargo.toml",
         ]
         for path in paths:
@@ -314,7 +313,7 @@ version = "1.0.0"
             "src-tauri/persistent/tests/reach.rs",
             "src-tauri/persistent/src/session/tests/mod.rs",
             "src-tauri/host/src/fs_browse/tests/operate.rs",
-            "src-tauri/src/ask/tests.rs",
+            "src-tauri/src/page_status/tests.rs",
             "setup/src/main.rs",
             ".github/workflows/release.yml",
         ):

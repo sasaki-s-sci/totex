@@ -133,8 +133,6 @@ async function openPlaces(page, base, query = "") {
         if (
           [
             "canvas_read",
-            "pty_doing",
-            "pty_standing",
             "list_roots",
             "describe_folders",
             "update_standing",
@@ -232,7 +230,6 @@ export async function verifyPlaces(page, base = "http://127.0.0.1:18422") {
     0,
     "Closing a pane belongs in its context menu",
   );
-  assert.equal(await sidebar.getByRole("button", { name: /^Agents report from / }).count(), 0);
   assert.equal(
     await page.evaluate(() => window.placeCalls.filter(({ cmd }) => cmd === "pty_close").length),
     0,

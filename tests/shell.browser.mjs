@@ -94,9 +94,10 @@ export async function verifyShell(
         if (cmd === "mcp_setup")
           return {
             commands: {
-              codex: "'/home/a/Applications/totex/bin/totex' --register-codex-mcp",
-              claude: "claude mcp add --scope user totex -- /test/totex --mcp-stdio",
-              opencode: "opencode mcp add totex -- /test/totex --mcp-stdio",
+              codex:
+                "codex plugin marketplace add sasaki-s-sci/totex && codex plugin add totex@totex",
+              claude: "claude plugin install totex --marketplace sasaki-s-sci/totex",
+              opencode: 'opencode plugin add "github:sasaki-s-sci/totex#main::path:plugins/totex"',
             },
             environment: "Linux",
           };
@@ -140,7 +141,7 @@ export async function verifyShell(
           canvases.set(args.id, next);
           return structuredClone(next);
         }
-        if (["pty_doing", "list_roots", "describe_folders"].includes(cmd)) return [];
+        if (["list_roots", "describe_folders"].includes(cmd)) return [];
         if (cmd === "update_standing")
           return ["persistent", "ephemeral"].map((layer) => ({
             layer,

@@ -1,5 +1,4 @@
 mod app_settings;
-mod ask;
 mod canvas_browser;
 mod clipboard;
 mod derived;
@@ -9,7 +8,6 @@ pub mod fs_browse;
 mod fs_watch;
 mod git;
 mod mcp;
-mod monitor;
 mod page_status;
 mod persistent;
 mod pty;
@@ -23,7 +21,7 @@ mod usage;
 #[cfg(windows)]
 mod windows_drop;
 
-pub use mcp::{agent_hook, mcp_stdio, opencode_bind, register_agent_status, register_codex};
+pub use mcp::{mcp_stdio, opencode_bind};
 
 /// The machine, as the app knows it.
 ///
@@ -229,15 +227,7 @@ pub fn run() {
         .manage(git::WatchState::default())
         .manage(git::SessionState::default())
         .manage(git::ListState::default())
-        .manage(ask::watch::AskState::default())
         .manage(usage::UsageState::default())
-        // What the sessions say is read for what each is doing, and the
-        // reading is registered here rather than built into the sessions
-        // themselves — see `derived` for why the two are kept apart, and
-        // `persistent` for the whole of what joins them. The reading first and the
-        // pages second, so that a run of output has been read before it is
-        // drawn; and then the sessions already running are read, because a
-        // window that has just come up is standing in front of them.
         .setup(|app| {
             // Clipboard permission is a builder option, so create the configured window here.
             let window =
@@ -248,9 +238,7 @@ pub fn run() {
             let _window = window.build()?;
             #[cfg(windows)]
             windows_drop::listen(&_window)?;
-            ask::watch::attend(app.handle());
             persistent::deliver(app.handle());
-            ask::watch::rederive(app.handle());
             Ok(())
         })
         // A card torn off the window stands in a window of its own -- see
@@ -348,14 +336,11 @@ pub fn run() {
             pty::pty_write,
             pty::pty_resize,
             pty::pty_close,
-            ask::watch::pty_doing,
-            ask::watch::pty_standing,
             usage::terminal_usage,
             mcp::mcp_serving,
             mcp::mcp_setup,
             mcp::mcp_serve,
             mcp::mcp_stop,
-            mcp::mcp_reports,
             mcp::canvas_read,
             mcp::canvas_open,
             mcp::canvas_close,
@@ -364,11 +349,6 @@ pub fn run() {
             canvas_browser::html::html_preview_open,
             canvas_browser::html::html_preview_close,
             page_status::canvas_page_status,
-            monitor::monitor_configure,
-            monitor::monitor_snapshots,
-            monitor::monitor_refresh,
-            monitor::monitor_agents,
-            monitor::monitor_models,
             persistent::persistent_get,
             persistent::persistent_put,
             persistent::persistent_restart,

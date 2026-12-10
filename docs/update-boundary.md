@@ -42,8 +42,8 @@ import them. The host crate retains the home-directory helper and machine
 primitives used for starting and maintaining local, WSL and SSH sessions.
 Keep new window-only behavior out of that shared crate.
 
-The persistent service still owns PTYs, its wire protocol, retained output,
-session monitoring and its own installation/restart operations. Changes there
+The persistent service owns PTYs, their retained output, its wire protocol,
+and its own installation and restart operations. Changes there
 or in its shared machine primitives require a minor release because leaving the
 old service running would leave the old implementation active. Do not exempt
 individual shared files from the release check to force a patch classification.

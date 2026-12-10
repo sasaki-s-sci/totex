@@ -2,12 +2,13 @@
 
 use serde_json::json;
 
-use super::{addressed, held, post, reported, session};
+use super::held;
+#[cfg(unix)]
+use super::{addressed, metadata, post, session};
 
 #[cfg(unix)]
 #[test]
-fn replacing_services_keeps_the_pty_credentials_canvas_and_pending_permissions() {
-    use crate::door::agent::Status;
+fn replacing_services_keeps_the_pty_credentials_canvas_and_terminal_metadata() {
     use totex_host::sync::lock;
 
     let home = crate::tests::TempDir::new("replacement");
@@ -35,11 +36,13 @@ fn replacing_services_keeps_the_pty_credentials_canvas_and_pending_permissions()
         )
         .unwrap();
     super::super::terminal::call(&first.door, "kept", &json!({"title":"Keep this task"})).unwrap();
-    for request in ["one", "two"] {
-        assert!(post(&format!("{address}/status/claude"), &json!({
-            "session_id":"conversation", "hook_event_name":"PermissionRequest", "tool_use_id":request
-        })).0.contains("200"));
-    }
+    // The previous release stored sidebar and hook data alongside the MCP fields.
+    let key = super::super::terminal::STORAGE_KEY;
+    let mut stored: serde_json::Value = first.sessions.memory(key).unwrap();
+    stored["kept"]["cli"] = json!({"bound":true});
+    stored["kept"]["doing"] = json!("Previous sidebar text");
+    stored["kept"]["steps"] = json!([]);
+    first.sessions.remember(key, &stored).unwrap();
     first.stop();
     drop(first);
 
@@ -48,6 +51,11 @@ fn replacing_services_keeps_the_pty_credentials_canvas_and_pending_permissions()
     ))
     .unwrap();
     assert_eq!(next.door.serve().unwrap(), port);
+    let stored: serde_json::Value = next.sessions.memory(key).unwrap();
+    assert_eq!(
+        stored["kept"],
+        json!({"title":"Keep this task","status":"unknown"})
+    );
     assert_eq!(next.sessions.running()[0].pid, pid);
     assert_eq!(addressed(&next.door, "kept", "/tmp").unwrap(), address);
     let restored = next.door.canvas("kept");
@@ -60,18 +68,9 @@ fn replacing_services_keeps_the_pty_credentials_canvas_and_pending_permissions()
         "kept"
     );
     assert_eq!(
-        reported(&next.door, "kept").unwrap().title,
+        metadata(&next.door, "kept").unwrap().title,
         "Keep this task"
     );
-    for (request, expected) in [("one", Status::Permission), ("two", Status::Running)] {
-        assert!(post(&format!("{address}/status/claude"), &json!({
-            "session_id":"conversation", "hook_event_name":"PostToolUse", "tool_use_id":request
-        })).0.contains("200"));
-        assert_eq!(
-            reported(&next.door, "kept").unwrap().cli.unwrap().status,
-            expected
-        );
-    }
     next.sessions
         .write("kept", "printf 'still-%s\\n' alive\n")
         .unwrap();
@@ -93,7 +92,6 @@ fn replacing_services_keeps_the_pty_credentials_canvas_and_pending_permissions()
         !totex_persistent::wire::ANSWERS
             .iter()
             .any(|command| command.starts_with("canvas_")
-                || command.starts_with("monitor_")
                 || command.starts_with("door_")
                 || *command == "take_program")
     );
@@ -126,15 +124,15 @@ fn switching_the_server_off_and_on_leaves_the_addresses_where_they_were() {
     );
 
     let (status, called) = post(
-        &before,
+        &format!("{before}/terminal"),
         &json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
-            "name":"report","arguments":{"doing":"still here"},
+            "name":"terminal","arguments":{"title":"still here"},
         }}),
     );
     assert_eq!(status, "HTTP/1.1 200 OK");
     assert!(called["result"]["isError"].is_null());
     assert_eq!(
-        reported(&held.door, id).map(|said| said.doing),
+        metadata(&held.door, id).map(|said| said.title),
         Some("still here".to_string())
     );
 
@@ -174,7 +172,7 @@ fn state_recovery_prunes_ended_terminals_and_preserves_multiple_large_canvases()
     first.sessions.close("ended-during-restart");
     drop(first);
     let next = crate::Services::new(link).unwrap();
-    assert!(next.door.reports().is_empty());
+    assert!(totex_host::sync::lock(&next.door.metadata).is_empty());
     assert!(!totex_host::sync::lock(&next.door.tokens).contains_key("ended-during-restart"));
     assert_eq!(next.door.canvases().len(), 8);
     for canvas in next.door.canvases() {

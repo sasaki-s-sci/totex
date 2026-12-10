@@ -6,7 +6,6 @@
     "src-tauri/services/src"
   ],
   "files": [
-    "plugins/totex/opencode-v1.js",
     "src/shell/main.ts",
     "src/shell/protocol.ts",
     "index.html",

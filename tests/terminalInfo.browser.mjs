@@ -24,10 +24,5 @@ export async function verifyTerminalInfo(page, base = "http://127.0.0.1:18426") 
   await hide.waitFor();
   for (const name of ["Minimise", "Maximise", "Close"])
     await page.getByRole("button", { name, exact: true }).waitFor();
-  assert.equal(
-    await page.evaluate(() => window.pageCalls.some(({ cmd }) => cmd === "mcp_reports")),
-    false,
-    "The header does not poll terminal reports",
-  );
   return { emptyHeader: true, sidebarControls: true, windowControls: true };
 }

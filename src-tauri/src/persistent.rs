@@ -13,9 +13,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use totex_persistent::session::Event;
 use totex_persistent::talk::Link;
-use totex_services::door::Reported;
 
-use crate::mcp::REPORT_EVENT;
 use crate::pty::{DATA_EVENT, EXIT_EVENT, Said};
 
 /// The name of the program, as cargo leaves it.
@@ -152,11 +150,7 @@ fn held_at(home: &Path, version: &str) -> Option<PathBuf> {
         .find(|program| program.is_file())
 }
 
-/// Joins the link to the pages: what the sessions say and what the agents in
-/// them report are sent on to the window as they arrive.
-///
-/// Registered after everything in this program that follows the sessions, so
-/// that a reading of a run of output has been taken before the run is drawn.
+/// Forwards terminal output and exits to the window.
 /// Registered again on every link -- see [`persistent_restart`] -- because a
 /// follower belongs to the link it was given to.
 pub fn deliver<R: Runtime>(app: &AppHandle<R>) {
@@ -179,13 +173,6 @@ pub fn deliver<R: Runtime>(app: &AppHandle<R>) {
         }
         Event::Opened { .. } | Event::Resized { .. } => {}
     }));
-
-    let reporting = app.clone();
-    services(app)
-        .door
-        .follow(Arc::new(move |reported: &Reported| {
-            let _ = reporting.emit(REPORT_EVENT, reported.clone());
-        }));
 }
 
 /// The link, for the commands that forward through it.

@@ -5,6 +5,7 @@
 
 .cli-page__terminal {
   position: relative;
+  min-width: 0;
   min-height: 0;
   flex: 1;
   overflow: hidden;
