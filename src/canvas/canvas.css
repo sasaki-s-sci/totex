@@ -136,7 +136,7 @@ main.terminal-canvases {
   outline-offset: -2px;
   z-index: 1;
 }
-.canvas-pane[data-terminal-owned]::before {
+.session-canvas[data-selecting] > .canvas-pane[data-terminal-owned]::before {
   content: "";
   position: absolute;
   inset: 0 auto auto 0;

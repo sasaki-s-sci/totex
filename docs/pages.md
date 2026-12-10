@@ -41,8 +41,8 @@ Its sibling pane or sibling group fills the removed branch; other branches stay
 in place. The canvas animates the expansion for 300ms, or apply it
 immediately when reduced motion is enabled. Live content remains mounted.
 
-Cards inserted by the selected terminal have blue edges in the canvas. Switching
-terminals changes only the color, retaining layout and live content. The service
+While Ctrl+Tab is held, a short accent mark identifies panes inserted by the
+selected terminal. Switching terminals preserves layout and live content. The service
 assigns each new pane's `terminalId` from the authenticated writing terminal and
 keeps it through later edits and rearrangements. Supplied attribution cannot
 replace the stored owner. Old cards with no recorded owner remain neutral.

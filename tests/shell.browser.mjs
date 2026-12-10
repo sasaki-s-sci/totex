@@ -504,6 +504,8 @@ export async function verifySettingsUpdates(page, base = "http://127.0.0.1:18422
   assert.equal(await status.count(), 0, "An up-to-date installation has no status message");
   assert.ok(await section.getByRole("button", { name: "patch", exact: true }).isDisabled());
   await page.keyboard.press("Escape");
+  assert.equal(await section.getByText("1.2.3", { exact: true }).count(), 1);
+  assert.ok(await picker.getByText("1.2.3", { exact: true }).isVisible());
 
   await configure({ currentOnly: false });
   await toggle.click();
@@ -535,7 +537,17 @@ export async function verifySettingsUpdates(page, base = "http://127.0.0.1:18422
   await choose(/1\.3\.0.*Latest/);
   await choose("1.3.0");
   await picker.getByText("1.3.0", { exact: true }).waitFor();
-  assert.ok(await section.getByText("1.2.3", { exact: true }).isVisible());
+  assert.equal(await section.getByText("1.2.3", { exact: true }).count(), 0);
+  const centres = await section.locator("p, button").evaluateAll((items) =>
+    items.map((item) => {
+      const { top, height } = item.getBoundingClientRect();
+      return top + height / 2;
+    }),
+  );
+  assert.ok(
+    Math.max(...centres) - Math.min(...centres) < 1,
+    "The label, actions and picker share a row",
+  );
   const minor = section.getByRole("button", { name: "minor 1.3.0", exact: true });
   assert.match(await minor.getAttribute("title"), /Running terminals will close/);
   await minor.click();

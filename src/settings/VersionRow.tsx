@@ -35,6 +35,7 @@ function VersionSelect({
     <Picker
       label={t("update.pin")}
       value={picked}
+      displayValue={picked === LATEST && !latest ? read.at : undefined}
       disabled={disabled}
       onOpen={askChoices}
       options={[
@@ -67,7 +68,14 @@ export function VersionRow({
   return (
     <Stack
       direction="row"
-      sx={{ alignItems: "center", justifyContent: "flex-end", gap: 1, flexWrap: "wrap" }}
+      sx={{
+        ml: "auto",
+        minWidth: 0,
+        alignItems: "center",
+        justifyContent: "flex-end",
+        gap: 0.5,
+        "& > .MuiButton-root": { minWidth: 0, flexShrink: 1 },
+      }}
     >
       {children}
       <VersionSelect read={read} disabled={disabled} onChange={onChange} />

@@ -1,7 +1,7 @@
-import { Stack, Typography } from "@mui/material";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import { Box, Stack, Tooltip, Typography } from "@mui/material";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { version as buildVersion } from "../../package.json";
 import { ephemeralIdentity } from "../ephemeral/runtime";
 import {
   askChoices,
@@ -13,7 +13,7 @@ import {
   type UpdateState,
   useUpdate,
 } from "../lib/update";
-import { PageButton, Row } from "./Row";
+import { PageButton, ROW_HEIGHT } from "./Row";
 import { VersionRow } from "./VersionRow";
 
 type Cost = "patch" | "minor";
@@ -57,7 +57,12 @@ function ApplyVersion({
         if (target) void take(layer, target.version);
       }}
     >
-      {label}
+      <Box
+        component="span"
+        sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+      >
+        {label}
+      </Box>
     </PageButton>
   );
 }
@@ -69,7 +74,6 @@ export function UpdateRow() {
     void askChoices();
   }, []);
   const read = reading(at);
-  const current = read?.at || ephemeralIdentity().version || buildVersion;
   const busy =
     at.pin === "saving" ||
     Object.values(at.presses).some((press) => press.stage === "taking" || press.stage === "ready");
@@ -78,23 +82,35 @@ export function UpdateRow() {
   else if (at.pin === "failed") status = t("update.pinFailed");
   else if (at.check === "done" && !read?.can) status = t("update.unsupported");
   return (
-    <Stack component="section" aria-label={t("update.version")} sx={{ gap: 0.5 }}>
-      <Row label={t("update.version")}>
-        <Typography variant="body2">{current}</Typography>
-      </Row>
-      {read?.can && (
+    <Stack
+      component="section"
+      aria-label={t("update.version")}
+      direction="row"
+      sx={{ minHeight: ROW_HEIGHT, alignItems: "center", gap: 0.5 }}
+    >
+      <Typography variant="body2" noWrap sx={{ flexShrink: 0 }}>
+        {t("update.version")}
+      </Typography>
+      {status && (
+        <Tooltip title={status}>
+          <Box
+            component="span"
+            role="status"
+            tabIndex={0}
+            sx={{ display: "inline-flex", color: "text.secondary" }}
+          >
+            <InfoOutlinedIcon sx={{ fontSize: 16 }} titleAccess={status} />
+          </Box>
+        </Tooltip>
+      )}
+      {read?.can ? (
         <VersionRow read={read} disabled={busy} onChange={(version) => void declare(version)}>
           <ApplyVersion cost="patch" at={at} read={read} busy={busy} />
           <ApplyVersion cost="minor" at={at} read={read} busy={busy} />
         </VersionRow>
-      )}
-      {status && (
-        <Typography
-          role="status"
-          variant="caption"
-          sx={{ color: "text.secondary", textAlign: "end" }}
-        >
-          {status}
+      ) : (
+        <Typography variant="body2" noWrap sx={{ ml: "auto" }}>
+          {read?.at || ephemeralIdentity().version}
         </Typography>
       )}
     </Stack>

@@ -153,6 +153,19 @@ export async function verifyCanvasOwnership(page, base = baseDefault) {
   assert.equal(await pane("one").getAttribute("data-terminal-owned"), "true");
   assert.equal(await pane("two").getAttribute("data-terminal-owned"), null);
   assert.equal(await pane("legacy").getAttribute("data-terminal-owned"), null);
+  const marker = (id) =>
+    pane(id).evaluate((element) => getComputedStyle(element, "::before").content);
+  assert.equal(await marker("one"), "none", "The idle canvas leaves pane content unmarked");
+  await pane("one").focus();
+  await page.keyboard.down("Control");
+  await page.keyboard.down("Tab");
+  await page.locator(`${canvasSelector}[data-selecting]`).waitFor();
+  assert.equal(await marker("one"), '""');
+  assert.equal(await marker("two"), "none");
+  await page.keyboard.up("Tab");
+  await page.keyboard.up("Control");
+  await page.locator(`${canvasSelector}[data-selecting]`).waitFor({ state: "detached" });
+  assert.equal(await marker("one"), "none", "Releasing the shortcut clears the ownership mark");
   const bounds = await page
     .locator(`${canvasSelector} > [data-canvas-pane]`)
     .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().toJSON()));
@@ -161,6 +174,7 @@ export async function verifyCanvasOwnership(page, base = baseDefault) {
     () => document.querySelector('[data-canvas-pane="two"]')?.dataset.terminalOwned === "true",
   );
   assert.equal(await pane("one").getAttribute("data-terminal-owned"), null);
+  assert.equal(await marker("two"), "none", "Switching terminals keeps the idle canvas unmarked");
   assert.deepEqual(
     await page
       .locator(`${canvasSelector} > [data-canvas-pane]`)
