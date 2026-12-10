@@ -1,6 +1,6 @@
 import { Stack, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
-import { LATEST, type Reading } from "../lib/update";
+import { askChoices, LATEST, type Reading } from "../lib/update";
 import { Picker } from "./Picker";
 
 function Latest({ version }: { version: string | null }) {
@@ -26,7 +26,7 @@ function VersionSelect({
   onChange: (version: string | null) => void;
 }) {
   const { t } = useTranslation();
-  const { can, picked, choices, blocked, latest } = read;
+  const { picked, choices, blocked, latest } = read;
   const held =
     picked !== LATEST && ![...choices, ...blocked].some((choice) => choice.version === picked)
       ? picked
@@ -35,7 +35,8 @@ function VersionSelect({
     <Picker
       label={t("update.pin")}
       value={picked}
-      disabled={disabled || !can || (picked === LATEST && choices.length + blocked.length === 0)}
+      disabled={disabled}
+      onOpen={askChoices}
       options={[
         { value: LATEST, label: <Latest version={latest} /> },
         ...(held ? [{ value: held, label: held, disabled: true }] : []),

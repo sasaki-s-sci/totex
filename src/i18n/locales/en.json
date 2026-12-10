@@ -184,10 +184,7 @@
   "update": {
     "title": "Updates",
     "version": "Version",
-    "check": "Check for updates",
-    "checking": "Checking…",
     "checkFailed": "Couldn’t check for updates. Try again.",
-    "noUpdates": "No newer compatible release found.",
     "unsupported": "Update this installation using its installer or package manager.",
     "latest": "Latest",
     "pin": "Pin the version",
@@ -376,7 +373,6 @@
     "mcp": "Enable MCP for all folders",
     "mcpCommand": "{{agent}} MCP registration command",
     "mcpRepository": "Open the {{agent}} plugin repository",
-    "mcpOpenCodeVersion": "OpenCode version",
     "mcpCopyNamed": "Copy {{agent}} command",
     "mcpCopied": "Copied",
     "mcpCopyFailed": "Could not copy. Select and copy the command.",

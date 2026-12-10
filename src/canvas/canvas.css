@@ -17,7 +17,10 @@ main.terminal-canvases {
   outline: none;
 }
 .session-canvas[hidden] {
-  display: none;
+  /* Keep embedded pages at their real viewport size between tab switches. */
+  display: grid;
+  visibility: hidden;
+  pointer-events: none;
 }
 .canvas-pane {
   position: relative;

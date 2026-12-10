@@ -184,10 +184,7 @@
   "update": {
     "title": "Updates",
     "version": "バージョン",
-    "check": "更新を確認",
-    "checking": "確認中…",
     "checkFailed": "更新を確認できませんでした。もう一度お試しください。",
-    "noUpdates": "この環境に対応する新しいバージョンはありません。",
     "unsupported": "この環境では、インストールに使った方法で更新してください。",
     "latest": "最新版",
     "pin": "バージョンを固定",
@@ -376,7 +373,6 @@
     "mcp": "MCPを有効にする（全フォルダ共通）",
     "mcpCommand": "{{agent}}のMCP登録コマンド",
     "mcpRepository": "{{agent}}連携のリポジトリを開く",
-    "mcpOpenCodeVersion": "OpenCode のバージョン",
     "mcpCopyNamed": "{{agent}}のコマンドをコピー",
     "mcpCopied": "コピーしました",
     "mcpCopyFailed": "コピーできませんでした。コマンドを選択してコピーしてください。",

@@ -138,6 +138,13 @@ export async function verifyWorkspaceAppearance(page, base = "http://127.0.0.1:1
   };
 
   await toggle.click();
+  const style = panel.getByRole("combobox", { name: "Style", exact: true });
+  await style.click();
+  const sharp = front.getByRole("option", { name: "Sharp", exact: true });
+  assert.ok(await sharp.locator("svg").isVisible());
+  await sharp.click();
+  assert.ok(await style.locator("svg").isVisible());
+  await select("Style", "Default");
   await select("Theme", "Dark");
   await toggle.click();
   assert.equal(await shell.evaluate((e) => e.style.colorScheme), "dark");

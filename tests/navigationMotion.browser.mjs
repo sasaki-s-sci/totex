@@ -54,6 +54,25 @@ export async function verifyNavigationMotion(page, base = "http://127.0.0.1:1842
     ["terminal", -1, 0],
   ]);
 
+  const visibleAtCommit = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const incoming = document.querySelector('[data-session-canvas="terminal-two"]');
+        const width = incoming.clientWidth;
+        requestAnimationFrame(() => {
+          document.querySelectorAll('.canvas-tab [role="tab"]')[1].click();
+          queueMicrotask(() => {
+            resolve({
+              keptSize: width > 0 && width === incoming.clientWidth,
+              animating: !incoming.hidden && incoming.getAnimations().length > 0,
+            });
+          });
+        });
+      }),
+  );
+  assert.deepEqual(visibleAtCommit, { keptSize: true, animating: true });
+  await page.getByRole("tab").first().click();
+  await settle();
   await page.emulateMedia({ reducedMotion: "reduce" });
   assert.deepEqual(await move("ArrowRight"), []);
   assert.equal(

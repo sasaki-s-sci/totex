@@ -1,25 +1,14 @@
 import CheckIcon from "@mui/icons-material/Check";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
-import KeyboardArrowRightIcon from "@mui/icons-material/KeyboardArrowRight";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
-import {
-  Alert,
-  Box,
-  Button,
-  ButtonBase,
-  Checkbox,
-  IconButton,
-  Stack,
-  Typography,
-} from "@mui/material";
+import { Alert, Box, Button, Checkbox, IconButton, Stack, Typography } from "@mui/material";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { updateSettings, useAppSettings } from "../lib/appSettings";
 import { copyText } from "../lib/clipboard";
 import { type McpSetup, prepareMcp } from "../lib/mcp";
-import { Picker } from "./Picker";
-import { Row, TICK_SX } from "./Row";
+import { Row, ROW_HEIGHT, TICK_SX } from "./Row";
 
 export function McpRows({ cwd }: { cwd?: string }) {
   const { t } = useTranslation();
@@ -99,112 +88,52 @@ function SetupCommand({ cwd }: { cwd?: string }) {
           name={name}
           command={setup.commands[agent]}
           url={setup.pluginUrl && `${setup.pluginUrl}#${name.toLowerCase().replaceAll(" ", "-")}`}
-          legacyCommand={agent === "opencode" ? setup.commands.opencodeV1 : undefined}
         />
       ))}
     </Box>
   );
 }
 
-function AgentCommand({
-  name,
-  command,
-  url,
-  legacyCommand,
-}: {
-  name: string;
-  command: string;
-  url?: string;
-  legacyCommand?: string;
-}) {
+function AgentCommand({ name, command, url }: { name: string; command: string; url?: string }) {
   const { t } = useTranslation();
-  const contents = useId();
-  const [open, setOpen] = useState(false);
-  const [version, setVersion] = useState(2);
   const [linkFailed, setLinkFailed] = useState(false);
   // Older native releases return one complete shell statement per line.
-  const shown = (version === 1 && legacyCommand ? legacyCommand : command).replace(/\r?\n/g, "; ");
+  const shown = command.replace(/\r?\n/g, "; ");
   const repoLabel = t("canvas.mcpRepository", { agent: name });
   return (
     <Stack
       direction="row"
       role="group"
       aria-label={name}
-      sx={{ minWidth: 0, minHeight: 30, alignItems: "center", gap: 0.5 }}
+      sx={{ minWidth: 0, minHeight: ROW_HEIGHT, alignItems: "center", gap: 0.5 }}
     >
-      <ButtonBase
-        type="button"
-        aria-expanded={open}
-        aria-controls={contents}
-        onClick={() => setOpen(!open)}
-        sx={{
-          flexShrink: 0,
-          gap: 0.25,
-          minHeight: 26,
-          typography: "body2",
-          whiteSpace: "nowrap",
-          "&:focus-visible": { outline: "1px solid var(--mui-palette-primary-main)" },
-        }}
-      >
-        <KeyboardArrowRightIcon
-          sx={{ fontSize: 14, transform: open ? "rotate(90deg)" : undefined }}
-        />
+      <Typography component="span" variant="body2" sx={{ minWidth: "6em", flexShrink: 0 }}>
         {name}
-      </ButtonBase>
-      <Box
-        id={contents}
-        hidden={!open}
-        sx={{
-          "&:not([hidden])": { display: "flex" },
-          alignItems: "center",
-          flex: 1,
-          gap: 0.5,
-          minWidth: 0,
-        }}
-      >
-        {open && (
-          <>
-            {url && (
-              <IconButton
-                component="a"
-                href={url}
-                size="small"
-                aria-label={repoLabel}
-                title={linkFailed ? t("canvas.browserFailed") : repoLabel}
-                color={linkFailed ? "error" : "default"}
-                sx={{ flexShrink: 0, width: 22, height: 24 }}
-                onClick={(event) => {
-                  event.preventDefault();
-                  setLinkFailed(false);
-                  void openUrl(url).catch(() => setLinkFailed(true));
-                }}
-              >
-                <OpenInNewIcon sx={{ fontSize: 13 }} />
-              </IconButton>
-            )}
-            {legacyCommand && (
-              <Box sx={{ flexShrink: 0 }}>
-                <Picker
-                  label={t("canvas.mcpOpenCodeVersion")}
-                  width={52}
-                  value={version}
-                  options={[
-                    { value: 2, label: "2.x" },
-                    { value: 1, label: "1.x" },
-                  ]}
-                  onChange={setVersion}
-                />
-              </Box>
-            )}
-            <CommandCopy key={shown} name={name} command={shown} />
-            {linkFailed && (
-              <Box role="alert" sx={readerOnly}>
-                {t("canvas.browserFailed")}
-              </Box>
-            )}
-          </>
-        )}
-      </Box>
+      </Typography>
+      <CommandCopy name={name} command={shown} />
+      {url && (
+        <IconButton
+          component="a"
+          href={url}
+          size="small"
+          aria-label={repoLabel}
+          title={linkFailed ? t("canvas.browserFailed") : repoLabel}
+          color={linkFailed ? "error" : "default"}
+          sx={{ flexShrink: 0, width: 26, height: 26 }}
+          onClick={(event) => {
+            event.preventDefault();
+            setLinkFailed(false);
+            void openUrl(url).catch(() => setLinkFailed(true));
+          }}
+        >
+          <OpenInNewIcon sx={{ fontSize: 16 }} />
+        </IconButton>
+      )}
+      {linkFailed && (
+        <Box role="alert" sx={readerOnly}>
+          {t("canvas.browserFailed")}
+        </Box>
+      )}
     </Stack>
   );
 }
@@ -230,24 +159,22 @@ function CommandCopy({ name, command }: { name: string; command: string }) {
   return (
     <>
       <Typography
-        component="pre"
+        component="code"
+        variant="body2"
         tabIndex={0}
         aria-label={t("canvas.mcpCommand", { agent: name })}
         sx={{
           flex: 1,
           minWidth: 0,
-          m: 0,
           py: 0.25,
-          fontFamily: "monospace",
-          fontSize: 12,
-          lineHeight: "18px",
+          fontFamily: "var(--totex-mono, monospace)",
           whiteSpace: "pre",
           overflowX: "auto",
           overflowY: "hidden",
           userSelect: "text",
         }}
       >
-        <code>{command}</code>
+        {command}
       </Typography>
       <IconButton
         size="small"

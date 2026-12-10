@@ -158,16 +158,7 @@ async function switchTerminal(page, number, id) {
   );
 }
 
-async function openAgent(page, name) {
-  const disclosure = page.getByRole("group", { name, exact: true });
-  const toggle = disclosure.getByRole("button", { name, exact: true });
-  await toggle.waitFor();
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-  return disclosure;
-}
-
 async function assertCommand(page, command) {
-  await openAgent(page, "Codex");
   await page.waitForFunction(
     (command) =>
       document.querySelector('[aria-label="Codex MCP registration command"]')?.textContent ===
@@ -184,27 +175,31 @@ async function assertCommand(page, command) {
 
 async function verifyCommandRow(panel, name) {
   const row = panel.getByRole("group", { name, exact: true });
-  const pre = row.getByLabel(`${name} MCP registration command`);
+  const command = row.getByLabel(`${name} MCP registration command`);
   const copy = row.getByRole("button", { name: `Copy ${name} command`, exact: true });
+  const link = row.getByRole("link");
   const before = await copy.boundingBox();
+  const linkBox = await link.boundingBox();
   const bounds = await row.boundingBox();
-  assert.ok(Math.abs(before.x + before.width - bounds.x - bounds.width) < 1);
+  assert.ok(before.x + before.width <= linkBox.x);
+  assert.ok(Math.abs(linkBox.x + linkBox.width - bounds.x - bounds.width) < 1);
   assert.equal(
-    await pre.evaluate((el) => {
+    await command.evaluate((el) => {
       const range = el.ownerDocument.createRange();
-      range.selectNodeContents(el.firstElementChild);
+      range.selectNodeContents(el);
       return range.getClientRects().length;
     }),
     1,
     "The entire command occupies one visual line",
   );
-  const distance = await pre.evaluate((el) => {
+  const distance = await command.evaluate((el) => {
     el.scrollLeft = el.scrollWidth;
     return el.scrollLeft;
   });
   assert.ok(distance > 0, "Only the command scrolls horizontally");
   assert.deepEqual(await copy.boundingBox(), before);
-  const fields = await row.locator("button, a, pre").evaluateAll((els) =>
+  assert.deepEqual(await link.boundingBox(), linkBox);
+  const fields = await row.locator("button, a, code").evaluateAll((els) =>
     els.map((el) => {
       const r = el.getBoundingClientRect();
       return [r.top, r.bottom];
@@ -252,22 +247,18 @@ export async function verifyMcpSetup(page, base = "http://127.0.0.1:18422") {
     await panel.getByRole("group", { name: "Codex", exact: true }).waitFor();
     assert.equal(await panel.getByText("Agent plugins", { exact: true }).count(), 0);
     assert.equal(await panel.getByText("Installation guide", { exact: true }).count(), 0);
-    assert.equal(await commandBox(page).isVisible(), false);
-    const expanded = panel.getByRole("button", {
-      name: /^(Codex|Claude Code|OpenCode)$/,
-      expanded: true,
-    });
-    assert.equal(await expanded.count(), 0);
+    assert.ok(await commandBox(page).isVisible());
     assert.equal(await panel.getByText("Environment", { exact: true }).count(), 0);
     assert.equal(await panel.getByText(replies.local.environment, { exact: true }).count(), 0);
     await assertCommand(page, replies.local.commands.codex);
-    assert.equal(await expanded.count(), 1);
     for (const [name, slug] of [
       ["Codex", "codex"],
       ["Claude Code", "claude-code"],
       ["OpenCode", "opencode"],
     ]) {
-      const section = await openAgent(page, name);
+      const section = panel.getByRole("group", { name, exact: true });
+      assert.ok(await section.getByLabel(`${name} MCP registration command`).isVisible());
+      assert.equal(await section.locator("[aria-expanded]").count(), 0);
       const link = section.getByRole("link", {
         name: `Open the ${name} plugin repository`,
         exact: true,
@@ -285,12 +276,6 @@ export async function verifyMcpSetup(page, base = "http://127.0.0.1:18422") {
         ),
       );
     }
-    const claudeSummary = panel.getByRole("button", { name: "Claude Code", exact: true });
-    await claudeSummary.press("Space");
-    assert.equal(await expanded.count(), 2);
-    assert.ok(await commandBox(page).isVisible());
-    await claudeSummary.press("Enter");
-    assert.equal(await expanded.count(), 3);
     assert.equal(
       await page.getByText("Launch totex and run this command", { exact: false }).count(),
       0,
@@ -377,24 +362,21 @@ export async function verifyMcpSetup(page, base = "http://127.0.0.1:18422") {
     await switchTerminal(page, 2, "mcp-wsl");
     await assertCommand(page, replies.wsl.commands.codex);
     assert.equal(await panel.getByText(replies.wsl.environment, { exact: true }).count(), 0);
-    const openCode = await openAgent(page, "OpenCode");
-    await openCode.getByRole("combobox", { name: "OpenCode version" }).click();
-    await page.getByRole("option", { name: "1.x", exact: true }).click();
+    const openCode = panel.getByRole("group", { name: "OpenCode", exact: true });
+    assert.equal(await openCode.getByRole("combobox").count(), 0);
     assert.equal(
       await openCode.getByLabel("OpenCode MCP registration command").textContent(),
-      replies.wsl.commands.opencodeV1,
+      replies.wsl.commands.opencode,
     );
     await openCode.getByRole("button", { name: "Copy OpenCode command" }).click();
     assert.equal(
       await page.evaluate(() => window.mcpSetupFixture.copied.at(-1)),
-      replies.wsl.commands.opencodeV1,
+      replies.wsl.commands.opencode,
     );
-    await openCode.getByRole("combobox", { name: "OpenCode version" }).click();
-    await page.getByRole("option", { name: "2.x", exact: true }).click();
     assert.equal(await enabledCheckbox(page).isChecked(), true, "ON applies to another folder");
     await page.setViewportSize({ width: 720, height: 1000 });
     await verifyCommandRow(panel, "Codex");
-    assert.equal(await panel.getByTitle("Copied", { exact: true }).count(), 0);
+    assert.equal(await copyCodex.getAttribute("title"), "Copy Codex command");
     await copyCodex.click();
     assert.equal(
       await page.evaluate(() => window.mcpSetupFixture.copied.at(-1)),
@@ -442,8 +424,12 @@ export async function verifyMcpSetup(page, base = "http://127.0.0.1:18422") {
     await enabledCheckbox(page).check();
     await savedEnabled(page, true);
     await assertCommand(page, replies.local.commands.codex);
-    const oldClaude = await openAgent(page, "Claude Code");
-    assert.equal(await oldClaude.locator("pre").innerText(), oldSteps.join("; "));
+    const oldClaude = panel.getByRole("group", { name: "Claude Code", exact: true });
+    assert.equal(await oldClaude.getByRole("link").count(), 0);
+    assert.equal(
+      await oldClaude.getByLabel("Claude Code MCP registration command").innerText(),
+      oldSteps.join("; "),
+    );
     await oldClaude.getByRole("button", { name: "Copy Claude Code command" }).click();
     assert.equal(
       await page.evaluate(() => window.mcpSetupFixture.copied.at(-1)),

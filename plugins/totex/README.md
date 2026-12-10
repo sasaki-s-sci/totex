@@ -1,6 +1,6 @@
 # totex agent plugins
 
-These plugins connect an agent to the canvas and status indicator of its totex terminal. Select the terminal where you run the agent, open Settings and enable MCP. Expand the agent you use below the MCP switch and copy its install command. Settings records the path to the installed app in that environment's `~/.totex/agent-executable`. The repository plugins launch that executable using Node.js on PATH.
+These plugins connect an agent to the canvas and status indicator of its totex terminal. Select the terminal where you run the agent, open Settings and enable MCP. Copy the install command beside the agent you use. The GitHub link to its right opens that agent’s installation notes. Settings records the path to the installed app in that environment's `~/.totex/agent-executable`. The repository plugins launch that executable using Node.js on PATH.
 
 ## Codex
 
@@ -31,8 +31,6 @@ opencode plugin add "github:sasaki-s-sci/totex#main::path:plugins/totex"
 For OpenCode 2.x, run `opencode` in each totex terminal. The CLI plugin registers the session displayed by that terminal, and the shared server supplies its session ID on MCP tool calls. When the same session is displayed in two terminals, open it in just one to select its destination. For a fixed revision, replace `main` in the install command with a release tag containing the plugin or its full commit hash. [Plugin installation](https://opencode.ai/docs/plugins/#manage) · [CLI plugins](https://opencode.ai/docs/build/plugins/cli/) · [MCP session IDs](https://opencode.ai/docs/mcp-servers/#context)
 
 OpenCode 2.5.1 also routes calls from child sessions before they are displayed. In 2.0.15, a child session that has never been displayed can receive a routing error.
-
-For OpenCode 1.x, choose **1.x** in Settings and run its command once. It installs the bundled adapter in the agent's global `plugins/totex-status.js`. OpenCode loads it at startup. [OpenCode 1.x plugins](https://opencode.ai/v1/docs/plugins/)
 
 ## Migrating an existing registration
 

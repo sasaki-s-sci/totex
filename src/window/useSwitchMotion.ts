@@ -22,18 +22,25 @@ export function useSwitchMotion(
     const y = x ? 0 : Math.sign(before.terminalIndex - terminalIndex);
     if (!x && !y) return;
 
-    let animation: Animation | undefined;
-    // A newly created terminal joins its sidebar host after the selection commits.
-    const frame = requestAnimationFrame(() => {
-      animation = document
-        .querySelector(selector)
-        ?.animate([{ translate: `${x * 24}px ${y * 16}px` }, { translate: "0 0" }], {
-          duration: 180,
-          easing: "cubic-bezier(0.16, 1, 0.3, 1)",
-        });
-    });
+    const enter = () => {
+      const target = document.querySelector<HTMLElement>(selector);
+      if (!target || (target.dataset.sessionCanvas ?? target.dataset.terminal) !== id) return;
+      return target.animate([{ translate: `${x * 24}px ${y * 16}px` }, { translate: "0 0" }], {
+        duration: 180,
+        easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+        fill: "backwards",
+      });
+    };
+    // Start before the selected canvas paints. A new terminal's portal may mount one frame later.
+    let animation = enter();
+    let frame: number | undefined;
+    if (!animation) {
+      frame = requestAnimationFrame(() => {
+        animation = enter();
+      });
+    }
     return () => {
-      cancelAnimationFrame(frame);
+      if (frame !== undefined) cancelAnimationFrame(frame);
       animation?.cancel();
     };
   }, [id, tabIndex, terminalIndex, selector]);

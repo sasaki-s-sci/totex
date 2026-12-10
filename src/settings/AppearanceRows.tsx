@@ -1,3 +1,4 @@
+import CropSquareSharpIcon from "@mui/icons-material/CropSquareSharp";
 import { Stack, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 
@@ -32,15 +33,21 @@ function LayerRow({ kind }: { kind: LayerKind }) {
         options={declarationsOf(kind).map((item) => ({
           value: item.id,
           label: item.name,
-          icon: item.kind === "colors" && (
-            <span
-              aria-hidden="true"
-              className="settings-picker-swatch"
-              style={{
-                background: `linear-gradient(135deg, ${item[half].accent} 50%, ${item[half].accentAlt} 50%)`,
-              }}
-            />
-          ),
+          icon:
+            item.kind === "colors" ? (
+              <span
+                aria-hidden="true"
+                className="settings-picker-swatch"
+                style={{
+                  background: `linear-gradient(135deg, ${item[half].accent} 50%, ${item[half].accentAlt} 50%)`,
+                }}
+              />
+            ) : (
+              item.kind === "style" &&
+              item.id === "sharp" && (
+                <CropSquareSharpIcon aria-hidden className="settings-picker-icon" />
+              )
+            ),
         }))}
         onChange={(id) => updateSettings({ appearance: { [kind]: id } })}
       />

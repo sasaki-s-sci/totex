@@ -6,7 +6,6 @@ import { ephemeralIdentity } from "../ephemeral/runtime";
 import {
   askChoices,
   declare,
-  LATEST,
   layerOf,
   type Reading,
   reading,
@@ -77,28 +76,11 @@ export function UpdateRow() {
   let status: string | undefined;
   if (at.check === "failed") status = t("update.checkFailed");
   else if (at.pin === "failed") status = t("update.pinFailed");
-  else if (at.check === "done") {
-    if (!read?.can) status = t("update.unsupported");
-    else if (read.picked === LATEST && (!read.latest || read.latest === current))
-      status = t("update.noUpdates");
-  }
+  else if (at.check === "done" && !read?.can) status = t("update.unsupported");
   return (
     <Stack component="section" aria-label={t("update.version")} sx={{ gap: 0.5 }}>
       <Row label={t("update.version")}>
-        <Stack
-          direction="row"
-          sx={{ alignItems: "center", justifyContent: "flex-end", flexWrap: "wrap", gap: 1 }}
-        >
-          <Typography variant="body2">{current}</Typography>
-          {(read?.can || at.check === "failed") && (
-            <PageButton
-              disabled={busy || at.check === "checking"}
-              onClick={() => void askChoices()}
-            >
-              {t(at.check === "checking" ? "update.checking" : "update.check")}
-            </PageButton>
-          )}
-        </Stack>
+        <Typography variant="body2">{current}</Typography>
       </Row>
       {read?.can && (
         <VersionRow read={read} disabled={busy} onChange={(version) => void declare(version)}>

@@ -459,9 +459,15 @@ export async function verifySettingsUpdates(page, base = "http://127.0.0.1:18422
   const status = section.getByRole("status");
   const check = section.getByRole("button", { name: "Check for updates", exact: true });
   const picker = section.getByRole("combobox", { name: "Pin the version" });
+  const list = front.getByRole("listbox", { name: "Pin the version" });
+  const toggle = front.locator('[aria-controls="settings-panel"]');
+  const requests = () =>
+    page.evaluate(() => window.pageCalls.filter(({ cmd }) => cmd === "update_choices").length);
   const open = async (query) => {
     await page.goto(`${base}/?${query}`);
-    await front.locator('[aria-controls="settings-panel"]').click();
+    await toggle.waitFor();
+    assert.equal(await requests(), 0, "Startup does not fetch the release list");
+    await toggle.click();
     await section.getByText("1.2.3", { exact: true }).first().waitFor();
   };
   const configure = (change) =>
@@ -481,28 +487,41 @@ export async function verifySettingsUpdates(page, base = "http://127.0.0.1:18422
 
   await open("installed");
   await status.filter({ hasText: "Couldn’t check for updates" }).waitFor();
-  assert.ok(await picker.isDisabled());
+  assert.equal(await requests(), 1);
+  assert.equal(await check.count(), 0);
+  assert.ok(await picker.isEnabled());
   await configure({ offline: false, currentOnly: true, pauseCheck: true });
-  await check.click();
+  await picker.press("ArrowDown");
+  await list.waitFor();
   await page.waitForFunction(() => Boolean(window.continueUpdateCheck));
-  assert.ok(await section.getByRole("button", { name: "Checking…", exact: true }).isDisabled());
+  await page.keyboard.press("Escape");
+  await picker.click();
+  await list.waitFor();
+  assert.equal(await requests(), 2, "Overlapping opens share the pending request");
   await configure({ pauseCheck: false });
   await page.evaluate(() => window.continueUpdateCheck());
-  await status.filter({ hasText: "No newer compatible release" }).waitFor();
+  await list.getByRole("option", { name: "1.2.3", exact: true }).waitFor();
+  assert.equal(await status.count(), 0, "An up-to-date installation has no status message");
   assert.ok(await section.getByRole("button", { name: "patch", exact: true }).isDisabled());
+  await page.keyboard.press("Escape");
 
   await configure({ currentOnly: false });
-  await check.click();
+  await toggle.click();
+  await section.waitFor({ state: "hidden" });
+  await toggle.click();
   const patch = section.getByRole("button", { name: "patch 1.2.4", exact: true });
   await patch.waitFor();
+  assert.equal(await requests(), 3, "Reopening Settings fetches the new releases");
   assert.ok(await patch.isEnabled());
   await configure({ offline: true });
-  await check.click();
+  await picker.click();
   await status.filter({ hasText: "Couldn’t check for updates" }).waitFor();
   assert.ok(await patch.isEnabled(), "A failed recheck preserves the previous choices");
+  await page.keyboard.press("Escape");
   await configure({ offline: false });
-  await check.click();
+  await picker.click();
   await status.waitFor({ state: "hidden" });
+  await page.keyboard.press("Escape");
   await configure({ pinFails: true });
   await choose("1.2.4");
   await status.filter({ hasText: "Couldn’t select that version" }).waitFor();

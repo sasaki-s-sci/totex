@@ -80,20 +80,11 @@ export function askStanding(again = false): Promise<Rung[] | null> {
   return request;
 }
 
-const EVERY = 30 * 60_000;
-// A window that is clicked back into every few seconds is not one that asks every few seconds.
-const SETTLED = 5 * 60_000;
-
 let choosing: Promise<void> | null = null;
-let chosen = 0;
 
-/**
- * Asks which releases there are. Nothing is asked where nothing could be taken, and a
- * failed ask keeps the list it had. `within` leaves an answer that recent alone.
- */
-export function askChoices(within = 0): Promise<void> {
+/** Settings and the version picker share an in-flight request and keep the last successful list. */
+export function askChoices(): Promise<void> {
   if (choosing) return choosing;
-  if (within > 0 && Date.now() - chosen < within) return Promise.resolve();
   settle({ check: "checking" });
   choosing = askStanding(true)
     .then(async (rungs) => {
@@ -101,7 +92,6 @@ export function askChoices(within = 0): Promise<void> {
       const choices = rungs.some((rung) => rung.can)
         ? await invoke<UpdateChoice[]>("update_choices")
         : [];
-      chosen = Date.now();
       settle({ check: "done", choices, versions: choices.map((choice) => choice.version) });
     })
     .catch(() => settle({ check: "failed" }))
@@ -109,27 +99,4 @@ export function askChoices(within = 0): Promise<void> {
       choosing = null;
     });
   return choosing;
-}
-
-// Polled from window open so the pull-down is full when opened, and asked again when the
-// window is come back to: a release is usually looked for by the person who just made it.
-export function watchUpdateChoices(): () => void {
-  let alive = true;
-  let again: ReturnType<typeof setTimeout> | undefined;
-
-  const round = () => {
-    void askChoices().finally(() => {
-      if (alive) again = setTimeout(round, EVERY);
-    });
-  };
-  const back = () => void askChoices(SETTLED);
-
-  round();
-  window.addEventListener("focus", back);
-
-  return () => {
-    alive = false;
-    clearTimeout(again);
-    window.removeEventListener("focus", back);
-  };
 }

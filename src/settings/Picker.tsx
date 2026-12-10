@@ -13,6 +13,7 @@ export function Picker<T extends string | number>({
   label,
   value,
   options,
+  onOpen,
   onChange,
   displayValue,
   disabled,
@@ -21,6 +22,7 @@ export function Picker<T extends string | number>({
   label: string;
   value: T;
   options: readonly Option<T>[];
+  onOpen?: () => void;
   onChange: (value: T) => void;
   displayValue?: ReactNode;
   disabled?: boolean;
@@ -33,6 +35,11 @@ export function Picker<T extends string | number>({
   useEffect(() => {
     if (disabled) setAnchor(null);
   }, [disabled]);
+  const open = (button: HTMLButtonElement) => {
+    if (anchor) return;
+    setAnchor(button);
+    onOpen?.();
+  };
   const closeToField = () => {
     anchor?.focus({ preventScroll: true });
     setAnchor(null);
@@ -50,11 +57,14 @@ export function Picker<T extends string | number>({
         className="settings-picker"
         style={{ width }}
         title={typeof current === "string" ? current : undefined}
-        onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
+        onClick={(event) => {
+          if (anchor) setAnchor(null);
+          else open(event.currentTarget);
+        }}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
-            setAnchor(event.currentTarget);
+            open(event.currentTarget);
           }
         }}
       >
