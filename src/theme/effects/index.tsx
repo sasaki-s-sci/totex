@@ -1,11 +1,13 @@
 // Each effect owns its layer for as long as its declaration enables it.
 import { useColorScheme } from "@mui/material/styles";
+import useMediaQuery from "@mui/material/useMediaQuery";
 import { useLayoutEffect, useState } from "react";
 
 import { isCardWindow } from "../../lib/thisWindow";
 import { hasWorkspaceBackdrop, useAppearance } from "../appearance";
 import { blurSheet, GROUND_SHEET, opacitySheet, scanlineSheet } from "./css";
 import glow from "./glow.css?inline";
+import { LiquidGlass } from "./LiquidGlass";
 import { useMaterial } from "./material";
 import { useStyleSheet } from "./sheet";
 import { Wave } from "./Wave";
@@ -18,25 +20,31 @@ export function Effects() {
   const { colors, effects } = appearance;
   const { colorScheme } = useColorScheme();
   const half = colorScheme ?? documentHalf();
+  // Some WebViews report neither value for this preference. Only an explicit reduction opts out.
+  const reduceTransparency = useMediaQuery("(prefers-reduced-transparency: reduce)");
 
   useStyleSheet("ground", main ? GROUND_SHEET : null);
   useStyleSheet("workspace", main && hasWorkspaceBackdrop(appearance) ? workspace : null);
   useStyleSheet("glow", main && colors.glow ? glow : null);
-  useStyleSheet("opacity", main ? opacitySheet(effects, colors) : null);
-  useStyleSheet("blur", blurSheet(effects));
+  useStyleSheet("opacity", main && !reduceTransparency ? opacitySheet(effects, colors) : null);
+  useStyleSheet("blur", reduceTransparency ? null : blurSheet(effects));
   useStyleSheet("scanlines", scanlineSheet(effects));
-  useWindowOpacity(effects.window.contentOpacity);
-  useMaterial(effects.window.material, main);
+  useWindowOpacity(reduceTransparency ? 1 : effects.window.contentOpacity);
+  useMaterial(effects.window.material, main && !reduceTransparency);
 
-  if (!main || !effects.wave.enabled || effects.wave.strength <= 0) return null;
   const scheme = colors[half];
   return (
-    <Wave
-      strength={effects.wave.strength}
-      period={effects.wave.period}
-      accent={scheme.accent}
-      accentAlt={scheme.accentAlt}
-    />
+    <>
+      {effects.liquidGlass && !reduceTransparency && <LiquidGlass />}
+      {main && effects.wave.enabled && effects.wave.strength > 0 && (
+        <Wave
+          strength={effects.wave.strength}
+          period={effects.wave.period}
+          accent={scheme.accent}
+          accentAlt={scheme.accentAlt}
+        />
+      )}
+    </>
   );
 }
 
@@ -49,20 +57,10 @@ function useWindowOpacity(opacity: number) {
     const surface = frame ?? document.documentElement;
     const previous = surface.style.opacity;
     const background = surface.style.backgroundImage;
-    const reduced = window.matchMedia("(prefers-reduced-transparency: reduce)");
-    const update = () => {
-      surface.style.opacity = reduced.matches ? previous : String(opacity);
-      // In a standalone front the body ground would otherwise propagate outside the root group.
-      if (!frame) {
-        surface.style.backgroundImage = reduced.matches
-          ? background
-          : "linear-gradient(transparent, transparent)";
-      }
-    };
-    update();
-    reduced.addEventListener("change", update);
+    surface.style.opacity = String(opacity);
+    // In a standalone front the body ground would otherwise propagate outside the root group.
+    if (!frame) surface.style.backgroundImage = "linear-gradient(transparent, transparent)";
     return () => {
-      reduced.removeEventListener("change", update);
       surface.style.opacity = previous;
       if (!frame) surface.style.backgroundImage = background;
     };

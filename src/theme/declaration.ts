@@ -75,6 +75,8 @@ export interface EffectsDeclaration {
   };
   /** Backdrop blur in px for the workspace and floating surfaces. */
   blur: number;
+  /** Refract the backdrop along the edges of floating panels and menus. */
+  liquidGlass: boolean;
   /** Cycles the shared ground tint. Pauses under reduced motion. */
   wave: {
     enabled: boolean;
@@ -107,6 +109,7 @@ export const NO_EFFECTS: EffectsDeclaration = {
   name: "None",
   window: { material: "none", opacity: 1, contentOpacity: 1 },
   blur: 0,
+  liquidGlass: false,
   wave: { enabled: false, strength: 0.5, period: 12 },
   scanlines: 0,
 };
@@ -220,6 +223,7 @@ function effects(source: Record<string, unknown>, id: string, name: string): Eff
       ),
     },
     blur: number(source.blur, "blur", 0, 40, base.blur),
+    liquidGlass: flag(source.liquidGlass, "liquidGlass", base.liquidGlass),
     wave: {
       enabled: flag(wave.enabled, "wave.enabled", Object.keys(wave).length > 0),
       strength: number(wave.strength, "wave.strength", 0, 1, base.wave.strength),

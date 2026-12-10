@@ -148,7 +148,46 @@ export async function verifyWorkspaceAppearance(page, base = "http://127.0.0.1:1
   await select("Theme", "Dark");
   await toggle.click();
   assert.equal(await shell.evaluate((e) => e.style.colorScheme), "dark");
+  const surfaceFilter = (surface) => surface.evaluate((e) => getComputedStyle(e).backdropFilter);
+  const headerFinish = () =>
+    front
+      .locator(
+        "#folder-sidebar > .sidebar-band, .canvas-header, .canvas-tab[data-active], #cli-sidebar .page__header:visible",
+      )
+      .evaluateAll((elements) =>
+        elements.map((element) => {
+          const style = getComputedStyle(element);
+          return [
+            style.backgroundColor,
+            style.backgroundImage,
+            style.boxShadow,
+            style.borderRadius,
+            style.backdropFilter,
+          ];
+        }),
+      );
+  const plainHeader = await headerFinish();
+  await toggle.click();
+  await select("Effects", "Liquid Glass");
+  await panel.getByRole("combobox", { name: "Effects", exact: true }).click();
+  const options = front.getByRole("listbox", { name: "Effects" });
+  for (const surface of [panel, options]) {
+    assert.match(await surfaceFilter(surface), /#totex-liquid-glass-lens/);
+  }
+  assert.equal(await surfaceFilter(terminal), "none");
+  assert.equal(await surfaceFilter(notes), "none");
+  await page.keyboard.press("Escape");
+  await toggle.click();
+  assert.deepEqual(await headerFinish(), plainHeader);
+  await sameGround();
+  const liquid = await pixels();
+  assert.ok(
+    liquid.samples.every((rgba) => Math.abs(rgba[3] - 0.6 * 255) <= 2),
+    JSON.stringify(liquid),
+  );
+  assert.equal(liquid.max, 255, "Workspace content stays fully opaque");
   const glass = await material("Glass", "blur(16px)");
+  assert.equal(await surfaceFilter(tab), "none");
   assert.ok(
     glass.every((a) => a >= 200 && a < 235),
     String(glass),
@@ -198,6 +237,10 @@ export async function verifyWorkspaceAppearance(page, base = "http://127.0.0.1:1
   });
   assert.equal((await pixels()).min, 255);
   await toggle.click();
+  await select("Effects", "Liquid Glass");
+  assert.equal(await surfaceFilter(panel), "none");
+  assert.equal(await surfaceFilter(tab), "none");
+  assert.equal((await pixels()).min, 255);
   await select("Effects", "Glass");
   assert.equal(await root.evaluate((e) => getComputedStyle(e, "::before").backdropFilter), "none");
   await select("Theme", "System");

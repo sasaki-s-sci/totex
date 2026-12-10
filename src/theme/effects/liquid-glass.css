@@ -1,0 +1,45 @@
+:root {
+  --glass-rim: rgb(255 255 255 / 90%);
+  --glass-sheen: rgb(255 255 255 / 46%);
+  --glass-frost: saturate(1.4) var(--totex-backdrop-blur, blur(0px));
+}
+
+/* WebKit accepts SVG backdrop URLs but skips the whole filter list when painting one. */
+@supports (backdrop-filter: url("#totex-liquid-glass-lens")) and
+  (not (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --glass-lens: url("#totex-liquid-glass-lens");
+  }
+}
+
+:root[data-color-scheme="dark"] {
+  --glass-rim: rgb(255 255 255 / 42%);
+  --glass-sheen: rgb(255 255 255 / 12%);
+}
+
+:root
+  :is(
+    #settings-panel,
+    .settings-picker-menu,
+    .MuiPopover-paper,
+    .MuiDialog-paper,
+    .MuiDrawer-paper,
+    .MuiPopper-root > .MuiPaper-root
+  ) {
+  background-color: rgb(var(--mui-palette-background-paperChannel) / 82%);
+  background-image:
+    radial-gradient(ellipse at top left, var(--glass-sheen), transparent 56%),
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--mui-palette-primary-main) 9%, transparent),
+      transparent 48%,
+      color-mix(in srgb, var(--mui-palette-secondary-main) 10%, transparent)
+    );
+  -webkit-backdrop-filter: var(--glass-frost);
+  backdrop-filter: var(--glass-lens,) var(--glass-frost);
+  box-shadow:
+    inset 1px 1px 1px var(--glass-rim),
+    inset -1px -1px 1px color-mix(in srgb, var(--mui-palette-secondary-main) 24%, transparent),
+    inset 0 0 0 1px var(--mui-palette-divider),
+    0 6px 20px rgb(0 0 0 / 16%);
+}

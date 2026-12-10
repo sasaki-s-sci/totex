@@ -92,3 +92,15 @@ test("Transparent composites the entire window once at half opacity", () => {
   );
   assert.deepEqual(read.value.window, { material: "none", opacity: 1, contentOpacity: 0.5 });
 });
+
+test("liquid glass is an opt-in property of any effects declaration", () => {
+  const preset = JSON.parse(readFileSync(new URL("liquid-glass.effects.json", BUILTIN), "utf8"));
+  assert.equal(readDeclaration(preset).value.liquidGlass, true);
+  const custom = { kind: "effects", id: "custom" };
+  assert.equal(readDeclaration(custom).value.liquidGlass, false);
+  assert.equal(readDeclaration({ ...custom, liquidGlass: true }).value.liquidGlass, true);
+  assert.deepEqual(readDeclaration({ ...custom, liquidGlass: "true" }), {
+    ok: false,
+    error: "liquidGlass must be true or false",
+  });
+});

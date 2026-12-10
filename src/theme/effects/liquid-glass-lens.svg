@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+  <!-- Red and green offset the backdrop horizontally and vertically. 50% on either axis is neutral. -->
+  <defs>
+    <linearGradient id="x">
+      <stop stop-color="#f00"/>
+      <stop offset=".08" stop-color="#800000"/>
+      <stop offset=".92" stop-color="#800000"/>
+      <stop offset="1" stop-color="#000"/>
+    </linearGradient>
+    <linearGradient id="y" x2="0" y2="1">
+      <stop stop-color="#0f0"/>
+      <stop offset=".08" stop-color="#008000"/>
+      <stop offset=".92" stop-color="#008000"/>
+      <stop offset="1" stop-color="#000"/>
+    </linearGradient>
+  </defs>
+  <rect width="100" height="100" fill="url(#x)"/>
+  <rect width="100" height="100" fill="url(#y)" style="mix-blend-mode:screen"/>
+</svg>

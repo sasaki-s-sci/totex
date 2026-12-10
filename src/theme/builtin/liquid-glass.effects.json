@@ -1,0 +1,8 @@
+{
+  "kind": "effects",
+  "id": "liquid-glass",
+  "name": "Liquid Glass",
+  "window": { "material": "acrylic", "opacity": 0.6 },
+  "blur": 10,
+  "liquidGlass": true
+}

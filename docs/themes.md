@@ -9,7 +9,7 @@ colours is drawn.
 |---|---|---|
 | `colors` | every colour, per `light` and `dark` half, plus the terminal's 16 | refused whole |
 | `style` | corner radius and type | taken from `default` |
-| `effects` | window material and opacity, backdrop blur, wave, scanlines | taken from `none` |
+| `effects` | window material and opacity, backdrop blur, liquid glass, wave, scanlines | taken from `none` |
 
 Built-ins live in `src/theme/builtin/<id>.<kind>.json` and are read by the same code
 as user files (`src/theme/declaration.ts`). Put your own in `~/.totex/themes/*.json`
@@ -78,6 +78,12 @@ and Markdown code use `font.mono`.
 - `blur` softens the shared workspace backdrop and floating controls, in pixels.
   A system preference for reduced transparency makes the window opaque and turns
   off backdrop blur.
+- **Liquid Glass** paints the shared workspace background at 60% opacity, so the
+  desktop shows through the canvas, explorer and blank terminal cells. The settings
+  panel and menus catch highlights from the selected palette. WebView2 also refracts
+  the backdrop along their rims. WebKit uses backdrop blur. Set `"liquidGlass": true`
+  to use these floating surfaces in a custom effect. Reduced transparency turns off
+  the glass treatment.
 - `wave` cycles a single window-wide tint between the two accents. `strength` ranges from
   0 to 1 and `period` is the cycle length in seconds. It stands still under reduced motion
   and pauses while the window is hidden or unfocused. Giving a `wave` object turns it on

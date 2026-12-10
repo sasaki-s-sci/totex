@@ -37,11 +37,11 @@ export function opacitySheet(
     );
   });
   // Keep the viewport ground out of the backdrop sampled by the workspace and floating controls.
-  return withTransparency(
-    [":root:root { background: transparent; }", "body { will-change: opacity; }", ...halves].join(
-      "\n",
-    ),
-  );
+  return [
+    ":root:root { background: transparent; }",
+    "body { will-change: opacity; }",
+    ...halves,
+  ].join("\n");
 }
 
 const FLOATING = [
@@ -57,22 +57,18 @@ export function blurSheet(effects: EffectsDeclaration): string | null {
   if (blur <= 0) return null;
   const blurValue = `blur(${round(blur)}px)`;
   const filter = `backdrop-filter: ${blurValue};`;
-  return withTransparency(
+  return (
     // Give compact pickers enough contrast even over busy canvas content.
     `:root { --totex-backdrop-blur: ${blurValue}; --totex-picker-surface: rgb(var(--mui-palette-background-defaultChannel) / 94%); }\n` +
-      `${FLOATING.join(",\n")} {\n` +
-      `  ${filter}\n` +
-      "  background-color: color-mix(in srgb, var(--mui-palette-background-paper) 72%, transparent);\n" +
-      "}\n" +
-      ":root .MuiTooltip-tooltip {\n" +
-      `  ${filter}\n` +
-      "  background-color: color-mix(in srgb, var(--mui-palette-Tooltip-bg) 70%, transparent);\n" +
-      "}",
+    `${FLOATING.join(",\n")} {\n` +
+    `  ${filter}\n` +
+    "  background-color: color-mix(in srgb, var(--mui-palette-background-paper) 72%, transparent);\n" +
+    "}\n" +
+    ":root .MuiTooltip-tooltip {\n" +
+    `  ${filter}\n` +
+    "  background-color: color-mix(in srgb, var(--mui-palette-Tooltip-bg) 70%, transparent);\n" +
+    "}"
   );
-}
-
-function withTransparency(css: string): string {
-  return `@media not (prefers-reduced-transparency: reduce) {\n${css}\n}`;
 }
 
 // xterm already makes `.xterm` a positioned box; the overlay sits over its canvases and helpers
