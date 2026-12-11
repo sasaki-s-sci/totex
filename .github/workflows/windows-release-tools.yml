@@ -1,0 +1,25 @@
+name: Prepare Windows release tools
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: windows-latest
+    env:
+      MISE_DISABLE_TOOLS: rust
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # A release tag can restore the default branch's mise cache after a
+      # runner image changes the tools available to its original workflow.
+      - name: Install unzip for mise
+        shell: pwsh
+        run: choco install unzip --version=6.0.0.20250209 --yes --no-progress
+
+      - name: Prepare the release's Node and pnpm toolchain
+        uses: jdx/mise-action@v4
