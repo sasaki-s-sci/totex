@@ -10,6 +10,7 @@ import InsertDriveFileOutlinedIcon from "@mui/icons-material/InsertDriveFileOutl
 import NotesOutlinedIcon from "@mui/icons-material/NotesOutlined";
 import PreviewOutlinedIcon from "@mui/icons-material/PreviewOutlined";
 import RouteOutlinedIcon from "@mui/icons-material/RouteOutlined";
+import RestoreIcon from "@mui/icons-material/Restore";
 import {
   Alert,
   Button,
@@ -35,7 +36,10 @@ import {
   downloadEntry,
   duplicateFile,
   readFile,
+  revertEntry,
+  revertiblePaths,
 } from "../../folder/api";
+import { refreshChanges } from "../../folder/changes";
 import { baseName, displayPath } from "../../folder/format";
 import { copyText } from "../../lib/clipboard";
 import { type FilePreviewView, previewView } from "../../lib/filePreview";
@@ -80,21 +84,35 @@ export function FileContextMenu({
   onClose,
 }: Props) {
   const { t } = useTranslation();
-  /** Removal is still asked in a box: it cannot be undone and is not visible from the row. */
-  const [deleting, setDeleting] = useState(false);
+  const [confirmation, setConfirmation] = useState<"delete" | "revert" | null>(null);
+  const [revertible, setRevertible] = useState<readonly SelectionEntry[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const [went, setWent] = useState<string | null>(null);
   const [remaining, setRemaining] = useState<readonly SelectionEntry[] | null>(null);
   const [naming, setNaming] = useState(false);
 
   useEffect(() => {
-    setDeleting(target?.action === "delete");
+    setConfirmation(target?.action ?? null);
+    setRevertible([]);
     setRemaining(null);
     setNaming(false);
     setBusy(null);
-    setFailed(false);
+    setFailure(null);
     setWent(null);
+    if (!target || target.action) return;
+    let active = true;
+    const entries = topLevelEntries(target.entries);
+    revertiblePaths(entries.map((entry) => entry.path))
+      .then((paths) => {
+        if (!active) return;
+        const changed = new Set(paths);
+        setRevertible(entries.filter((entry) => changed.has(entry.path)));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
   }, [target]);
 
   if (!target) return null;
@@ -103,7 +121,8 @@ export function FileContextMenu({
   const paths = entries.map((entry) => entry.path);
   const selectedPaths = target.entries.map((entry) => entry.path);
   const single = target.entries.length === 1;
-  const pending = remaining ?? entries;
+  const reverting = confirmation === "revert";
+  const pending = remaining ?? (reverting ? revertible : entries);
   // The folder a pane stands in is not offered for removal: the pane would be left showing a folder
   // that is not there.
   const removable = entries.length > 0 && entries.every((entry) => entry.path !== root);
@@ -114,22 +133,27 @@ export function FileContextMenu({
     onName(kind);
   }
 
-  async function remove() {
-    if (!removable) return;
-    setBusy("delete");
-    setFailed(false);
+  async function confirm() {
+    if (!confirmation || !pending.length || (!reverting && !removable)) return;
+    setBusy(confirmation);
+    setFailure(null);
     const refused: SelectionEntry[] = [];
+    let error = t("file.failed");
     for (const entry of pending) {
       try {
-        await (entry.isDir ? deleteFolder(entry.path) : deleteFile(entry.path));
-      } catch {
+        if (reverting) await revertEntry(entry.path);
+        else await (entry.isDir ? deleteFolder(entry.path) : deleteFile(entry.path));
+      } catch (reason) {
         refused.push(entry);
+        const blocked = typeof reason === "string" && reason.match(/^untracked-in-the-way: (.+)$/s);
+        if (blocked) error = t("file.revertObstructed", { path: displayPath(blocked[1]) });
       }
     }
+    if (reverting) refreshChanges();
     if (refused.length === 0) onClose();
     else {
       setRemaining(refused);
-      setFailed(true);
+      setFailure(error);
     }
     setBusy(null);
   }
@@ -141,7 +165,7 @@ export function FileContextMenu({
     tell?: (answer: unknown) => string,
   ) => {
     setBusy(label);
-    setFailed(false);
+    setFailure(null);
     setWent(null);
     try {
       const answer = await action();
@@ -149,7 +173,7 @@ export function FileContextMenu({
       setWent(tell(answer));
       setBusy(null);
     } catch {
-      setFailed(true);
+      setFailure(t("file.failed"));
       setBusy(null);
     }
   };
@@ -157,7 +181,7 @@ export function FileContextMenu({
   return (
     <>
       <Menu
-        open={!deleting}
+        open={confirmation === null}
         disableRestoreFocus={naming}
         onClose={busy ? undefined : onClose}
         anchorReference="anchorPosition"
@@ -261,7 +285,7 @@ export function FileContextMenu({
             )
           }
         />
-        {removable && <Divider />}
+        <Divider />
         {single && removable && (
           <FileItem
             icon={<DriveFileRenameOutlineIcon />}
@@ -270,6 +294,15 @@ export function FileContextMenu({
             onClick={() => name("rename")}
           />
         )}
+        <FileItem
+          icon={<RestoreIcon />}
+          label={t("file.revert")}
+          disabled={busy !== null || revertible.length === 0}
+          onClick={() => {
+            setFailure(null);
+            setConfirmation("revert");
+          }}
+        />
         {removable && (
           <FileItem
             icon={<DeleteOutlinedIcon />}
@@ -281,8 +314,8 @@ export function FileContextMenu({
             disabled={busy !== null}
             colour="error.main"
             onClick={() => {
-              setFailed(false);
-              setDeleting(true);
+              setFailure(null);
+              setConfirmation("delete");
             }}
           />
         )}
@@ -302,30 +335,36 @@ export function FileContextMenu({
 
       {/* Outside the menu: a row added inside it would make the menu taller and move it. */}
       <Snackbar
-        open={failed || went !== null}
+        open={confirmation === null && (failure !== null || went !== null)}
         anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
       >
         <Alert
-          severity={failed ? "error" : "success"}
+          severity={failure ? "error" : "success"}
           sx={{ whiteSpace: "pre-line", wordBreak: "break-all" }}
         >
-          {failed ? t("file.failed") : t("file.downloaded", { path: went ?? "" })}
+          {failure ?? t("file.downloaded", { path: went ?? "" })}
         </Alert>
       </Snackbar>
 
-      <Dialog open={deleting} onClose={busy ? undefined : onClose}>
+      <Dialog open={confirmation !== null} onClose={busy ? undefined : onClose}>
         <DialogTitle>
           {pending.length > 1
-            ? t("file.deleteManyTitle", { count: pending.length })
-            : t("file.deleteTitle", { name: baseName(pending[0]?.path ?? path) })}
+            ? t(reverting ? "file.revertManyTitle" : "file.deleteManyTitle", {
+                count: pending.length,
+              })
+            : t(reverting ? "file.revertTitle" : "file.deleteTitle", {
+                name: baseName(pending[0]?.path ?? path),
+              })}
         </DialogTitle>
         <DialogContent>
           <DialogContentText>
-            {pending.length > 1
-              ? t("file.deleteManyBody")
-              : pending[0]?.isDir
-                ? t("file.deleteFolderBody")
-                : t("file.deleteBody")}
+            {reverting
+              ? t("file.revertBody")
+              : pending.length > 1
+                ? t("file.deleteManyBody")
+                : pending[0]?.isDir
+                  ? t("file.deleteFolderBody")
+                  : t("file.deleteBody")}
           </DialogContentText>
           {target.entries.length > 1 && (
             <ul>
@@ -334,7 +373,7 @@ export function FileContextMenu({
               ))}
             </ul>
           )}
-          {failed && <DialogContentText color="error">{t("file.failed")}</DialogContentText>}
+          {failure && <DialogContentText color="error">{failure}</DialogContentText>}
         </DialogContent>
         <DialogActions>
           <Button disabled={busy !== null} onClick={onClose}>
@@ -342,10 +381,10 @@ export function FileContextMenu({
           </Button>
           <Button
             color="error"
-            disabled={busy !== null || !removable}
-            onClick={() => void remove()}
+            disabled={busy !== null || !pending.length || (!reverting && !removable)}
+            onClick={() => void confirm()}
           >
-            {t("file.delete")}
+            {t(reverting ? "file.revert" : "file.delete")}
           </Button>
         </DialogActions>
       </Dialog>

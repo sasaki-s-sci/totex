@@ -209,6 +209,14 @@ export function directoryChanges(paths: string[]): Promise<Record<string, Answer
   return invoke<Record<string, Answer>>("directory_changes", { paths });
 }
 
+export function revertiblePaths(paths: string[]): Promise<string[]> {
+  return invoke<string[]>("revertible_paths", { paths });
+}
+
+export function revertEntry(path: string): Promise<void> {
+  return invoke<void>("revert_entry", { path });
+}
+
 /** `same` also covers an ignored file. */
 export type Standing = "unknown" | "same" | "changed" | "untracked";
 

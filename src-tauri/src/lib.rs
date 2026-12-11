@@ -307,6 +307,8 @@ pub fn run() {
             git::folders_holding_repositories,
             git::stop_listing,
             git::changes::directory_changes,
+            git::changes::revert::revertible_paths,
+            git::changes::revert::revert_entry,
             git::patch::file_diff,
             git::message::commit_message,
             git::session::scan_workspace,

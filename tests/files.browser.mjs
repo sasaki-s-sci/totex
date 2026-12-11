@@ -29,6 +29,7 @@ export async function installFilesNative(page) {
     let serial = 0;
     window.fsCalls = [];
     window.fsChanges = {};
+    window.fsRevertible = [];
     window.fsRefused = null;
     window.fsDelay = 0;
     const changed = (path) => {
@@ -112,6 +113,13 @@ export async function installFilesNative(page) {
               .filter((path) => window.fsChanges[path])
               .map((path) => [path, window.fsChanges[path]]),
           );
+        if (cmd === "revertible_paths")
+          return args.paths.filter((path) => window.fsRevertible.includes(path));
+        if (cmd === "revert_entry") {
+          if (window.fsRefused === args.path) throw `untracked-in-the-way: ${args.path}`;
+          window.fsRevertible = window.fsRevertible.filter((path) => path !== args.path);
+          return;
+        }
         if (["list_roots", "terminal_usage"].includes(cmd)) return [];
         if (cmd === "fs_rename_file") {
           const next = `${parent(args.path)}/${args.name}`;
@@ -157,6 +165,52 @@ export async function installFilesNative(page) {
   });
 }
 
+export async function verifyFileRevert(page, base) {
+  const row = (path) => page.locator(`[data-pick-row="/files/${path}"]`);
+  const revert = async (path) => {
+    await row(path).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Revert changes", exact: true }).click();
+  };
+  await page.goto(`${base}/tests/fixtures/files.html?git`);
+  await page.evaluate(() => {
+    window.fsRevertible = ["/files/alpha.txt", "/files/folder.dir"];
+  });
+  await row("beta.txt").click({ button: "right" });
+  assert.ok(await page.getByRole("menuitem", { name: "Revert changes" }).isDisabled());
+  await page.keyboard.press("Escape");
+  await revert("alpha.txt");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("Revert changes to alpha.txt?", { exact: true }).waitFor();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  const reverted = () =>
+    page.evaluate(() =>
+      window.fsCalls.filter(({ cmd }) => cmd === "revert_entry").map(({ args }) => args.path),
+    );
+  assert.deepEqual(await reverted(), []);
+  await page.getByRole("button", { name: "Switch to git", exact: true }).click();
+  await row("folder.dir").click();
+  await row("folder.dir/child.txt").click({ modifiers: ["Control"] });
+  await row("alpha.txt").click({ modifiers: ["Control"] });
+  await row("beta.txt").click({ modifiers: ["Control"] });
+  await revert("folder.dir/child.txt");
+  assert.deepEqual(await dialog.locator("li").allTextContents(), [
+    "/files/folder.dir",
+    "/files/alpha.txt",
+  ]);
+  await page.evaluate(() => {
+    window.fsRefused = "/files/alpha.txt";
+  });
+  await dialog.getByRole("button", { name: "Revert changes" }).click();
+  await dialog.getByText("Move the untracked item at /files/alpha.txt before reverting.").waitFor();
+  await dialog.getByText("Revert changes to alpha.txt?", { exact: true }).waitFor();
+  await page.evaluate(() => {
+    window.fsRefused = null;
+  });
+  await dialog.getByRole("button", { name: "Revert changes" }).click();
+  await dialog.waitFor({ state: "detached" });
+  assert.deepEqual(await reverted(), ["/files/folder.dir", "/files/alpha.txt", "/files/alpha.txt"]);
+}
+
 /** Real explorer, menu and inline naming field; only filesystem IPC is replaced. */
 export async function verifyFiles(page, base = "http://127.0.0.1:18422") {
   const errors = [];
@@ -183,6 +237,7 @@ export async function verifyFiles(page, base = "http://127.0.0.1:18422") {
     );
 
   await verifyFolderColours(page, base);
+  await verifyFileRevert(page, base);
   await reset();
   await menu("alpha.txt", "Rename");
   const composingName = page.getByPlaceholder("alpha.txt", { exact: true });

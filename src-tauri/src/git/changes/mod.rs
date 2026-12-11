@@ -10,6 +10,7 @@
 
 mod above;
 mod ignored;
+pub mod revert;
 
 #[cfg(test)]
 mod tests;

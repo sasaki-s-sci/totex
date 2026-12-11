@@ -218,3 +218,162 @@ fn a_rename_does_not_eat_the_record_after_it() {
         vec![('R', "was.txt".to_string()), ('D', "gone.txt".to_string())]
     );
 }
+
+#[test]
+fn reverting_a_folder_restores_only_its_tracked_files_and_index() {
+    let temp = TempDir::new("revert-folder");
+    let repo = repository(&temp);
+    let folder = repo.join("sub");
+    let head = git(&repo, &["rev-parse", "HEAD"]);
+    std::fs::write(repo.join("top.txt"), "staged sibling").unwrap();
+    std::fs::write(folder.join("deep/down.txt"), "staged").unwrap();
+    std::fs::write(folder.join("added.txt"), "newly staged").unwrap();
+    git(&repo, &["add", "."]);
+    git(&repo, &["rm", "sub/inside.txt"]);
+    std::fs::write(folder.join("deep/down.txt"), "worktree").unwrap();
+    std::fs::write(folder.join("keep.txt"), "untracked").unwrap();
+    std::fs::write(folder.join(".gitignore"), "*.log").unwrap();
+    std::fs::write(folder.join("keep.log"), "ignored").unwrap();
+
+    let folder = folder.to_string_lossy().into_owned();
+    let root = repo.to_string_lossy().into_owned();
+    assert_eq!(
+        revert::revertible_paths(vec![
+            folder.clone(),
+            root.clone(),
+            temp.path().display().to_string()
+        ]),
+        [folder.clone(), root]
+    );
+    revert::revert_entry(folder.clone()).unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(repo.join("sub/deep/down.txt")).unwrap(),
+        "down"
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.join("sub/inside.txt")).unwrap(),
+        "inside"
+    );
+    assert!(!repo.join("sub/added.txt").exists());
+    assert_eq!(
+        std::fs::read_to_string(repo.join("sub/keep.txt")).unwrap(),
+        "untracked"
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.join("sub/keep.log")).unwrap(),
+        "ignored"
+    );
+    assert_eq!(
+        git(&repo, &["status", "--porcelain", "-uno"]),
+        "M  top.txt\n"
+    );
+    assert!(revert::revertible_paths(vec![folder]).is_empty());
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), head);
+}
+
+#[test]
+fn reverting_a_literal_filename_preserves_matching_siblings() {
+    let temp = TempDir::new("revert-literal");
+    let repo = repository(&temp);
+    for name in ["[ab].txt", "a.txt", "b.txt"] {
+        std::fs::write(repo.join(name), "committed").unwrap();
+    }
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-m", "literal names"]);
+    for name in ["[ab].txt", "a.txt", "b.txt"] {
+        std::fs::write(repo.join(name), "edited").unwrap();
+    }
+    git(&repo, &["add", "."]);
+    // The working copy already matches HEAD, but there is still a staged edit to undo.
+    std::fs::write(repo.join("[ab].txt"), "committed").unwrap();
+    let literal = repo.join("[ab].txt").display().to_string();
+    assert_eq!(
+        revert::revertible_paths(vec![literal.clone()]),
+        std::slice::from_ref(&literal)
+    );
+    revert::revert_entry(literal).unwrap();
+    assert_eq!(
+        git(&repo, &["diff", "--cached", "--name-only"]),
+        "a.txt\nb.txt\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.join("a.txt")).unwrap(),
+        "edited"
+    );
+}
+
+#[test]
+fn reverting_refuses_untracked_files_that_would_be_overwritten() {
+    let temp = TempDir::new("revert-obstructed");
+    let repo = repository(&temp);
+    let path = repo.display().to_string();
+    let blocked = |name: &str| format!("untracked-in-the-way: {}", repo.join(name).display());
+    std::fs::write(repo.join("top.txt"), "edited").unwrap();
+    git(&repo, &["rm", "-r", "sub"]);
+    std::fs::write(repo.join("sub"), "untracked in the way").unwrap();
+    assert_eq!(
+        revert::revert_entry(path.clone()).unwrap_err(),
+        blocked("sub")
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.join("sub")).unwrap(),
+        "untracked in the way"
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.join("top.txt")).unwrap(),
+        "edited"
+    );
+
+    std::fs::remove_file(repo.join("sub")).unwrap();
+    std::fs::create_dir_all(repo.join("sub/deep")).unwrap();
+    std::fs::write(repo.join(".gitignore"), "*.txt").unwrap();
+    std::fs::write(repo.join("sub/deep/down.txt"), "ignored replacement").unwrap();
+    assert_eq!(
+        revert::revert_entry(path.clone()).unwrap_err(),
+        blocked("sub/deep/down.txt")
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.join("sub/deep/down.txt")).unwrap(),
+        "ignored replacement"
+    );
+    std::fs::remove_file(repo.join("sub/deep/down.txt")).unwrap();
+    std::fs::write(repo.join("sub/deep/other.txt"), "keep").unwrap();
+    revert::revert_entry(path.clone()).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(repo.join("sub/deep/other.txt")).unwrap(),
+        "keep"
+    );
+
+    std::fs::remove_file(repo.join("top.txt")).unwrap();
+    std::fs::create_dir(repo.join("top.txt")).unwrap();
+    std::fs::write(repo.join("top.txt/untracked"), "keep").unwrap();
+    assert_eq!(revert::revert_entry(path).unwrap_err(), blocked("top.txt"));
+    assert_eq!(
+        std::fs::read_to_string(repo.join("top.txt/untracked")).unwrap(),
+        "keep"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn reverting_a_link_to_a_checkout_restores_the_link_itself() {
+    use std::os::unix::fs::symlink;
+    let temp = TempDir::new("revert-link");
+    let repo = repository(&temp);
+    let other = TempDir::new("revert-link-target");
+    let checkout = repository(&other);
+    let link = repo.join("link");
+    symlink("original", &link).unwrap();
+    git(&repo, &["add", "link"]);
+    git(&repo, &["commit", "-m", "link"]);
+    std::fs::remove_file(&link).unwrap();
+    symlink(&checkout, &link).unwrap();
+    std::fs::write(checkout.join("top.txt"), "keep").unwrap();
+    revert::revert_entry(link.display().to_string()).unwrap();
+    assert_eq!(std::fs::read_link(link).unwrap(), Path::new("original"));
+    assert_eq!(
+        std::fs::read_to_string(checkout.join("top.txt")).unwrap(),
+        "keep"
+    );
+}
