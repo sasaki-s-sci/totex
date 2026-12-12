@@ -31,7 +31,7 @@ redo and save commands as ordinary typing.
 | MP3, M4A, AAC, OGG/OGA/Opus, WAV, FLAC | Native audio controls |
 | HTML/HTM | Interactive page with JavaScript, styles, links, forms and HTML drag and drop |
 | CSV/TSV | Read-only table with sorting, filtering and pagination |
-| GLB, glTF, STL, OBJ, PLY, FBX, 3MF, COLLADA (DAE) | Three.js with rotation, zoom, pan and fit |
+| GLB, glTF, STL, OBJ, PLY, FBX, 3MF, COLLADA (DAE) | Three.js with interactive axes, lighting, wireframe, grid and animation playback |
 | EPUB | epub.js with table of contents and page navigation |
 
 Media playback depends on the codecs available in the operating system/webview.
@@ -84,11 +84,29 @@ characters per cell. A notice identifies partial or malformed input.
 
 ## Models
 
-Double-click a model in the explorer or drop it onto the canvas. Drag to rotate
-and right-drag to pan. Scroll to zoom or hold Ctrl/Cmd and press + or −.
-Choose **Fit to view** or press Ctrl/Cmd+0 to restore the initial view.
-Double-click the model or press Enter while it has focus to expand the pane.
-Press Esc to return.
+Double-click a model in the explorer or drop it onto the canvas. The filename
+appears over the upper-left corner of the model view. Drag to rotate.
+To pan, hold down the scroll wheel or the right mouse button while dragging.
+Scroll to zoom or hold Ctrl/Cmd and press + or −. Double-click the model or
+press Enter while it has focus to expand the pane. Press Esc to return.
+
+The XYZ axes in the upper right follow the camera. Drag the dial to orbit
+or click an axis end to align the camera without changing the pan or zoom.
+The solid ends show the right (X), top (Y) and front (Z) views. The outlined
+ends show the opposite views. Once aligned, click the center to flip sides.
+Use the framing icon or Ctrl/Cmd+0 to restore the initial camera.
+
+The sun icon opens three sliders for brightness, light direction and ambient
+light. The sliders run vertically along the right side in narrow panes.
+The curved arrow resets only the lighting. Use the mesh and grid
+icons to toggle the wireframe and ground grid. Hover over an icon for its
+name. The viewer hides controls that do not apply to the model, such as
+lighting for point clouds. These settings only affect the preview.
+
+FBX, glTF, GLB and COLLADA files with animation clips have a timeline at
+the bottom. Press play to start, drag the playhead to inspect a pose, or use
+the next-clip icon to cycle through multiple clips. Playback pauses when you
+switch canvases. The viewer only draws continuously during playback.
 
 - GLB and glTF 2.0 can use embedded data or local `.bin` and image files within
   the model directory. Unix, Windows and WSL paths are supported. Remote URLs
@@ -100,9 +118,14 @@ Press Esc to return.
 - FBX (ASCII or binary), 3MF and COLLADA (`.dae`) use embedded resources.
   The viewer skips external textures.
 
-The viewer requires WebGL and displays a static model. The 16 MiB file limit
+The viewer requires WebGL. The 16 MiB file limit
 also applies to text-based models. Geometry, texture and decompression limits
 can prevent complex models from opening even when the file is small.
+
+The pnpm patch for Three.js 0.161.0 fills missing FBX rotation channels from
+the node's local rotation and samples channels at their shared key times.
+When updating Three.js, check the single-axis FBX fixture in
+`tests/models.browser.mjs` before removing the patch.
 
 ## Books
 

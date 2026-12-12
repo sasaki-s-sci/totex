@@ -220,6 +220,15 @@ async function verifyCanvasEditing(page) {
   await first.locator('[data-canvas-pane="live"]').focus();
   await focusTerminal(page);
   await holdCanvas(page);
+  const selected = first.locator('[data-canvas-pane="live"]');
+  assert.ok(await selected.evaluate((pane) => pane === document.activeElement));
+  assert.equal(
+    await selected
+      .locator(".canvas-select-cover")
+      .evaluate((cover) => getComputedStyle(cover).borderTopStyle),
+    "solid",
+    "Ctrl+Tab highlights the selected canvas pane before the first arrow key",
+  );
   await page.keyboard.press("Shift+F10");
   await page.getByRole("menuitem", { name: "Remove pane", exact: true }).waitFor();
   assert.equal(await page.locator(".canvas-menu-name").innerText(), "live");
@@ -437,6 +446,16 @@ async function verifyTerminalStartup(page) {
   const newCanvas = page.locator("[data-session-canvas]:not([hidden])");
   const id = await newCanvas.getAttribute("data-session-canvas");
   await assertEmptyCanvas(page, id);
+  await focusTerminal(page);
+  await holdCanvas(page);
+  assert.ok(await newCanvas.evaluate((node) => node === document.activeElement));
+  assert.equal(
+    await newCanvas
+      .locator(".canvas-empty")
+      .evaluate((node) => getComputedStyle(node).borderTopStyle),
+    "solid",
+  );
+  await releaseCanvas(page);
   await paneMenu(page, newCanvas);
   await page.getByRole("menuitem", { name: "Add pane", exact: true }).click();
   const blank = await blankPane(page, id);

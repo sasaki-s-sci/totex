@@ -384,7 +384,7 @@ export function FilePage({
         data.view === "model" &&
         picture !== null &&
         (Model ? (
-          <Model key={picture} source={picture} name={data.name} path={data.path} />
+          <Model key={picture} source={picture} name={data.name} path={data.path} active={active} />
         ) : (
           <p className="file-preview__message">{t("filePreview.loading")}</p>
         ))}

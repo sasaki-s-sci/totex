@@ -364,6 +364,38 @@ export async function verifyCanvasTabShortcuts(page, base = "http://127.0.0.1:18
     await page.evaluate(() => window.pageCalls.filter(({ cmd }) => cmd === "pty_open").length),
     1,
   );
+  // The new canvas and terminal-two share a folder, but only the active canvas should close.
+  await page.keyboard.press("Control+ArrowLeft");
+  await page.locator('[data-session-canvas="terminal-two"]:not([hidden])').waitFor();
+  await page.keyboard.press("Control+a");
+  await page.waitForFunction(
+    () => document.querySelectorAll(".canvas-tab[data-active] [aria-pressed]").length === 2,
+  );
+  const secondMember = await page
+    .locator('[data-terminal-shown="true"]')
+    .getAttribute("data-terminal");
+  const beforeClose = await page.evaluate(() => window.pageCalls.length);
+  await page.keyboard.down("Control");
+  await page.keyboard.down("Tab");
+  await canvas.locator('[data-canvas-pane="worker-code"]:focus').waitFor();
+  await page.keyboard.press("Shift+x");
+  await page.keyboard.up("Tab");
+  await page.keyboard.up("Control");
+  await page.locator('[data-session-canvas="terminal-two"]').waitFor({ state: "detached" });
+  assert.deepEqual(
+    await page.evaluate(
+      (start) =>
+        window.pageCalls
+          .slice(start)
+          .filter(({ cmd }) => cmd === "pty_close")
+          .map(({ args }) => args.id)
+          .sort(),
+      beforeClose,
+    ),
+    ["terminal-two", secondMember].sort(),
+    "Ctrl+Shift+X closes the selected canvas and its terminals during pane selection",
+  );
+  assert.equal(await page.locator(".canvas-tab").count(), 2);
   assert.equal(
     await page.evaluate(() => window.pageCalls.some(({ cmd }) => cmd === "pty_write")),
     false,

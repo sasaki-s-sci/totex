@@ -30,35 +30,24 @@ export async function smoke(browser, repository, step) {
     ]);
     await browser.keys("Enter");
   };
-  const controlKey = async (value) => {
+  const controlKey = async (value, modifier) => {
     await browser.performActions([
       {
         type: "key",
         id: "terminal-keyboard",
         actions: [
           { type: "keyDown", value: "\uE009" },
+          ...(modifier ? [{ type: "keyDown", value: modifier }] : []),
           { type: "keyDown", value },
           { type: "keyUp", value },
+          ...(modifier ? [{ type: "keyUp", value: modifier }] : []),
           { type: "keyUp", value: "\uE009" },
         ],
       },
     ]);
   };
-  const selectedPaneKey = (value) =>
-    browser.performActions([
-      {
-        type: "key",
-        id: "terminal-keyboard",
-        actions: [
-          { type: "keyDown", value: "\uE009" },
-          { type: "keyDown", value: "\uE004" },
-          { type: "keyDown", value },
-          { type: "keyUp", value },
-          { type: "keyUp", value: "\uE004" },
-          { type: "keyUp", value: "\uE009" },
-        ],
-      },
-    ]);
+  const selectedPaneKey = (value) => controlKey(value, "\uE004");
+  const controlShiftKey = (value) => controlKey(value, "\uE008");
   const verifyPaste = async (name, expected) => {
     const relativePath = `.git/${name}`;
     const proof = join(repository, relativePath);
@@ -240,7 +229,7 @@ export async function smoke(browser, repository, step) {
     await browser
       .$('.session-canvas:not([hidden]) .canvas-pane-zoom[data-zoom="1.25"]')
       .waitForExist();
-    await click('.session-canvas:not([hidden]) [role="textbox"]');
+    await click(`${terminal} .xterm-screen`);
     await selectedPaneKey("-");
     await browser
       .$('.session-canvas:not([hidden]) .canvas-pane-zoom[data-zoom="1"]')
@@ -251,7 +240,7 @@ export async function smoke(browser, repository, step) {
           .fontSize,
       ),
     );
-    await selectedPaneKey("=");
+    await controlKey("=");
     await browser.waitUntil(
       async () =>
         await browser.execute(
@@ -263,7 +252,7 @@ export async function smoke(browser, repository, step) {
           font,
         ),
     );
-    await selectedPaneKey("0");
+    await controlKey("0");
     await browser.$(".canvas-tab").moveTo();
     await click('.canvas-tab [aria-label="New terminal"]');
     await browser.waitUntil(
@@ -339,6 +328,21 @@ export async function smoke(browser, repository, step) {
     assert.equal(await browser.$(".file-preview__gutter").getProperty("textContent"), "1\n2");
     await selectedPaneKey("x");
     await editor.waitForExist({ reverse: true });
+  });
+
+  await step("Ctrl+Shift+X で選択中の Canvas と配下のターミナルだけを終了する", async () => {
+    await click(`${terminal} .xterm-screen`);
+    const original = await browser.$(terminal).getAttribute("data-terminal");
+    await controlShiftKey("a");
+    await browser.waitUntil(async () => (await browser.$$(".canvas-tab")).length === 2);
+    await browser.waitUntil(async () => (await browser.$$("#cli-sidebar .xterm")).length === 2);
+    await controlKey("a");
+    await browser.waitUntil(async () => (await browser.$$("#cli-sidebar .xterm")).length === 3);
+    assert.equal((await browser.$$(".canvas-tab[data-active] [aria-pressed]")).length, 2);
+    await controlShiftKey("x");
+    await browser.waitUntil(async () => (await browser.$$(".canvas-tab")).length === 1);
+    assert.equal((await browser.$$("#cli-sidebar .xterm")).length, 1);
+    assert.equal(await browser.$(terminal).getAttribute("data-terminal"), original);
   });
 
   await step("最後のターミナルを閉じても Canvas タブが残る", async () => {

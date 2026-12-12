@@ -1,0 +1,86 @@
+diff --git a/examples/jsm/loaders/FBXLoader.js b/examples/jsm/loaders/FBXLoader.js
+index bc2d83758a07b6490b3fa9875afbd15eb580ea12..44915fd1a4c9b6adc75c05f5ef440f56ac1230b1 100644
+--- a/examples/jsm/loaders/FBXLoader.js
++++ b/examples/jsm/loaders/FBXLoader.js
+@@ -13,6 +13,7 @@ import {
+ 	Group,
+ 	Line,
+ 	LineBasicMaterial,
++	LinearInterpolant,
+ 	Loader,
+ 	LoaderUtils,
+ 	MathUtils,
+@@ -2623,7 +2624,7 @@ class AnimationParser {
+ 										modelName: rawModel.attrName ? PropertyBinding.sanitizeNodeName( rawModel.attrName ) : '',
+ 										ID: rawModel.id,
+ 										initialPosition: [ 0, 0, 0 ],
+-										initialRotation: [ 0, 0, 0 ],
++										initialRotation: rawModel.Lcl_Rotation ? rawModel.Lcl_Rotation.value : [ 0, 0, 0 ],
+ 										initialScale: [ 1, 1, 1 ],
+ 
+ 									};
+@@ -2774,7 +2775,7 @@ class AnimationParser {
+ 
+ 		if ( rawTracks.R !== undefined && Object.keys( rawTracks.R.curves ).length > 0 ) {
+ 
+-			const rotationTrack = this.generateRotationTrack( rawTracks.modelName, rawTracks.R.curves, rawTracks.preRotation, rawTracks.postRotation, rawTracks.eulerOrder );
++			const rotationTrack = this.generateRotationTrack( rawTracks.modelName, rawTracks.R.curves, rawTracks.preRotation, rawTracks.postRotation, rawTracks.eulerOrder, rawTracks.initialRotation );
+ 			if ( rotationTrack !== undefined ) tracks.push( rotationTrack );
+ 
+ 		}
+@@ -2806,19 +2807,26 @@ class AnimationParser {
+ 
+ 	}
+ 
+-	generateRotationTrack( modelName, curves, preRotation, postRotation, eulerOrder ) {
++	generateRotationTrack( modelName, curves, preRotation, postRotation, eulerOrder, initialRotation ) {
+ 
+-		let times;
+-		let values;
++		// FBX exporters can omit constant axes or key each axis at different times.
++		const frames = this.getTimesForAllAxes( curves );
++		if ( frames.length === 0 ) return;
+ 
+-		if ( curves.x !== undefined && curves.y !== undefined && curves.z !== undefined ) {
++		const align = ( curve, initial ) => {
+ 
+-			const result = this.interpolateRotations( curves.x, curves.y, curves.z, eulerOrder );
++			if ( curve && curve.times.length === frames.length ) return curve;
++			const sample = curve && curve.times.length ? new LinearInterpolant( curve.times, curve.values, 1 ) : null;
++			return { times: frames, values: frames.map( time => sample ? sample.evaluate( time )[ 0 ] : initial ) };
+ 
+-			times = result[ 0 ];
+-			values = result[ 1 ];
++		};
+ 
+-		}
++		const [ times, values ] = this.interpolateRotations(
++			align( curves.x, initialRotation[ 0 ] ),
++			align( curves.y, initialRotation[ 1 ] ),
++			align( curves.z, initialRotation[ 2 ] ),
++			eulerOrder
++		);
+ 
+ 		if ( preRotation !== undefined ) {
+ 
+@@ -2845,8 +2853,6 @@ class AnimationParser {
+ 
+ 		const quaternionValues = [];
+ 
+-		if ( ! values || ! times ) return new QuaternionKeyframeTrack( modelName + '.quaternion', [], [] );
+-
+ 		for ( let i = 0; i < values.length; i += 3 ) {
+ 
+ 			euler.set( values[ i ], values[ i + 1 ], values[ i + 2 ], eulerOrder );
+@@ -3059,6 +3065,11 @@ class AnimationParser {
+ 				const maxAbsSpan = Math.max( ...absoluteSpan );
+ 
+ 				const numSubIntervals = maxAbsSpan / 180;
++				if ( ! Number.isFinite( numSubIntervals ) || times.length + numSubIntervals > 1000000 ) {
++
++					throw new Error( 'THREE.FBXLoader: Excessive rotation samples.' );
++
++				}
+ 
+ 				const E1 = new Euler( ...initialValueRad, eulerOrder );
+ 				const E2 = new Euler( ...currentValueRad, eulerOrder );

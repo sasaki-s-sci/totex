@@ -56,6 +56,9 @@
     "onlyBuiltDependencies": [
       "@biomejs/biome",
       "esbuild"
-    ]
+    ],
+    "patchedDependencies": {
+      "three@0.161.0": "patches/three@0.161.0.patch"
+    }
   }
 }

@@ -5,6 +5,8 @@ import {
   LoadingManager,
   type Material,
   Mesh,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
   MeshPhongMaterial,
   MeshStandardMaterial,
   type Object3D,
@@ -58,6 +60,10 @@ function prepareScene(model: Object3D, format: ModelFormat) {
   let vertices = 0;
   let texturePixels = 0;
   const textures = new Set<Texture>();
+  const surfaces = new Set<
+    MeshBasicMaterial | MeshLambertMaterial | MeshPhongMaterial | MeshStandardMaterial
+  >();
+  let lit = false;
   model.traverse((object) => {
     const mesh = object as Mesh;
     vertices += mesh.geometry?.getAttribute("position")?.count ?? 0;
@@ -69,6 +75,17 @@ function prepareScene(model: Object3D, format: ModelFormat) {
     )
       mesh.geometry.computeVertexNormals();
     for (const material of materialsOf(mesh)) {
+      // Only toggle solid meshes. Leave authored lines, wireframes and point clouds intact.
+      if (
+        mesh.isMesh &&
+        (material instanceof MeshBasicMaterial ||
+          material instanceof MeshLambertMaterial ||
+          material instanceof MeshPhongMaterial ||
+          material instanceof MeshStandardMaterial)
+      ) {
+        if (!material.wireframe) surfaces.add(material);
+        if (!(material instanceof MeshBasicMaterial)) lit = true;
+      }
       // Leave authored colours and glTF's face culling intact. Geometry-only exports
       // often have inconsistent winding or white defaults that disappear on light themes.
       if (
@@ -92,6 +109,7 @@ function prepareScene(model: Object3D, format: ModelFormat) {
     }
   });
   if (!vertices) throw new ModelError("modelEmpty");
+  return { surfaces, lit };
 }
 
 function surface(geometry: BufferGeometry) {
@@ -193,6 +211,7 @@ export async function loadModel(
         signal.throwIfAborted();
         const gltf = await new GLTFLoader(manager).parseAsync(assets.data, "");
         model = gltf.scene;
+        model.animations = gltf.animations;
         roots = gltf.scenes;
       } finally {
         assets.release();
@@ -203,8 +222,7 @@ export async function loadModel(
   const dispose = () => disposeModel(roots ?? [model]);
   try {
     signal.throwIfAborted();
-    prepareScene(model, format);
-    return { model, materialsIgnored, dispose };
+    return { model, materialsIgnored, dispose, ...prepareScene(model, format) };
   } catch (error) {
     dispose();
     throw error;

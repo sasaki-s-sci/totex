@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { deflateSync } from "node:zlib";
+import { Euler, Quaternion } from "three";
+import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { inspectFbx } from "../src/canvas/nodes/preview/fbxSource.ts";
 import { prepareModel } from "../src/canvas/nodes/preview/modelAssets.ts";
 import {
@@ -33,6 +35,60 @@ test("PLY validates mesh and point cloud declarations before parsing their recor
     () => inspectPly(header("element vertex 1\nelement edge 100000000")),
     /modelTooLarge/,
   );
+});
+
+test("FBX rotation tracks preserve unkeyed angles and interpolate different sample times", () => {
+  const data = bytes(`; FBX 7.4.0 project file
+FBXHeaderExtension:  {
+\tFBXVersion: 7400
+}
+Objects:  {
+\tModel: 1, "Model::Turn", "Null" {
+\t\tProperties70:  {
+\t\t\tP: "Lcl Rotation", "Lcl Rotation", "", "A",30,0,0
+\t\t}
+\t}
+\tAnimationStack: 2, "AnimStack::Stack", "" {
+\t}
+\tAnimationLayer: 3, "AnimLayer::Base", "" {
+\t}
+\tAnimationCurveNode: 4, "AnimCurveNode::R", "" {
+\t}
+\tAnimationCurve: 5, "AnimCurve::Y", "" {
+\t\tKeyTime: *2 {
+\t\t\ta: 0,92372316000
+\t\t}
+\t\tKeyValueFloat: *2 {
+\t\t\ta: 0,90
+\t\t}
+\t}
+\tAnimationCurve: 6, "AnimCurve::Z", "" {
+\t\tKeyTime: *3 {
+\t\t\ta: 0,46186158000,92372316000
+\t\t}
+\t\tKeyValueFloat: *3 {
+\t\t\ta: 0,60,0
+\t\t}
+\t}
+}
+Connections:  {
+\tC: "OO",1,0
+\tC: "OO",3,2
+\tC: "OO",4,3
+\tC: "OP",4,1,"Lcl Rotation"
+\tC: "OP",5,4,"d|Y"
+\tC: "OP",6,4,"d|Z"
+}
+`);
+  const scene = new FBXLoader().parse(data.buffer, "");
+  const track = scene.animations[0].tracks[0];
+  assert.deepEqual([...track.times], [0, 1, 2]);
+  const midpoint = new Quaternion().fromArray(track.values, 4);
+  const rotation = new Euler().setFromQuaternion(midpoint, "ZYX");
+  const degrees = [rotation.x, rotation.y, rotation.z].map((value) =>
+    Math.round((value * 180) / Math.PI),
+  );
+  assert.deepEqual(degrees, [30, 45, 60]);
 });
 
 // One binary FBX record containing a compressed vertex array, followed by a footer.

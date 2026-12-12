@@ -53,6 +53,36 @@ function glb() {
   bytes.set(positions, 28 + json.length);
   return encode(bytes);
 }
+function animatedGltf() {
+  const bytes = new Uint8Array(
+    new Float32Array([
+      -1, -1, 0, 1, -1, 0, 0, 1, 0, 0, 3, 0, 0, 0, 0.8, 0, 0, 1, 1, 1, 0.5, 0.5, 0.5,
+    ]).buffer,
+  );
+  const model = gltf(encode(bytes));
+  model.buffers[0].byteLength = bytes.length;
+  model.bufferViews.push(
+    { buffer: 0, byteOffset: 36, byteLength: 8 },
+    { buffer: 0, byteOffset: 44, byteLength: 24 },
+    { buffer: 0, byteOffset: 68, byteLength: 24 },
+  );
+  return textSource(
+    JSON.stringify({
+      ...model,
+      accessors: [
+        ...model.accessors,
+        { bufferView: 1, componentType: 5126, count: 2, type: "SCALAR", min: [0], max: [3] },
+        { bufferView: 2, componentType: 5126, count: 2, type: "VEC3" },
+        { bufferView: 3, componentType: 5126, count: 2, type: "VEC3" },
+      ],
+      animations: ["translation", "scale"].map((path, i) => ({
+        name: path,
+        samplers: [{ input: 1, output: 2 + i }],
+        channels: [{ sampler: 0, target: { node: 0, path } }],
+      })),
+    }),
+  );
+}
 
 function pointCloud() {
   const header = new TextEncoder().encode(
@@ -118,6 +148,7 @@ const sources: Record<string, string> = {
     "solid triangle\nfacet normal 0 0 1\nouter loop\nvertex -1 -1 0\nvertex 1 -1 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid triangle\n",
   ),
   gltf: textSource(JSON.stringify(gltf(encode(positions)))),
+  animated: animatedGltf(),
   glb: glb(),
   ply: textSource(`ply
 format ascii 1.0
@@ -159,11 +190,29 @@ Objects:  {
 \tVideo: 4, "Video::Color", "Clip" {
 \t\tRelativeFilename: "https://preview-test.invalid/a.png"
 \t}
+\tAnimationStack: 5, "AnimStack::Turn", "" {
+\t}
+\tAnimationLayer: 6, "AnimLayer::Base", "" {
+\t}
+\tAnimationCurveNode: 7, "AnimCurveNode::R", "" {
+\t}
+\tAnimationCurve: 8, "AnimCurve::Y", "" {
+\t\tKeyTime: *2 {
+\t\t\ta: 0,92372316000
+\t\t}
+\t\tKeyValueFloat: *2 {
+\t\t\ta: 0,90
+\t\t}
+\t}
 }
 Connections:  {
 \tC: "OO",1,2
 \tC: "OO",2,0
 \tC: "OO",4,3
+\tC: "OO",6,5
+\tC: "OO",7,6
+\tC: "OP",7,2,"Lcl Rotation"
+\tC: "OP",8,7,"d|Y"
 }
 `),
   "3mf": await threeMF(),
@@ -192,7 +241,9 @@ function Fixture() {
   const [format, setFormat] = useState("obj");
   const [broken, setBroken] = useState(false);
   const [visible, setVisible] = useState(true);
+  const [active, setActive] = useState(true);
   const extensions: Record<string, string> = {
+    animated: "gltf",
     external: "gltf",
     local: "gltf",
     points: "ply",
@@ -218,10 +269,14 @@ function Fixture() {
       <button type="button" onClick={() => setVisible(!visible)}>
         Toggle viewer
       </button>
+      <button type="button" onClick={() => setActive(!active)}>
+        Toggle active
+      </button>
       <section aria-label="Model" style={{ width: 640, height: 480 }}>
         {visible && (
           <ModelReading
             source={broken ? textSource("broken") : sources[format]}
+            active={active}
             path={`/models/sample.${extension}`}
             name={`sample.${extension}`}
           />

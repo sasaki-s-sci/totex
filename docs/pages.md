@@ -66,18 +66,20 @@ headers intact. **Open in browser** is available as an explicit action.
 | Choose a folder for a new canvas | Hold Ctrl+Shift and use Up/Down |
 | Create a new canvas and terminal | Ctrl+Shift+A (or Enter while a folder is offered) |
 | Close the current canvas and all its terminals | Ctrl+Shift+X |
-| Select a canvas pane | Hold Ctrl+Tab and use the arrows |
-| Zoom the focused page or terminal in, out or back to its original size | Hold Ctrl+Tab and press +, − or 0 |
+| Focus the selected canvas pane and move between panes | Hold Ctrl+Tab and use the arrows |
+| Zoom the selected canvas pane in, out or back to its original size | Hold Ctrl+Tab and press +, − or 0 |
+| Zoom the terminal while typing in it | Ctrl and +, − or 0 |
 | Add an empty pane | Ctrl+A while holding Ctrl+Tab |
 | Remove the selected pane | Ctrl+X while holding Ctrl+Tab |
 | Open the selected pane's menu | Shift+F10 or the Context Menu key |
 | Resume typing in the terminal | Release Tab or Ctrl |
 | Toggle a focused text file's raw/preview view | Ctrl+Shift+V |
 
-While Ctrl+Tab is held, the zoom target has a tinted overlay and an inset border.
-Starting in a terminal changes its font size and refits its rows and columns.
-Arrow keys move the highlight between canvas panes, where the same keys zoom the selected page.
-Releasing either key returns focus to the current terminal. Removing a pane removes its display, not its
+Ctrl+Tab immediately focuses and highlights the selected canvas pane, even
+when starting in a terminal. An empty canvas receives the highlight itself.
+Arrow keys move the highlight between panes. Releasing Tab or Ctrl returns
+focus to the current terminal. Ctrl+Shift+X closes the entire current canvas
+and all its terminals even during pane selection. Removing a pane keeps its
 source file. An edited file must save successfully before its pane or terminal
 can be closed. Right-click a pane to see its file name and path (or served URL),
 **Expand**, **Add pane** and **Remove pane**. **Open URL** supplies a borderless
@@ -86,9 +88,10 @@ Terminal URLs have canvas, browser and copy actions in their context menu.
 Terminal file paths also offer Open and Copy. Empty panes stay blank until content
 is explicitly opened or added.
 
-Files fill their panes without a title bar. For PDF, DXF, EPUB, 3D and table
+Files fill their panes without a title bar. For PDF, DXF, EPUB and table
 previews, move the pointer to the bottom center or tab to the controls. The
 controls float over the file, leaving the pane edges available for file drops.
+For [3D models](file-previews.md#models), use the icons and interactive XYZ axes in the upper right.
 
 **Expand** opens the existing file or preview in an overlay. Its editor, webview
 and media player remain mounted in place, retaining drafts, application state and

@@ -89,7 +89,9 @@ export async function verifyResourceZoom(page, base = "http://127.0.0.1:18426") 
   // The frame posts the reset asynchronously and must still have focus when it arrives.
   await page.keyboard.press("Control+0");
   await framed.locator('.canvas-pane-zoom[data-zoom="1"]').waitFor();
-  await page.locator('[data-terminal-shown="true"] .xterm-helper-textarea').focus();
+  await framed.focus();
+  const terminal = page.locator('[data-terminal-shown="true"]');
+  await terminal.locator(".xterm-helper-textarea").focus();
   const font = await page.evaluate(() => window.pageTerminals.get("terminal-one").options.fontSize);
   const writes = await page.evaluate(
     () => window.pageCalls.filter(({ cmd }) => cmd === "pty_write").length,
@@ -116,14 +118,7 @@ export async function verifyResourceZoom(page, base = "http://127.0.0.1:18426") 
     const second = window.pageTerminals.get("terminal-two");
     return { rows: first.rows, cols: first.cols, otherFont: second.options.fontSize };
   });
-  await page.keyboard.down("Control");
-  await page.keyboard.down("Tab");
-  const terminal = page.locator('[data-terminal-shown="true"]');
-  assert.equal(
-    await terminal.evaluate((node) => getComputedStyle(node, "::after").borderTopStyle),
-    "solid",
-  );
-  await page.keyboard.press("Shift+Equal");
+  await page.keyboard.press("Control+=");
   await page.waitForFunction(
     ({ rows, cols, font }) => {
       const term = window.pageTerminals.get("terminal-one");
@@ -140,9 +135,20 @@ export async function verifyResourceZoom(page, base = "http://127.0.0.1:18426") 
     },
     { ...before, font },
   );
+  assert.equal(await framed.locator(".canvas-pane-zoom").getAttribute("data-zoom"), "1");
+  await page.keyboard.down("Control");
+  await page.keyboard.down("Tab");
+  await framed.locator(".canvas-select-cover").waitFor();
+  assert.ok(await framed.evaluate((node) => node === document.activeElement));
+  assert.equal(
+    await terminal.evaluate((node) => getComputedStyle(node, "::after").borderTopStyle),
+    "none",
+  );
+  await page.keyboard.press("Shift+Equal");
+  await framed.locator('.canvas-pane-zoom[data-zoom="1.25"]').waitFor();
   await page.keyboard.up("Tab");
   await page.keyboard.up("Control");
-  assert.equal(await framed.locator(".canvas-pane-zoom").getAttribute("data-zoom"), "1");
+  await terminal.locator(".xterm-helper-textarea:focus").waitFor({ state: "attached" });
   await page.keyboard.press("Control+2");
   await page.locator('[data-terminal="terminal-two"][data-terminal-shown="true"]').waitFor();
   assert.equal(
@@ -154,12 +160,14 @@ export async function verifyResourceZoom(page, base = "http://127.0.0.1:18426") 
   await page.keyboard.down("Control");
   await page.keyboard.down("Tab");
   await page.keyboard.press("NumpadSubtract");
+  await framed.locator('.canvas-pane-zoom[data-zoom="1"]').waitFor();
+  await page.keyboard.up("Tab");
+  await page.keyboard.up("Control");
+  await page.keyboard.press("Control+NumpadSubtract");
   await page.waitForFunction(
     (font) => window.pageTerminals.get("terminal-one").options.fontSize === font,
     font,
   );
-  await page.keyboard.up("Tab");
-  await page.keyboard.up("Control");
   assert.equal(
     await page.evaluate(() => window.pageCalls.filter(({ cmd }) => cmd === "pty_write").length),
     writes,

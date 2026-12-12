@@ -15,3 +15,13 @@ export function typing(target: EventTarget | null): boolean {
 export function reading(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.closest(".file-preview") !== null;
 }
+
+export function closeCanvasKey(event: KeyboardEvent): boolean {
+  return (
+    event.ctrlKey &&
+    event.shiftKey &&
+    !event.altKey &&
+    !event.metaKey &&
+    event.key.toLowerCase() === "x"
+  );
+}

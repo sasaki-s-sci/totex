@@ -5,7 +5,7 @@ import { cardGroups } from "../cards/groups";
 import { displayPath, folderLabels } from "../folder/format";
 import type { Folder } from "../hooks/useWorkspace";
 import type { Graphed } from "../lib/graphed";
-import { terminal, typing } from "../lib/keys";
+import { closeCanvasKey, terminal, typing } from "../lib/keys";
 import { type Session, shellSession } from "../lib/session";
 import { worktreeBranch } from "../lib/worktrees";
 import { AddMark, CanvasButton, CloseMark, MarkButton, SidebarMark } from "../marks";
@@ -151,7 +151,7 @@ export function CanvasTabs({
         fail,
       } = latest.current;
       const editing = typing(event.target) && !terminal(event.target);
-      const closeCanvas = event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "x";
+      const closeCanvas = closeCanvasKey(event);
       const popup =
         event.target instanceof Element
           ? event.target.closest('[role="dialog"], [role="menu"]')
@@ -162,7 +162,6 @@ export function CanvasTabs({
         !(closeCanvas && popup.matches(".canvas-expanded"))
       )
         return;
-      if (document.querySelector('[data-selecting="true"]')) return;
       if (closeCanvas) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -171,6 +170,7 @@ export function CanvasTabs({
         if (tabs.current) void tabs.close(tabs.current.id).catch(fail);
         return;
       }
+      if (document.querySelector('[data-selecting="true"]')) return;
       if (event.ctrlKey && !editing) {
         const letter = event.key.toLowerCase();
         if (letter === "a") {

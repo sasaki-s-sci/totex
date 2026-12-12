@@ -36,7 +36,7 @@ import {
   previewView,
   readFileDrag,
 } from "../lib/filePreview";
-import { terminal } from "../lib/keys";
+import { closeCanvasKey } from "../lib/keys";
 import { OPEN_PAGE, type PageRequest } from "../lib/openPage";
 import { ZOOM_EVENT, type ZoomStep, zoomed, zoomKey } from "../lib/zoom";
 import { CloseMark } from "../marks";
@@ -213,7 +213,7 @@ export function SessionCanvas({
   const { t } = useTranslation();
   const host = useRef<HTMLElement>(null);
   const [selected, select] = useState<string | null>(null);
-  const [held, setHeld] = useState<"terminal" | "canvas" | null>(null);
+  const [held, setHeld] = useState(false);
   const at = Math.max(
     0,
     panes.findIndex((pane) => pane.id === selected),
@@ -237,7 +237,7 @@ export function SessionCanvas({
   const popupOpen = useRef(false);
   popupOpen.current = menu !== null || range !== null || urlForm !== null;
   useLayoutEffect(() => {
-    if (held !== "canvas" || !shown || popupOpen.current) return;
+    if (!held || !shown || popupOpen.current) return;
     const target = active ? selectedPane(host.current) : host.current;
     target?.focus({ preventScroll: true });
   }, [active, held, shown]);
@@ -354,7 +354,7 @@ export function SessionCanvas({
     const release = () => {
       if (!holding) return;
       holding = false;
-      setHeld(null);
+      setHeld(false);
       if (popupOpen.current) return;
       const terminal = document.querySelector<HTMLElement>(
         '[data-terminal-shown="true"] .xterm-helper-textarea',
@@ -369,10 +369,10 @@ export function SessionCanvas({
         paneId: element?.dataset.canvasPane,
       });
     };
-    const begin = (target: "canvas" | "terminal") => {
+    const begin = () => {
       holding = true;
       expand(null);
-      setHeld(target);
+      setHeld(true);
     };
     const pageControl = (event: Event) => {
       if (popupOpen.current || !(event.target instanceof Element)) return;
@@ -381,7 +381,7 @@ export function SessionCanvas({
       select(pane.dataset.canvasPane);
       const action = (event as CustomEvent).detail;
       if (action === "menu") showMenu(pane);
-      if (action === "select") begin("canvas");
+      if (action === "select") begin();
     };
     const key = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
@@ -416,13 +416,12 @@ export function SessionCanvas({
         event.preventDefault();
         event.stopImmediatePropagation();
         if (holding || event.repeat) return;
-        begin(terminal(event.target) ? "terminal" : "canvas");
+        begin();
         return;
       }
-      if (!holding) return;
+      // CanvasTabs owns the whole-canvas shortcut even while selecting a pane.
+      if (!holding || closeCanvasKey(event)) return;
       const step = zoomKey(event);
-      // The focused xterm applies its own font size and refits its PTY.
-      if (step !== null && terminal(event.target)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (event.key === "Escape") return release();
@@ -438,8 +437,6 @@ export function SessionCanvas({
       } else if (event.ctrlKey && event.key.toLowerCase() === "x" && panes[at])
         remove(panes[at].id);
       else if (event.ctrlKey && event.key.toLowerCase() === "a") add();
-      else return;
-      setHeld("canvas");
     };
     const up = (event: KeyboardEvent) => {
       if (holding && event.key === "Tab") {
@@ -450,7 +447,7 @@ export function SessionCanvas({
     };
     const blur = () => {
       holding = false;
-      setHeld(null);
+      setHeld(false);
     };
     window.addEventListener(PAGE_CONTROL, pageControl);
     window.addEventListener("keydown", key, true);
@@ -461,7 +458,7 @@ export function SessionCanvas({
       window.removeEventListener("keydown", key, true);
       window.removeEventListener("keyup", up, true);
       window.removeEventListener("blur", blur);
-      setHeld(null);
+      setHeld(false);
     };
   }, [shown, add, remove]);
   const menuPane = panes.find((pane) => pane.id === menu?.paneId);
@@ -503,7 +500,7 @@ export function SessionCanvas({
         ref={host}
         className="session-canvas"
         data-session-canvas={id}
-        data-selecting={held ? true : undefined}
+        data-selecting={held || undefined}
         hidden={!shown}
         inert={!shown}
         tabIndex={-1}
@@ -539,7 +536,7 @@ export function SessionCanvas({
               collapse={() => expand(null)}
               cwd={cwd}
               selected={active === pane.id}
-              held={held !== null}
+              held={held}
               cell={layout.cells[index]}
               select={() => select(pane.id)}
               open={(path, context) => open(path, context ?? { paneId: pane.id })}
