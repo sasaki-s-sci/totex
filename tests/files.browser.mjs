@@ -460,9 +460,15 @@ export async function verifyFiles(page, base = "http://127.0.0.1:18422") {
   await row("folder.dir/child.txt").waitFor();
   assert.deepEqual(await selected(), [], "Navigating resets the pane selection");
   await page.getByRole("button", { name: "Open in a new folder pane", exact: true }).click();
-  const added = page.locator("[data-folder-pane]").last();
+  const panes = page.locator("[data-folder-pane]");
+  const added = panes.last();
   await added.locator('[data-pick-row="/files/folder.dir/child.txt"]').waitFor();
-  assert.equal(await page.locator("[data-folder-pane]").count(), 2);
+  assert.equal(await panes.count(), 2);
+  const gap = await panes.evaluateAll(
+    ([first, second]) => second.getBoundingClientRect().top - first.getBoundingClientRect().bottom,
+  );
+  assert.ok(gap > 0, "Adjacent folder panes are separated by space");
+  assert.equal(await added.locator(":scope > hr").count(), 0, "No trailing divider");
   assert.equal(await added.locator("[data-repo-row]").count(), 0);
   await page.goto(`${base}/tests/fixtures/files.html?git&many`);
   const child = page.locator('[data-pick-row="/files/folder.dir"]');
@@ -523,11 +529,6 @@ export async function verifyFiles(page, base = "http://127.0.0.1:18422") {
       );
     assert.deepEqual(actions, geometry.actions, "Action slots keep their order and position");
   }
-  assert.equal(
-    await page.locator('[data-folder-pane="0"] > hr').count(),
-    1,
-    "The last pane has a divider",
-  );
   assert.equal(
     await page.locator("#folder-sidebar [data-tauri-drag-region]").count(),
     1,
