@@ -3,13 +3,16 @@ import { installCanvasNative } from "./fixtures/canvas-native.mjs";
 
 const host = (page, id) => page.locator(`#cli-sidebar [data-terminal="${id}"]`);
 
+const afterPaint = (page) =>
+  page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+
 async function show(page, number, id) {
   await page.locator('[data-terminal-shown="true"] .xterm-helper-textarea').focus();
   await page.keyboard.press(`Control+${number}`);
   await page.locator(`#cli-sidebar [data-terminal="${id}"][data-terminal-shown="true"]`).waitFor();
-  await page.evaluate(
-    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-  );
+  await afterPaint(page);
 }
 
 async function emit(page, id, seq, label, color) {
@@ -138,7 +141,17 @@ export async function verifyTerminalRendering(page, base = "http://127.0.0.1:184
       }
     }
 
+    // The buffer must advance without rebuilding rows that cannot be seen.
+    const hiddenRows = host(page, "terminal-one").locator(".xterm-rows");
+    const previousText = await hiddenRows.textContent();
     await emit(page, "terminal-one", 2, "UPDATED WHILE HIDDEN", "30;210;50");
+    await afterPaint(page);
+    assert.equal(await hiddenRows.textContent(), previousText, "Hidden output skips DOM rendering");
+    assert.equal(
+      await hiddenRows.evaluate((rows) => rows.getClientRects().length),
+      0,
+      "Hidden terminal rows do not participate in layout",
+    );
     await show(page, 1, "terminal-one");
     const updated = await painted(page, "terminal-one", 1);
     assert.ok(updated.ink > 500, "Output received while hidden is visibly painted on return");
@@ -203,6 +216,7 @@ export async function verifyTerminalRendering(page, base = "http://127.0.0.1:184
     assert.deepEqual(errors, []);
     return {
       repeatedSwitchPixels: true,
+      hiddenRenderingPaused: true,
       hiddenOutputPixels: true,
       alternateScreenPixels: true,
       preservedTerminalAndPty: true,

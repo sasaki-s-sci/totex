@@ -15,6 +15,18 @@
   border-color: var(--mui-palette-primary-main);
 }
 
+/* Visibility alone leaves xterm's screen intersecting the viewport. Move it just past the
+   clipped host so xterm pauses row rendering while keeping the real grid and parsing output. */
+[data-terminal-shown="false"] > .xterm {
+  right: calc(100% + 1px);
+}
+
+/* Scrolling can still refresh the selection and rewrite rows. Skip layout for those rows
+   only, leaving the screen and character measurement elements sized for PTY resizes. */
+[data-terminal-shown="false"] .xterm-rows {
+  display: none;
+}
+
 /* xterm's slider, dressed as the rail (theme/rail.css). xterm colours it by a rule one class shorter
    than these, so the colour written here wins; the width is the terminal's `overviewRuler`. */
 .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
