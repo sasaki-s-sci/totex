@@ -141,7 +141,10 @@ export async function canvasDrops(browser, repository, step, display) {
     await heading.waitForDisplayed();
     await heading.click({ button: "right" });
     await browser.switchToParentFrame();
-    await browser.$('//li[@role="menuitem" and contains(.,"Open as text")]').click();
+    const openText = await browser.$('//li[@role="menuitem" and contains(.,"Open as text")]');
+    await openText.waitForDisplayed();
+    await openText.waitForStable();
+    await openText.click();
     const editor = await browser.$('[role="textbox"][aria-label="preview.html"]');
     await editor.waitForDisplayed();
     assert.equal(await editor.getText(), updated);
