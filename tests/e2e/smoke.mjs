@@ -236,11 +236,11 @@ export async function smoke(browser, repository, step) {
     const canvas = await browser
       .$(".session-canvas:not([hidden])")
       .getAttribute("data-session-canvas");
-    await click(`${terminal} .xterm-screen`);
     await selectedPaneKey("=");
     await browser
       .$('.session-canvas:not([hidden]) .canvas-pane-zoom[data-zoom="1.25"]')
       .waitForExist();
+    await click('.session-canvas:not([hidden]) [role="textbox"]');
     await selectedPaneKey("-");
     await browser
       .$('.session-canvas:not([hidden]) .canvas-pane-zoom[data-zoom="1"]')
@@ -251,7 +251,7 @@ export async function smoke(browser, repository, step) {
           .fontSize,
       ),
     );
-    await controlKey("=");
+    await selectedPaneKey("=");
     await browser.waitUntil(
       async () =>
         await browser.execute(
@@ -263,7 +263,7 @@ export async function smoke(browser, repository, step) {
           font,
         ),
     );
-    await controlKey("0");
+    await selectedPaneKey("0");
     await browser.$(".canvas-tab").moveTo();
     await click('.canvas-tab [aria-label="New terminal"]');
     await browser.waitUntil(

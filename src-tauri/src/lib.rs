@@ -71,15 +71,15 @@ fn read_directory(path: String, show_hidden: bool) -> Result<Listing, String> {
 }
 
 /// Reads only enough of a file to draw its preview card on the canvas.
-#[tauri::command(async)]
-fn read_file_head(path: String) -> Result<FileHead, String> {
-    fs_browse::read_file_head(&path)
+#[tauri::command]
+async fn read_file_head(path: String) -> Result<FileHead, String> {
+    fs_browse::blocking(move || fs_browse::read_file_head(&path)).await
 }
 
 /// How long a file is and when it was written, for a page that follows it.
-#[tauri::command(async)]
-fn stat_file(path: String) -> Result<FileStamp, String> {
-    fs_browse::stat_file(&path)
+#[tauri::command]
+async fn stat_file(path: String) -> Result<FileStamp, String> {
+    fs_browse::blocking(move || fs_browse::stat_file(&path)).await
 }
 
 /// Reads the whole of a file, for a card drawing a picture of it rather than

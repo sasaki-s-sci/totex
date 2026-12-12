@@ -401,9 +401,11 @@ export async function verifyShell(
     "New terminal reused a transferred ID or attached before startup",
   );
   check(
-    (await front.locator('[data-session-canvas="/tmp cli 4"]:not([hidden])').count()) === 1 &&
-      (await front.locator('[data-session-canvas="/tmp cli 4"] [data-canvas-pane]').count()) === 0,
-    "A new terminal must have its own empty canvas",
+    (await front
+      .locator('#cli-sidebar [data-terminal-shown="true"]')
+      .getAttribute("data-terminal")) === "/tmp cli 4" &&
+      (await front.locator(`${canvas}:not([hidden]) [data-canvas-pane]`).count()) === 2,
+    "Ctrl+A must add the terminal to the active canvas without dropping its panes",
   );
   return { ...result, errors };
 }

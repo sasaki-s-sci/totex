@@ -71,15 +71,16 @@ behavior; local development servers retain their startup retry and error view.
 | Create a new canvas and terminal | Ctrl+Shift+A (or Enter while a folder is offered) |
 | Close the current canvas and all its terminals | Ctrl+Shift+X |
 | Select a canvas pane | Hold Ctrl+Tab and use the arrows |
-| Zoom the selected pane in, out or back to 100% | Hold Ctrl+Tab and press +, − or 0 |
+| Zoom the focused page or terminal in, out or back to its original size | Hold Ctrl+Tab and press +, − or 0 |
 | Add an empty pane | Ctrl+A while holding Ctrl+Tab |
 | Remove the selected pane | Ctrl+X while holding Ctrl+Tab |
 | Open the selected pane's menu | Shift+F10 or the Context Menu key |
 | Resume typing in the terminal | Release Tab or Ctrl |
 | Toggle a focused text file's raw/preview view | Ctrl+Shift+V |
 
-While Ctrl+Tab is held, the selected pane has a tinted overlay and an inset border.
-Arrow keys move the highlight to the neighboring pane in that direction.
+While Ctrl+Tab is held, the zoom target has a tinted overlay and an inset border.
+Starting in a terminal changes its font size and refits its rows and columns.
+Arrow keys move the highlight between canvas panes, where the same keys zoom the selected page.
 Releasing either key returns focus to the current terminal. Removing a pane removes its display, not its
 source file. An edited file must save successfully before its pane or terminal
 can be closed. Right-click a pane to see its file name and path (or served URL),

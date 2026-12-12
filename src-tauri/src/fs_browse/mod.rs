@@ -35,6 +35,16 @@ pub use path::{describe_folders, home_dir, resolve_folder};
 pub use read::{read_directory, read_file_data, read_file_head, stat_file, write_file};
 pub use roots::list_roots;
 
+/// A remote read or watcher teardown can block. Keep it off both the window
+/// thread and the async workers that serve other previews.
+pub(crate) async fn blocking<T: Send + 'static>(
+    task: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(task)
+        .await
+        .map_err(|error| error.to_string())?
+}
+
 /// The picker and the tree are interactive views, so oversized directories are
 /// cut short instead of shipping a million rows to the webview.
 const MAX_ENTRIES: usize = 5_000;

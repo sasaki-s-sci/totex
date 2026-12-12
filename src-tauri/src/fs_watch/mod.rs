@@ -56,38 +56,33 @@ type Local = Debouncer<notify_debouncer_full::notify::RecommendedWatcher, Recomm
 struct Watching {
     /// The directories this was built for, so a set that has not changed is
     /// recognised before anything is torn down.
-    paths: BTreeSet<PathBuf>,
-    local: Option<Local>,
-    inside: Vec<remote::Poll>,
+    paths: Arc<BTreeSet<PathBuf>>,
+    _local: Option<Local>,
+    _remote: Vec<remote::Poll>,
 }
 
 /// Keyed by the label of the window that asked.
 #[derive(Default)]
 pub struct BrowseWatch {
-    current: Mutex<BTreeMap<String, Watching>>,
+    current: Mutex<BTreeMap<String, Arc<Mutex<Watching>>>>,
 }
 
 impl BrowseWatch {
-    fn watching(&self, window: &str) -> BTreeSet<PathBuf> {
+    fn for_window(&self, window: &str) -> Arc<Mutex<Watching>> {
         crate::sync::lock(&self.current)
-            .get(window)
-            .map(|held| held.paths.clone())
-            .unwrap_or_default()
-    }
-
-    fn replace(&self, window: &str, next: Option<Watching>) {
-        let mut guard = crate::sync::lock(&self.current);
-        match next {
-            Some(next) => guard.insert(window.to_string(), next),
-            None => guard.remove(window),
-        };
+            .entry(window.to_owned())
+            .or_default()
+            .clone()
     }
 
     /// Stops watching for one window. A window says what it wants watched
     /// every time that changes, so what this costs a window still open is one
     /// round of notifications nobody had asked about yet.
     pub fn forget(&self, window: &str) {
-        self.replace(window, None);
+        if let Some(watch) = crate::sync::lock(&self.current).remove(window) {
+            // Dropping a remote poll waits for its child process to exit.
+            tauri::async_runtime::spawn_blocking(move || drop(watch));
+        }
     }
 }
 
@@ -96,32 +91,30 @@ impl BrowseWatch {
 /// or collapsed or a card opens or closes; an empty list stops watching for
 /// that window altogether.
 #[tauri::command]
-pub fn watch_directories<R: Runtime>(
+pub async fn watch_directories<R: Runtime>(
     app: AppHandle<R>,
     window: Window<R>,
     state: State<'_, BrowseWatch>,
     paths: Vec<String>,
 ) -> Result<(), String> {
     let label = window.label().to_string();
-    let wanted: BTreeSet<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-    // The tree re-sends its set on every expand and collapse, and most of those
-    // are one directory different from the last. Rebuilding the watcher for a
-    // set it is already watching would drop and re-take every watch.
-    if wanted == state.watching(&label) {
-        return Ok(());
-    }
+    let watch = state.for_window(&label);
+    crate::fs_browse::blocking(move || {
+        let wanted = paths.into_iter().map(PathBuf::from).collect();
+        let mut current = crate::sync::lock(&watch);
+        if *current.paths != wanted {
+            *current = watch_paths(&app, &label, wanted)?;
+        }
+        Ok(())
+    })
+    .await
+}
 
-    if wanted.is_empty() {
-        state.replace(&label, None);
-        return Ok(());
-    }
-
-    let watched = Arc::new(wanted.clone());
-    let mut held = Watching {
-        paths: wanted.clone(),
-        ..Watching::default()
-    };
-
+fn watch_paths<R: Runtime>(
+    app: &AppHandle<R>,
+    label: &str,
+    wanted: BTreeSet<PathBuf>,
+) -> Result<Watching, String> {
     // One group per machine. `Host` is not ordered, so the groups are keyed by
     // the reach's key — which tells a distribution and an ssh host of the same
     // name apart — and the host itself is kept beside its paths.
@@ -139,20 +132,20 @@ pub fn watch_directories<R: Runtime>(
         }
     }
 
-    if !here.is_empty() {
-        held.local = Some(locally(&app, &label, Arc::clone(&watched), &here)?);
-    }
-    for (host, paths) in elsewhere.into_values() {
-        // A machine that will not answer costs the folders on it their
-        // refreshes and nothing else. The rest of the tree is still watched,
-        // which is what a tree spanning two machines has to be able to do.
-        if let Ok(poll) = inside(&app, &label, Arc::clone(&watched), &host, &paths) {
-            held.inside.push(poll);
-        }
-    }
-
-    state.replace(&label, Some(held));
-    Ok(())
+    let paths = Arc::new(wanted);
+    let local = (!here.is_empty())
+        .then(|| locally(app, label, Arc::clone(&paths), &here))
+        .transpose()?;
+    // One unreachable host must not prevent other directories from refreshing.
+    let remote = elsewhere
+        .into_values()
+        .filter_map(|(host, dirs)| inside(app, label, Arc::clone(&paths), &host, &dirs).ok())
+        .collect();
+    Ok(Watching {
+        paths,
+        _local: local,
+        _remote: remote,
+    })
 }
 
 /// The directories on this machine, watched by it.

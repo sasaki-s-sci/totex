@@ -183,10 +183,18 @@ main.terminal-canvases {
   inset: 0;
   z-index: 2;
 }
-.canvas-pane[data-selected] > .canvas-select-cover {
+.session-canvas[data-selecting] .canvas-pane[data-selected]:focus-within > .canvas-select-cover,
+:root:has(.session-canvas[data-selecting]) [data-terminal-shown="true"]:focus-within::after {
   border: 3px solid var(--mui-palette-primary-main);
   background: color-mix(in srgb, var(--mui-palette-primary-main) 10%, transparent);
   box-shadow: inset 0 0 0 1px var(--mui-palette-background-default);
+}
+:root:has(.session-canvas[data-selecting]) [data-terminal-shown="true"]:focus-within::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
 }
 .canvas-error {
   position: absolute;

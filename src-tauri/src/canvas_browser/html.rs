@@ -11,7 +11,7 @@ use crate::fs_browse;
 use crate::host::Host;
 use percent_encoding::percent_decode_str;
 use tauri::async_runtime::{JoinHandle, spawn, spawn_blocking};
-use tauri::{State, Url};
+use tauri::{AppHandle, Manager, Runtime, State, Url};
 
 #[derive(Default)]
 pub struct Previews(Mutex<HashMap<String, OpenPreview>>);
@@ -145,13 +145,13 @@ impl Drop for Previews {
     }
 }
 
-#[tauri::command(async)]
-pub fn html_preview_open(
+#[tauri::command]
+pub async fn html_preview_open<R: Runtime>(
+    app: AppHandle<R>,
     path: String,
     token: String,
-    previews: State<'_, Previews>,
 ) -> Result<String, String> {
-    previews.open(&path, &token, None)
+    fs_browse::blocking(move || app.state::<Previews>().open(&path, &token, None)).await
 }
 
 #[tauri::command]

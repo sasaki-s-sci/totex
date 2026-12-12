@@ -5,7 +5,8 @@ import { FS_CHANGED_EVENT, watchDirectories } from "../../folder/api";
 // A module rather than a context: a directory re-reads itself and nothing else moves.
 const open = new Map<string, Set<() => void>>();
 
-let pending: ReturnType<typeof setTimeout> | null = null;
+let changed = false;
+let updating = false;
 let listener: Promise<UnlistenFn> | null = null;
 
 /** `onChange` is for the directory's own contents only. */
@@ -39,11 +40,16 @@ function attach() {
   });
 }
 
-/** Deferred a tick: expanding a folder subscribes its children one after another in one render. */
+/** Send one set per render and coalesce changes made while native watchers are being installed. */
 function sync() {
-  if (pending) clearTimeout(pending);
-  pending = setTimeout(() => {
-    pending = null;
-    void watchDirectories([...open.keys()]).catch(() => undefined);
-  }, 0);
+  changed = true;
+  if (updating) return;
+  updating = true;
+  queueMicrotask(async () => {
+    while (changed) {
+      changed = false;
+      await watchDirectories([...open.keys()]).catch(() => undefined);
+    }
+    updating = false;
+  });
 }

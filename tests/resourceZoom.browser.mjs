@@ -109,6 +109,56 @@ export async function verifyResourceZoom(page, base = "http://127.0.0.1:18426") 
     (font) => window.pageTerminals.get("terminal-one").options.fontSize === font,
     font,
   );
+
+  const before = await page.evaluate(() => {
+    const first = window.pageTerminals.get("terminal-one");
+    const second = window.pageTerminals.get("terminal-two");
+    return { rows: first.rows, cols: first.cols, otherFont: second.options.fontSize };
+  });
+  await page.keyboard.down("Control");
+  await page.keyboard.down("Tab");
+  const terminal = page.locator('[data-terminal-shown="true"]');
+  assert.equal(
+    await terminal.evaluate((node) => getComputedStyle(node, "::after").borderTopStyle),
+    "solid",
+  );
+  await page.keyboard.press("Shift+Equal");
+  await page.waitForFunction(
+    ({ rows, cols, font }) => {
+      const term = window.pageTerminals.get("terminal-one");
+      const size = window.pageCalls.findLast(
+        ({ cmd, args }) => cmd === "pty_resize" && args.id === "terminal-one",
+      )?.args;
+      return (
+        term.options.fontSize > font &&
+        term.rows < rows &&
+        term.cols < cols &&
+        size?.rows === term.rows &&
+        size.cols === term.cols
+      );
+    },
+    { ...before, font },
+  );
+  await page.keyboard.up("Tab");
+  await page.keyboard.up("Control");
+  assert.equal(await framed.locator(".canvas-pane-zoom").getAttribute("data-zoom"), "1");
+  await page.keyboard.press("Control+2");
+  await page.locator('[data-terminal="terminal-two"][data-terminal-shown="true"]').waitFor();
+  assert.equal(
+    await page.evaluate(() => window.pageTerminals.get("terminal-two").options.fontSize),
+    before.otherFont,
+  );
+  await page.keyboard.press("Control+1");
+  await page.locator('[data-terminal="terminal-one"][data-terminal-shown="true"]').waitFor();
+  await page.keyboard.down("Control");
+  await page.keyboard.down("Tab");
+  await page.keyboard.press("NumpadSubtract");
+  await page.waitForFunction(
+    (font) => window.pageTerminals.get("terminal-one").options.fontSize === font,
+    font,
+  );
+  await page.keyboard.up("Tab");
+  await page.keyboard.up("Control");
   assert.equal(
     await page.evaluate(() => window.pageCalls.filter(({ cmd }) => cmd === "pty_write").length),
     writes,

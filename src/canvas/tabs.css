@@ -77,9 +77,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.canvas-tab[data-active] [role="tab"] {
-  font-weight: 625;
-}
 .canvas-tab-close,
 .canvas-add-terminal,
 .canvas-add-tab {
@@ -111,7 +108,6 @@
 }
 .canvas-tab-terminals button[aria-pressed="true"] {
   color: var(--workspace-ink, var(--mui-palette-text-primary));
-  font-weight: 650;
 }
 .canvas-tab-terminals button[aria-pressed="true"]::after {
   content: "";

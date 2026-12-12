@@ -2,6 +2,57 @@ import assert from "node:assert/strict";
 import pkg from "../package.json" with { type: "json" };
 import { installCanvasNative } from "./fixtures/canvas-native.mjs";
 
+async function verifyTabGeometry(page, front) {
+  const strip = front.getByRole("tablist");
+  const tabs = strip.getByRole("tab");
+  const first = tabs.nth(0);
+  const second = tabs.nth(1);
+  const one = strip.getByRole("button", { name: "Terminal 1", exact: true });
+  const two = strip.getByRole("button", { name: "Terminal 2", exact: true });
+  const measurements = () =>
+    strip.locator('[role="tab"], button[aria-pressed]').evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const label = document.createRange();
+        label.selectNodeContents(button);
+        const style = getComputedStyle(button);
+        return {
+          button: button.getBoundingClientRect().toJSON(),
+          text: label.getBoundingClientRect().toJSON(),
+          font: [
+            style.fontFamily,
+            style.fontSize,
+            style.fontWeight,
+            style.fontStretch,
+            style.lineHeight,
+            style.letterSpacing,
+          ],
+        };
+      }),
+    );
+  const initial = await measurements();
+  assert.equal(await first.getAttribute("aria-selected"), "true");
+  for (const [button, state] of [
+    [second, "aria-selected"],
+    [first, "aria-selected"],
+    [two, "aria-pressed"],
+    [one, "aria-pressed"],
+  ]) {
+    assert.equal(await button.getAttribute(state), "false");
+    await button.click();
+    assert.equal(await button.getAttribute(state), "true");
+    assert.deepEqual(await measurements(), initial, "Selection preserves button and text geometry");
+  }
+  await first.focus();
+  await page.keyboard.press("Tab");
+  assert.ok(await one.evaluate((button) => button.matches(":focus-visible")));
+  assert.deepEqual(
+    await measurements(),
+    initial,
+    "Keyboard focus preserves button and text geometry",
+  );
+  await page.mouse.move(0, page.viewportSize().height - 1);
+}
+
 /** Exercise the production shell as well as the embedded frontend. */
 export async function verifyWorkspaceAppearance(page, base = "http://127.0.0.1:18422") {
   await installCanvasNative(page);
@@ -63,6 +114,7 @@ export async function verifyWorkspaceAppearance(page, base = "http://127.0.0.1:1
   );
   assert.equal((await front.locator(".canvas-header").boundingBox()).height, 28);
   assert.equal((await toggle.boundingBox()).height, 24);
+  await verifyTabGeometry(page, front);
 
   // Sample the composited shell, including the xterm rows and every iframe background.
   const pixels = async () => {
