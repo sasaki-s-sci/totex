@@ -5,8 +5,10 @@ import { ephemeralIdentity, swapEphemeral } from "../../src/ephemeral/runtime";
 import { askStanding, take } from "../../src/lib/update";
 import { Row } from "../../src/settings/Row";
 import { CliView } from "../../src/tab/CliView";
-import { theme } from "../../src/theme";
+import { appearanceNow, themeFrom } from "../../src/theme";
 
+const { colors, style } = appearanceNow();
+const theme = themeFrom(colors, style);
 const sessions = [1, 2, 3].map((number) => ({
   id: `session-${number}`,
   cwd: "/tmp",

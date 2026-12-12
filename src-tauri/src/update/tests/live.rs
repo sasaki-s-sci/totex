@@ -76,10 +76,13 @@ fn drawn(newest: &str) {
     println!("  taking v{newest}: {took:?}");
     assert_eq!(took, Took::Taken);
 
-    // What the next window would be drawn out of.
-    assert_eq!(serving.version().to_string(), *newest);
-    let page = temp.path().join(newest).join("index.html");
+    // Downloading stages the front. The shell confirms it only after it has loaded.
+    assert_eq!(serving.version().to_string(), "0.0.1");
+    let page = temp.path().join(newest).join("front.html");
     assert!(page.is_file(), "{} was not unpacked", page.display());
+    crate::front::take::confirm_front(app.handle().clone(), Some(newest.to_owned()))
+        .expect("activate the downloaded front");
+    assert_eq!(serving.version().to_string(), newest);
     println!(
         "  and the page it opens on is {} bytes",
         std::fs::metadata(&page).expect("the page").len()
