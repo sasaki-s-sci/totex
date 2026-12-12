@@ -1,49 +1,18 @@
 import DOMPurify from "dompurify";
 import JSZip from "jszip";
+import { validateZip, zipEntries } from "./boundedZip.ts";
 
-const MAX_ENTRIES = 2_048;
-const MAX_ENTRY = 8 * 1024 * 1024;
-const MAX_EXPANDED = 64 * 1024 * 1024;
+const EPUB_LIMITS = {
+  maxEntry: 8 * 1024 * 1024,
+  tooLarge: () => new Error("epub-too-large"),
+};
+
+export function validateEpubZip(bytes: Uint8Array) {
+  validateZip(bytes, EPUB_LIMITS);
+}
+
 export const EPUB_POLICY =
   "default-src 'none'; script-src 'none'; style-src 'unsafe-inline' blob: data:; img-src blob: data:; font-src blob: data:; media-src blob: data:; base-uri 'none'; form-action 'none'";
-
-export function validateEpubZip(bytes: Uint8Array): void {
-  if (bytes.length > 16 * 1024 * 1024) throw new Error("epub-too-large");
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let end = bytes.length - 22;
-  for (; end >= Math.max(0, bytes.length - 65_557); end--) {
-    if (
-      view.getUint32(end, true) === 0x06054b50 &&
-      end + 22 + view.getUint16(end + 20, true) === bytes.length
-    )
-      break;
-  }
-  if (end < Math.max(0, bytes.length - 65_557)) throw new Error("invalid-epub");
-  const count = view.getUint16(end + 10, true);
-  let offset = view.getUint32(end + 16, true);
-  if (
-    view.getUint32(end + 4, true) !== 0 ||
-    count === 0 ||
-    count > MAX_ENTRIES ||
-    view.getUint16(end + 8, true) !== count
-  )
-    throw new Error("unsupported-epub");
-  let total = 0;
-  for (let index = 0; index < count; index++) {
-    if (offset + 46 > end || view.getUint32(offset, true) !== 0x02014b50)
-      throw new Error("invalid-epub");
-    const size = view.getUint32(offset + 24, true);
-    total += size;
-    if (size > MAX_ENTRY || total > MAX_EXPANDED || view.getUint16(offset + 8, true) & 1)
-      throw new Error("epub-too-large");
-    offset +=
-      46 +
-      view.getUint16(offset + 28, true) +
-      view.getUint16(offset + 30, true) +
-      view.getUint16(offset + 32, true);
-  }
-  if (offset !== end) throw new Error("unsupported-epub");
-}
 
 export function internalEpubLink(value: string): boolean {
   return (
@@ -127,74 +96,16 @@ export function cleanEpubDocument(text: string, chapter: boolean, generated = fa
   return new XMLSerializer().serializeToString(page);
 }
 
-function readEntry(file: JSZip.JSZipObject, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
-  const stream = (
-    file as JSZip.JSZipObject & {
-      internalStream(type: "uint8array"): JSZip.JSZipStreamHelper<Uint8Array>;
-    }
-  ).internalStream("uint8array");
-  return new Promise((resolve, reject) => {
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    const fail = (error: unknown) => {
-      stream.pause();
-      signal.removeEventListener("abort", abort);
-      reject(error);
-    };
-    const abort = () => fail(new Error("aborted"));
-    if (signal.aborted) return abort();
-    signal.addEventListener("abort", abort, { once: true });
-    stream
-      .on("data", (chunk) => {
-        size += chunk.length;
-        if (size > MAX_ENTRY) {
-          fail(new Error("epub-too-large"));
-          return;
-        }
-        chunks.push(chunk);
-      })
-      .on("error", fail)
-      .on("end", () => {
-        signal.removeEventListener("abort", abort);
-        const bytes = new Uint8Array(size);
-        let offset = 0;
-        for (const chunk of chunks) {
-          bytes.set(chunk, offset);
-          offset += chunk.length;
-        }
-        resolve(bytes);
-      })
-      .resume();
-  });
-}
-
 export async function prepareEpub(bytes: Uint8Array, signal: AbortSignal): Promise<ArrayBuffer> {
-  validateEpubZip(bytes);
-  const zip = await JSZip.loadAsync(bytes);
   const result = new JSZip();
-  let total = 0;
-  for (const entry of Object.values(zip.files)) {
-    if (signal.aborted) throw new Error("aborted");
-    if (entry.dir) continue;
-    if (
-      entry.unsafeOriginalName !== entry.name ||
-      entry.name.startsWith("/") ||
-      entry.name.includes("\\")
-    )
-      throw new Error("invalid-epub-path");
-    const data = await readEntry(entry, signal);
-    total += data.length;
-    if (total > MAX_EXPANDED) throw new Error("epub-too-large");
-    if (/\.(?:xhtml|html|htm|xml|opf|ncx)$/i.test(entry.name)) {
+  for await (const { name, data } of zipEntries(bytes, signal, EPUB_LIMITS)) {
+    if (/\.(?:xhtml|html|htm|xml|opf|ncx)$/i.test(name)) {
       result.file(
-        entry.name,
-        cleanEpubDocument(
-          new TextDecoder().decode(data),
-          /\.(?:xhtml|html|htm)$/i.test(entry.name),
-        ),
+        name,
+        cleanEpubDocument(new TextDecoder().decode(data), /\.(?:xhtml|html|htm)$/i.test(name)),
       );
     } else {
-      result.file(entry.name, data);
+      result.file(name, data);
     }
   }
   if (!result.file("META-INF/container.xml")) throw new Error("invalid-epub");

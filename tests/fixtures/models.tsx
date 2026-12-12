@@ -1,4 +1,5 @@
 import i18next from "i18next";
+import JSZip from "jszip";
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { initReactI18next } from "react-i18next";
@@ -52,6 +53,63 @@ function glb() {
   bytes.set(positions, 28 + json.length);
   return encode(bytes);
 }
+
+function pointCloud() {
+  const header = new TextEncoder().encode(
+    "ply\nformat binary_little_endian 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nend_header\n",
+  );
+  const data = new Uint8Array(header.length + positions.length);
+  data.set(header);
+  data.set(positions, header.length);
+  return encode(data);
+}
+
+async function threeMF(cyclic = false) {
+  const zip = new JSZip();
+  zip.file(
+    "_rels/.rels",
+    '<Relationships><Relationship Target="3D/part.model" Id="r1"/></Relationships>',
+  );
+  const mesh = `<mesh>
+    <vertices>
+      <vertex x="-1" y="-1" z="0"/><vertex x="1" y="-1" z="0"/>
+      <vertex x="0" y="1" z="0"/><vertex x="0" y="0" z="2"/>
+    </vertices>
+    <triangles>
+      <triangle v1="0" v2="2" v3="1"/><triangle v1="0" v2="1" v3="3"/>
+      <triangle v1="1" v2="2" v3="3"/><triangle v1="2" v2="0" v3="3"/>
+    </triangles>
+  </mesh>`;
+  zip.file(
+    "3D/part.model",
+    `<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
+    <resources><object id="1" type="model">${mesh}</object>
+    <object id="2" type="model"><components><component objectid="${cyclic ? 2 : 1}"/></components></object>
+    </resources><build><item objectid="2"/></build>
+  </model>`,
+  );
+  return encode(await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" }));
+}
+
+const collada = `<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+  <asset><up_axis>Y_UP</up_axis></asset>
+  <library_geometries><geometry id="triangle"><mesh>
+    <source id="positions">
+      <float_array id="coords" count="9">-1 -1 0 1 -1 0 0 1 0</float_array>
+      <technique_common><accessor source="#coords" count="3" stride="3"/></technique_common>
+    </source>
+    <vertices id="vertices"><input semantic="POSITION" source="#positions"/></vertices>
+    <polylist count="1"><input semantic="VERTEX" source="#vertices" offset="0"/>
+      <vcount>3</vcount><p>0 1 2</p>
+    </polylist>
+  </mesh></geometry></library_geometries>
+  <library_nodes><node id="part"><instance_geometry url="#triangle"/></node></library_nodes>
+  <library_visual_scenes><visual_scene id="view">
+    <node id="root"><instance_node url="#part"/></node>
+  </visual_scene></library_visual_scenes>
+  <scene><instance_visual_scene url="#view"/></scene>
+</COLLADA>`;
+
 const sources: Record<string, string> = {
   obj: textSource(
     "mtllib colors.mtl\nv -1 -1 0\nv 1 -1 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\nf 1 4 2\nf 2 4 3\nf 3 4 1\n",
@@ -61,6 +119,58 @@ const sources: Record<string, string> = {
   ),
   gltf: textSource(JSON.stringify(gltf(encode(positions)))),
   glb: glb(),
+  ply: textSource(`ply
+format ascii 1.0
+element vertex 4
+property float x
+property float y
+property float z
+property uchar red
+property uchar green
+property uchar blue
+element face 1
+property list uchar int vertex_indices
+end_header
+-1 -1 0 255 0 0
+1 -1 0 0 255 0
+1 1 0 0 0 255
+-1 1 0 255 200 0
+4 0 1 2 3
+`),
+  points: pointCloud(),
+  fbx: textSource(`; FBX 7.4.0 project file
+FBXHeaderExtension:  {
+\tFBXVersion: 7400
+}
+Objects:  {
+\tGeometry: 1, "Geometry::Triangle", "Mesh" {
+\t\tVertices: *9 {
+\t\t\ta: -1,-1,0,1,-1,0,0,1,0
+\t\t}
+\t\tPolygonVertexIndex: *3 {
+\t\t\ta: 0,1,-3
+\t\t}
+\t}
+\tModel: 2, "Model::Triangle", "Mesh" {
+\t}
+\tTexture: 3, "Texture::Color", "" {
+\t\tFileName: "a.png"
+\t}
+\tVideo: 4, "Video::Color", "Clip" {
+\t\tRelativeFilename: "https://preview-test.invalid/a.png"
+\t}
+}
+Connections:  {
+\tC: "OO",1,2
+\tC: "OO",2,0
+\tC: "OO",4,3
+}
+`),
+  "3mf": await threeMF(),
+  cyclic: await threeMF(true),
+  dae: textSource(collada),
+  cyclicDae: textSource(collada.replace('url="#part"', 'url="#root"')),
+  largeDae: textSource(collada.replace("<vcount>3", "<vcount>999999999")),
   external: textSource(JSON.stringify(gltf("https://preview-test.invalid/mesh.bin"))),
   local: textSource(JSON.stringify(gltf("mesh.bin"))),
 };
@@ -82,7 +192,15 @@ function Fixture() {
   const [format, setFormat] = useState("obj");
   const [broken, setBroken] = useState(false);
   const [visible, setVisible] = useState(true);
-  const extension = ["external", "local"].includes(format) ? "gltf" : format;
+  const extensions: Record<string, string> = {
+    external: "gltf",
+    local: "gltf",
+    points: "ply",
+    cyclic: "3mf",
+    cyclicDae: "dae",
+    largeDae: "dae",
+  };
+  const extension = extensions[format] ?? format;
   return (
     <>
       <select

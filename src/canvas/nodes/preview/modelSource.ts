@@ -3,6 +3,7 @@ export const MODEL_VERTEX_LIMIT = 1_000_000;
 export type ModelFailure =
   | "modelFailed"
   | "modelTooLarge"
+  | "modelWebGLUnavailable"
   | "modelExternalResources"
   | "modelCompressionUnsupported"
   | "modelEmpty";
@@ -13,6 +14,31 @@ export class ModelError extends Error {
     super(reason);
     this.reason = reason;
   }
+}
+
+/** Check counts before PLYLoader starts iterating over records, including unknown elements. */
+export function inspectPly(bytes: Uint8Array): { vertices: number; faces: number } {
+  const start = new TextDecoder().decode(bytes.subarray(0, 65_536));
+  const end = /^end_header(?:\r\n?|\n)/m.exec(start);
+  if (!end || !/^ply[\r\n]/.test(start)) throw new ModelError("modelFailed");
+  const header = start.slice(0, end.index);
+  if (!/^format\s+(?:ascii|binary_(?:little|big)_endian)\s+1\.0\s*$/m.test(header))
+    throw new ModelError("modelFailed");
+  let vertices = 0;
+  let faces = 0;
+  let records = 0;
+  for (const line of header.split(/[\r\n]/)) {
+    const [keyword, name, count] = line.trim().split(/\s+/);
+    if (keyword !== "element") continue;
+    if (!/^\d+$/.test(count)) throw new ModelError("modelFailed");
+    records += Number(count);
+    if (name === "vertex") vertices += Number(count);
+    if (name === "face") faces += Number(count);
+    if (vertices > MODEL_VERTEX_LIMIT || records > MODEL_VERTEX_LIMIT * 3)
+      throw new ModelError("modelTooLarge");
+  }
+  if (!vertices) throw new ModelError("modelEmpty");
+  return { vertices, faces };
 }
 
 export interface ModelResource {

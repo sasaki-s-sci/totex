@@ -1,4 +1,5 @@
 import { modelResourcePath } from "../../../lib/modelResourcePath.ts";
+import { sourceBytes } from "./documentSource.ts";
 import { MODEL_BYTE_LIMIT, ModelError, type ModelResource, modelJson } from "./modelSource.ts";
 
 export type ModelResourceReader = (path: string, uri: string) => Promise<Uint8Array<ArrayBuffer>>;
@@ -8,6 +9,7 @@ export async function prepareModel(
   format: string,
   path: string,
   read: ModelResourceReader,
+  signal?: AbortSignal,
 ) {
   const { json, binary } = modelJson(bytes, format);
   const urls: string[] = [];
@@ -19,6 +21,7 @@ export async function prepareModel(
   if (resources.length > 32) throw new ModelError("modelTooLarge");
   try {
     for (const resource of resources) {
+      signal?.throwIfAborted();
       let data: Uint8Array<ArrayBuffer>;
       let type = resource.mimeType ?? "application/octet-stream";
       if (resource.uri === undefined) {
@@ -29,7 +32,7 @@ export async function prepareModel(
         if (!match) throw new ModelError("modelFailed");
         type = match[1] || type;
         data = match[2]
-          ? Uint8Array.from(atob(match[3]), (character) => character.charCodeAt(0))
+          ? sourceBytes(resource.uri)
           : new TextEncoder().encode(decodeURIComponent(match[3]));
       } else {
         modelResourcePath(path, resource.uri);

@@ -31,7 +31,7 @@ redo and save commands as ordinary typing.
 | MP3, M4A, AAC, OGG/OGA/Opus, WAV, FLAC | Native audio controls |
 | HTML/HTM | Interactive page with JavaScript, styles, links, forms and HTML drag and drop |
 | CSV/TSV | Read-only table with sorting, filtering and pagination |
-| glTF/GLB, STL, OBJ | Three.js with rotation, zoom, pan and fit |
+| GLB, glTF, STL, OBJ, PLY, FBX, 3MF, COLLADA (DAE) | Three.js with rotation, zoom, pan and fit |
 | EPUB | epub.js with table of contents and page navigation |
 
 Media playback depends on the codecs available in the operating system/webview.
@@ -84,12 +84,25 @@ characters per cell. A notice identifies partial or malformed input.
 
 ## Models
 
-GLB and glTF 2.0 support embedded resources and adjacent `.bin`/image files inside
-the model directory. Host reads resolve Unix, Windows and WSL paths without
-network requests. Resources outside that directory and remote URLs are refused.
-OBJ shows geometry without external MTL materials. Draco, meshopt and Basis
-compression decoders are not included. Models are static; animations are not
-played. The viewer bounds input, resource count, geometry and allocation sizes.
+Double-click a model in the explorer or drop it onto the canvas. Drag to rotate
+and right-drag to pan. Scroll to zoom or hold Ctrl/Cmd and press + or −.
+Choose **Fit to view** or press Ctrl/Cmd+0 to restore the initial view.
+Double-click the model or press Enter while it has focus to expand the pane.
+Press Esc to return.
+
+- GLB and glTF 2.0 can use embedded data or local `.bin` and image files within
+  the model directory. Unix, Windows and WSL paths are supported. Remote URLs
+  and paths outside the directory are blocked. Draco, meshopt and Basis
+  compression decoders are unavailable.
+- STL and OBJ show geometry. External OBJ material libraries (`.mtl`) are skipped.
+- ASCII and binary PLY support triangle and quad meshes, point clouds and
+  vertex colours.
+- FBX (ASCII or binary), 3MF and COLLADA (`.dae`) use embedded resources.
+  The viewer skips external textures.
+
+The viewer requires WebGL and displays a static model. The 16 MiB file limit
+also applies to text-based models. Geometry, texture and decompression limits
+can prevent complex models from opening even when the file is small.
 
 ## Books
 

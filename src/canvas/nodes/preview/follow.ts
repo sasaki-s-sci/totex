@@ -22,8 +22,8 @@ export function useFollow(
 ) {
   const [gone, setGone] = useState(false);
   const followed = data.state === "ready" ? data.path : null;
-  // A page holding the bytes draws them; one holding only text reads the head as it was opened.
-  const whole = data.picture !== null;
+  // Oversized models have no bytes yet. Keep following them as models, even for ASCII formats.
+  const whole = data.picture !== null || data.view === "model";
   const known = useRef(data);
   known.current = data;
   const tell = useRef(refresh);

@@ -84,9 +84,14 @@ test("tables and models/books choose their preview while preserving excluded for
     ["GLB", "model"],
     ["obj", "model"],
     ["stl", "model"],
+    ["PlY", "model"],
+    ["FBX", "model"],
+    ["3mf", "model"],
+    ["DAE", "model"],
     ["EPUB", "epub"],
   ]) {
     const path = `/a/file.${extension}`;
+    if (view === "model") assert.equal(documentView(path), "model");
     assert.equal(openingView(path), view);
     assert.equal(previewView(path), view);
     assert.equal(previewable(path), true);
@@ -97,5 +102,7 @@ test("tables and models/books choose their preview while preserving excluded for
     assert.equal(openingView(`/a/file.${extension}`), "text");
   }
   assert.equal(openingView("/a/file.gltf.txt"), "text");
+  assert.equal(openingView("/a/file.3mf.zip"), "text");
+  assert.equal(openingView("/a/fbx"), "text");
   assert.equal(documentView("/a/file.csv"), null);
 });

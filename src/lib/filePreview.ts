@@ -183,10 +183,20 @@ export function drawn(view: FilePreviewView): boolean {
 /** The settings page is one file card outside the request sequence. */
 export const SETTINGS_REQUEST_ID = -1;
 
+const MODEL_FORMATS = ["gltf", "glb", "stl", "obj", "ply", "fbx", "3mf", "dae"] as const;
+export type ModelFormat = (typeof MODEL_FORMATS)[number];
+
+export function modelFormat(path: string): ModelFormat | undefined {
+  const dot = path.lastIndexOf(".");
+  if (dot < 0) return;
+  const extension = path.slice(dot + 1).toLowerCase();
+  return MODEL_FORMATS.find((format) => format === extension);
+}
+
 export function documentView(path: string): "pdf" | "dxf" | "model" | "epub" | null {
   if (/\.pdf$/i.test(path)) return "pdf";
   if (/\.dxf$/i.test(path)) return "dxf";
-  if (/\.(gltf|glb|stl|obj)$/i.test(path)) return "model";
+  if (modelFormat(path)) return "model";
   if (/\.epub$/i.test(path)) return "epub";
   return null;
 }

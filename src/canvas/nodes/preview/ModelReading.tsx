@@ -2,94 +2,21 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Box3,
-  type BufferGeometry,
-  Color,
   DirectionalLight,
-  DoubleSide,
+  Group,
   HemisphereLight,
-  LoadingManager,
-  type Material,
-  Mesh,
-  MeshStandardMaterial,
-  type Object3D,
   PerspectiveCamera,
   Scene,
-  Texture,
   Vector3,
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
-import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
-import { localModelResource } from "../../../lib/modelResources";
+import { modelFormat } from "../../../lib/filePreview";
+import { ZOOM_EVENT, zoomed } from "../../../lib/zoom";
 import { sourceBytes } from "./documentSource";
-import { prepareModel } from "./modelAssets";
-import {
-  inspectModel,
-  MODEL_BYTE_LIMIT,
-  MODEL_VERTEX_LIMIT,
-  ModelError,
-  type ModelFailure,
-} from "./modelSource";
+import { loadModel } from "./modelLoader";
+import { MODEL_BYTE_LIMIT, ModelError, type ModelFailure } from "./modelSource";
 import "./modelReading.css";
-
-function disposeModel(roots: Object3D[]) {
-  const geometries = new Set<BufferGeometry>();
-  const materials = new Set<Material>();
-  const textures = new Set<Texture>();
-  for (const root of roots)
-    root.traverse((object) => {
-      const mesh = object as Mesh;
-      if (mesh.geometry) geometries.add(mesh.geometry);
-      for (const material of Array.isArray(mesh.material)
-        ? mesh.material
-        : mesh.material
-          ? [mesh.material]
-          : [])
-        materials.add(material);
-      const skinned = object as Mesh & { skeleton?: { dispose(): void } };
-      skinned.skeleton?.dispose();
-    });
-  for (const geometry of geometries) geometry.dispose();
-  for (const material of materials) {
-    for (const value of Object.values(material)) if (value instanceof Texture) textures.add(value);
-    material.dispose();
-  }
-  for (const texture of textures) {
-    const image = texture.source?.data;
-    if (typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap) image.close();
-    texture.dispose();
-  }
-}
-
-async function loadModel(bytes: Uint8Array<ArrayBuffer>, format: string, path: string) {
-  if (format === "stl" || format === "obj") {
-    const model =
-      format === "stl"
-        ? new Mesh(
-            new STLLoader().parse(bytes.buffer),
-            new MeshStandardMaterial({ color: 0x83b9d3, roughness: 0.65, side: DoubleSide }),
-          )
-        : new OBJLoader().parse(new TextDecoder().decode(bytes));
-    return { model, dispose: () => disposeModel([model]) };
-  }
-  const manager = new LoadingManager();
-  manager.setURLModifier((url) => {
-    if (!/^(?:data:|blob:)/i.test(url)) throw new ModelError("modelExternalResources");
-    return url;
-  });
-  const assets = await prepareModel(bytes, format, path, localModelResource);
-  try {
-    const gltf = await new GLTFLoader(manager).parseAsync(assets.data, "");
-    return {
-      model: gltf.scene,
-      dispose: () => disposeModel(gltf.scenes),
-    };
-  } finally {
-    assets.release();
-  }
-}
 
 export function ModelReading({
   source,
@@ -105,25 +32,25 @@ export function ModelReading({
   const fit = useRef<(() => void) | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | ModelFailure>("loading");
   const [materialsIgnored, setMaterialsIgnored] = useState(false);
-  const format = path.split(".").pop()?.toLowerCase() ?? "";
+  const format = modelFormat(path);
 
   useEffect(() => {
     const element = host.current;
     if (!element) return;
-    let active = true;
+    const controller = new AbortController();
+    const { signal } = controller;
     let renderer: WebGLRenderer | undefined;
     let controls: OrbitControls | undefined;
-    let model: Object3D | undefined;
     let dispose: (() => void) | undefined;
     let observer: ResizeObserver | undefined;
     setStatus("loading");
     setMaterialsIgnored(false);
     const release = () => {
+      controller.abort();
       observer?.disconnect();
       controls?.dispose();
       dispose?.();
       dispose = undefined;
-      model = undefined;
       renderer?.dispose();
       renderer?.forceContextLoss();
       renderer = undefined;
@@ -132,119 +59,121 @@ export function ModelReading({
     };
     void (async () => {
       try {
+        if (!format) throw new ModelError("modelFailed");
         if (source.length > Math.ceil((MODEL_BYTE_LIMIT * 4) / 3) + 256)
           throw new ModelError("modelTooLarge");
-        const bytes = sourceBytes(source);
-        const info = inspectModel(bytes, format);
-        const loaded = await loadModel(bytes, format, path);
-        if (!active) {
+        const loaded = await loadModel(sourceBytes(source), format, path, signal);
+        if (signal.aborted) {
           loaded.dispose();
           return;
         }
-        model = loaded.model;
         dispose = loaded.dispose;
-        let vertices = 0;
-        let texturePixels = 0;
-        const textures = new Set<Texture>();
-        model.traverse((object) => {
-          const mesh = object as Mesh;
-          vertices += mesh.geometry?.getAttribute("position")?.count ?? 0;
-          if (vertices > MODEL_VERTEX_LIMIT) throw new ModelError("modelTooLarge");
-          const materials = Array.isArray(mesh.material)
-            ? mesh.material
-            : mesh.material
-              ? [mesh.material]
-              : [];
-          for (const material of materials)
-            for (const value of Object.values(material)) {
-              if (!(value instanceof Texture) || textures.has(value)) continue;
-              textures.add(value);
-              const image = value.source?.data;
-              const pixels = (image?.width ?? 0) * (image?.height ?? 0);
-              texturePixels += pixels;
-              if (pixels > 16_777_216 || texturePixels > 33_554_432)
-                throw new ModelError("modelTooLarge");
-            }
-        });
-        const bounds = new Box3().setFromObject(model);
+        const bounds = new Box3().setFromObject(loaded.model);
         const center = bounds.getCenter(new Vector3());
         const radius = bounds.getSize(new Vector3()).length() / 2;
         if (
-          !vertices ||
           bounds.isEmpty() ||
           !Number.isFinite(radius) ||
           radius <= 0 ||
           ![center.x, center.y, center.z].every(Number.isFinite)
         )
           throw new ModelError("modelEmpty");
+
+        // Keep camera distances and control sensitivity independent of the model's units.
+        const content = new Group();
+        content.add(loaded.model);
+        content.scale.setScalar(1 / radius);
+        content.position.copy(center).multiplyScalar(-1 / radius);
         const scene = new Scene();
-        scene.background = new Color(0x20252d);
-        scene.add(model, new HemisphereLight(0xffffff, 0x566173, 2));
-        const light = new DirectionalLight(0xffffff, 3);
-        light.position.set(1, 2, 3);
-        scene.add(light);
-        const camera = new PerspectiveCamera(45, 1, radius / 1000, radius * 1000);
-        renderer = new WebGLRenderer({ antialias: true });
+        const light = new DirectionalLight(0xffffff, 2.2);
+        light.position.set(-1, 2, 3);
+        const rim = new DirectionalLight(0xd0e5ff, 1.3);
+        rim.position.set(2, 1, -3);
+        scene.add(content, new HemisphereLight(0xffffff, 0x566173, 1.4), light, rim);
+        const camera = new PerspectiveCamera(45, 1, 0.001, 1000);
+        try {
+          renderer = new WebGLRenderer({ antialias: true, alpha: true });
+        } catch {
+          throw new ModelError("modelWebGLUnavailable");
+        }
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         renderer.domElement.setAttribute("aria-label", name);
         renderer.domElement.setAttribute("role", "img");
+        renderer.domElement.tabIndex = 0;
         element.append(renderer.domElement);
         controls = new OrbitControls(camera, renderer.domElement);
-        controls.minDistance = radius / 100;
-        controls.maxDistance = radius * 100;
-        const render = () => {
-          if (active && renderer) renderer.render(scene, camera);
-        };
-        controls.addEventListener("change", render);
+        controls.minDistance = 0.01;
+        controls.maxDistance = 100;
+        const render = () => renderer?.render(scene, camera);
+        renderer.domElement.addEventListener(
+          "webglcontextlost",
+          () => setStatus("modelWebGLUnavailable"),
+          { signal },
+        );
+        renderer.domElement.addEventListener(
+          "webglcontextrestored",
+          () => {
+            render();
+            setStatus("ready");
+          },
+          { signal },
+        );
         const resize = () => {
-          if (!renderer) return;
-          const width = Math.max(element.clientWidth, 1);
-          const height = Math.max(element.clientHeight, 1);
+          const width = element.clientWidth;
+          const height = element.clientHeight;
+          if (!renderer || !width || !height) return;
           camera.aspect = width / height;
+          // Keep the shorter dimension fitted, including after a split or tab resize.
+          camera.zoom = Math.min(camera.aspect, 1);
           camera.updateProjectionMatrix();
           renderer.setSize(width, height);
           render();
         };
         fit.current = () => {
-          const halfFov = Math.atan(
-            Math.tan((camera.fov * Math.PI) / 360) * Math.min(camera.aspect, 1),
-          );
-          camera.position
-            .copy(center)
-            .add(
-              new Vector3(1, 0.7, 1)
-                .normalize()
-                .multiplyScalar((radius / Math.sin(halfFov)) * 1.15),
-            );
-          controls?.target.copy(center);
+          const distance = 1.1 / Math.sin((camera.fov * Math.PI) / 360);
+          camera.position.set(1, 0.75, 1.5).setLength(distance);
+          controls?.target.set(0, 0, 0);
           controls?.update();
-          render();
         };
-        resize();
+        element.addEventListener(
+          ZOOM_EVENT,
+          (event) => {
+            const step = (event as CustomEvent).detail;
+            if (step === 0) fit.current?.();
+            else if (controls && (step === -1 || step === 1)) {
+              const { target } = controls;
+              camera.position.sub(target).divideScalar(zoomed(1, step)).add(target);
+              controls.update();
+            }
+          },
+          { signal },
+        );
         fit.current();
+        controls.addEventListener("change", render);
+        resize();
         observer = new ResizeObserver(resize);
         observer.observe(element);
-        setMaterialsIgnored(info.materialsIgnored);
+        setMaterialsIgnored(loaded.materialsIgnored);
         setStatus("ready");
       } catch (error) {
-        if (!active) return;
+        if (signal.aborted) return;
         release();
         setStatus(error instanceof ModelError ? error.reason : "modelFailed");
       }
     })();
-    return () => {
-      active = false;
-      release();
-    };
+    return release;
   }, [source, format, name, path]);
 
   return (
     <div className="model-reading nodrag nopan nowheel">
       <div className="file-preview__document-tools">
-        <span>{format.toUpperCase()}</span>
+        <span>{format?.toUpperCase()}</span>
         <button type="button" disabled={status !== "ready"} onClick={() => fit.current?.()}>
           {t("filePreview.fitView")}
         </button>
+        {status === "ready" && (
+          <span className="model-reading__hint">{t("filePreview.modelControls")}</span>
+        )}
       </div>
       {status !== "ready" && (
         <p

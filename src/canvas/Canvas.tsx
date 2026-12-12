@@ -70,6 +70,7 @@ export type { CanvasProps } from "./CanvasProps";
 export type { BranchPick } from "./graphActions";
 
 const emptyPanes: CanvasPane[] = [];
+const interactivePreview = ".picture-reading, .model-reading__viewport";
 function selectedPane(host: HTMLElement | null) {
   return host?.querySelector<HTMLElement>(":scope > [data-canvas-pane][data-selected]");
 }
@@ -849,9 +850,9 @@ function Pane({
   const zoom = magnification.source === source ? magnification.scale : 1;
   const zoomBy = useCallback(
     (step: ZoomStep) => {
-      const picture = paneHost.current?.querySelector(".picture-reading");
-      if (picture) {
-        picture.dispatchEvent(new CustomEvent(ZOOM_EVENT, { detail: step }));
+      const viewer = paneHost.current?.querySelector(interactivePreview);
+      if (viewer) {
+        viewer.dispatchEvent(new CustomEvent(ZOOM_EVENT, { detail: step }));
         return;
       }
       magnify((before) => ({
@@ -988,7 +989,7 @@ function Pane({
           event.currentTarget.focus({ preventScroll: true });
       }}
       onDoubleClick={(event) => {
-        if (event.target instanceof Element && event.target.closest(".picture-reading")) {
+        if (event.target instanceof Element && event.target.closest(interactivePreview)) {
           event.preventDefault();
           toggleExpanded();
         }
@@ -1004,7 +1005,7 @@ function Pane({
         if (
           event.key === "Enter" &&
           event.target instanceof Element &&
-          event.target.closest(".picture-reading")
+          event.target.closest(interactivePreview)
         ) {
           event.preventDefault();
           event.stopPropagation();

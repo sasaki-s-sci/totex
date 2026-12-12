@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { deflateSync } from "node:zlib";
+import { inspectFbx } from "../src/canvas/nodes/preview/fbxSource.ts";
 import { prepareModel } from "../src/canvas/nodes/preview/modelAssets.ts";
 import {
   inspectModel,
+  inspectPly,
   MODEL_BYTE_LIMIT,
   modelJson,
 } from "../src/canvas/nodes/preview/modelSource.ts";
@@ -10,6 +13,72 @@ import {
 const bytes = (value) =>
   new TextEncoder().encode(typeof value === "string" ? value : JSON.stringify(value));
 const gltf = (extra = {}) => ({ asset: { version: "2.0" }, ...extra });
+
+test("PLY validates mesh and point cloud declarations before parsing their records", () => {
+  const header = (elements, format = "ascii") =>
+    bytes(`ply\r\nformat ${format} 1.0\r\n${elements}\r\nend_header\r\n`);
+  assert.deepEqual(inspectPly(header("element vertex 4\nelement face 2")), {
+    vertices: 4,
+    faces: 2,
+  });
+  assert.deepEqual(inspectPly(header("element vertex 5", "binary_big_endian")), {
+    vertices: 5,
+    faces: 0,
+  });
+  assert.throws(() => inspectPly(header("element vertex 0")), /modelEmpty/);
+  assert.throws(() => inspectPly(header("element vertex -1")), /modelFailed/);
+  assert.throws(() => inspectPly(bytes("ply\nformat ascii 1.0\n")), /modelFailed/);
+  assert.throws(() => inspectPly(header("element vertex 1000001")), /modelTooLarge/);
+  assert.throws(
+    () => inspectPly(header("element vertex 1\nelement edge 100000000")),
+    /modelTooLarge/,
+  );
+});
+
+// One binary FBX record containing a compressed vertex array, followed by a footer.
+function fbxArray(version, count) {
+  const wide = version >= 7500;
+  const name = bytes("Vertices");
+  const array = deflateSync(new Uint8Array(12));
+  const length = 13 + array.length;
+  const end = 27 + (wide ? 25 : 13) + name.length + length;
+  const data = new Uint8Array(end + 176);
+  const view = new DataView(data.buffer);
+  data.set(bytes("Kaydara FBX Binary  \0\x1a\0"));
+  view.setUint32(23, version, true);
+  let offset = 27;
+  for (const value of [end, 1, length]) {
+    view.setUint32(offset, value, true);
+    offset += wide ? 8 : 4;
+  }
+  data[offset++] = name.length;
+  data.set(name, offset);
+  offset += name.length;
+  data[offset++] = "f".charCodeAt(0);
+  view.setUint32(offset, count, true);
+  view.setUint32(offset + 4, 1, true);
+  view.setUint32(offset + 8, array.length, true);
+  data.set(array, offset + 12);
+  return data;
+}
+
+test("FBX validates short and wide records and bounds actual zlib expansion", async () => {
+  const { signal } = new AbortController();
+  for (const version of [7400, 7500]) {
+    await inspectFbx(fbxArray(version, 3), signal);
+    await assert.rejects(inspectFbx(fbxArray(version, 1), signal), /modelTooLarge/);
+    await assert.rejects(inspectFbx(fbxArray(version, 4), signal), /modelFailed/);
+    await assert.rejects(inspectFbx(fbxArray(version, 3_000_001), signal), /modelTooLarge/);
+    const damaged = fbxArray(version, 3);
+    new DataView(damaged.buffer).setUint32(27, 0xffffffff, true);
+    await assert.rejects(inspectFbx(damaged, signal), /modelFailed/);
+  }
+  await assert.rejects(inspectFbx(bytes("invalid"), signal), /modelFailed/);
+  await assert.rejects(
+    inspectFbx(bytes("FBXVersion: 7400\nPolygonVertexIndex: *1000001 {"), signal),
+    /modelTooLarge/,
+  );
+});
 
 test("model preflight rejects excessive allocations and decoder extensions before loading", () => {
   assert.throws(() => inspectModel(new Uint8Array(MODEL_BYTE_LIMIT + 1), "stl"), /modelTooLarge/);
@@ -74,6 +143,27 @@ test("model resources resolve sibling assets without network and revoke generate
   );
   prepared.release();
   await assert.rejects(fetch(result.buffers[0].uri));
+});
+
+test("closing a glTF stops the remaining adjacent file reads", async () => {
+  const controller = new AbortController();
+  const read = [];
+  const source = bytes(gltf({ images: [{ uri: "a.png" }, { uri: "b.png" }] }));
+  await assert.rejects(
+    prepareModel(
+      source,
+      "gltf",
+      "/models/scene.gltf",
+      async (_, uri) => {
+        read.push(uri);
+        controller.abort();
+        return Uint8Array.of(1);
+      },
+      controller.signal,
+    ),
+    { name: "AbortError" },
+  );
+  assert.deepEqual(read, ["a.png"]);
 });
 
 test("embedded resources become blobs and forbidden paths never reach the host reader", async () => {

@@ -1,4 +1,5 @@
 .model-reading {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -13,10 +14,31 @@
 .model-reading__viewport canvas {
   display: block;
   touch-action: none;
+  cursor: grab;
+}
+.model-reading__viewport canvas:active {
+  cursor: grabbing;
+}
+.model-reading__viewport canvas:focus-visible {
+  outline: 2px solid var(--mui-palette-primary-main);
+  outline-offset: -2px;
+}
+.model-reading__hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--mui-palette-text-secondary);
+}
+@container (width < 450px) {
+  .model-reading__hint {
+    display: none;
+  }
 }
 .model-reading__note {
   margin: 0;
   padding: 6px 12px;
   font-size: 11px;
-  color: var(--text-muted);
+  color: var(--mui-palette-text-secondary);
+}
+.model-reading [role="alert"] {
+  color: var(--mui-palette-error-main);
 }

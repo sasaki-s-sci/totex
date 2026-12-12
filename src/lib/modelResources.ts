@@ -1,3 +1,4 @@
+import { sourceBytes } from "../canvas/nodes/preview/documentSource";
 import { readFileData } from "../folder/api";
 import { modelResourcePath } from "./modelResourcePath";
 
@@ -8,5 +9,5 @@ export async function localModelResource(
 ): Promise<Uint8Array<ArrayBuffer>> {
   const file = await readFileData(modelResourcePath(modelPath, uri));
   if (file.data === null) throw new Error("modelTooLarge");
-  return Uint8Array.from(atob(file.data), (char) => char.charCodeAt(0));
+  return sourceBytes(file.data);
 }
