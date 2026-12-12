@@ -317,6 +317,19 @@ install_app() {
   say "Open it from Launchpad, or with: open '$installed'"
 }
 
+# AppImage extraction preserves the top-level symlink without extracting its
+# target. Ask for that entry as well, leaving the theme icon as a fallback.
+appimage_icon() (
+  cd "$work" || exit 1
+  "$1" --appimage-extract totex.png || exit 1
+  png=squashfs-root/totex.png
+  if [ -L "$png" ]; then
+    target=$(readlink "$png") || exit 1
+    "$1" --appimage-extract "$target" || exit 1
+  fi
+  [ -f "$png" ] && cp "$png" "$2"
+)
+
 # Linux: the AppImage is one file and the app updates itself by writing over
 # it, so it goes somewhere the account owns. What is put beside it is what
 # makes it an application rather than a file -- a name on the menu, an icon,
@@ -339,9 +352,8 @@ install_appimage() {
   ln -sf "$installed" "$bin/totex"
 
   icon=""
-  if (cd "$work" && "$installed" --appimage-extract totex.png >/dev/null 2>&1); then
+  if appimage_icon "$installed" "$destination/totex.png" >/dev/null 2>&1; then
     icon="$destination/totex.png"
-    cp "$work/squashfs-root/totex.png" "$icon"
   fi
 
   applications="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
