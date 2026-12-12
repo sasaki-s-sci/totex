@@ -44,7 +44,7 @@ import { markdownPart, mediaPart } from "../parts";
 import { keepFrontValue } from "../shell/state";
 import { CanvasFile } from "./CanvasFile";
 import type { CanvasProps } from "./CanvasProps";
-import { LiveFrame } from "./LiveFrame";
+import { PAGE_CONTROL } from "./desktopPage";
 import { type CanvasSplit, paneGrid } from "./layout";
 import {
   adjacentPane,
@@ -52,6 +52,7 @@ import {
   type CanvasGrid,
   type CanvasPane,
   insertFiles,
+  isWebPage,
   paneSource,
   webAddress,
 } from "./model";
@@ -60,6 +61,7 @@ import type { useCanvases } from "./useCanvases";
 import { useCanvasResize } from "./useCanvasResize";
 import { canvasOf } from "./useCanvasTabs";
 import { usePaneReflow } from "./usePaneReflow";
+import { WebPage } from "./WebPage";
 import "./styles/index.css";
 import "./canvas.css";
 
@@ -245,7 +247,7 @@ export function SessionCanvas({
   );
   const latest = useRef({ panes, at, aspect, layout });
   latest.current = { panes, at, aspect, layout };
-  // Moving an iframe's DOM node reloads it; reorder grid positions while keeping mounted nodes.
+  // Reorder grid positions while keeping live pages and editors mounted.
   const drawOrder = useRef<string[]>([]);
   drawOrder.current = [
     ...drawOrder.current.filter((id) => panes.some((pane) => pane.id === id)),
@@ -284,15 +286,7 @@ export function SessionCanvas({
   const openPage = useCallback(
     async (address: string, target?: string, owner = terminalId) => {
       const url = webAddress(address.trim(), location.origin).href;
-      const status = await invoke<{ kind: string } | null>("canvas_page_status", {
-        url,
-        ancestor: location.origin,
-      }).catch(() => null);
-      if (status?.kind === "frame-blocked" || status?.kind === "redirect-blocked") {
-        await openUrl(url);
-        return;
-      }
-      const page: CanvasPane = { id: crypto.randomUUID(), kind: "iframe", url };
+      const page: CanvasPane = { id: crypto.randomUUID(), kind: "webpage", url };
       return change(
         id,
         (panes) =>
@@ -365,6 +359,28 @@ export function SessionCanvas({
       );
       (terminal ?? host.current)?.focus({ preventScroll: true });
     };
+    const showMenu = (element: HTMLElement | null) => {
+      const bounds = element?.getBoundingClientRect();
+      setMenu({
+        left: (bounds?.left ?? 0) + 12,
+        top: (bounds?.top ?? 0) + 12,
+        paneId: element?.dataset.canvasPane,
+      });
+    };
+    const begin = (target: "canvas" | "terminal") => {
+      holding = true;
+      expand(null);
+      setHeld(target);
+    };
+    const pageControl = (event: Event) => {
+      if (popupOpen.current || !(event.target instanceof Element)) return;
+      const pane = event.target.closest<HTMLElement>("[data-canvas-pane]");
+      if (!pane?.dataset.canvasPane || !host.current?.contains(pane)) return;
+      select(pane.dataset.canvasPane);
+      const action = (event as CustomEvent).detail;
+      if (action === "menu") showMenu(pane);
+      if (action === "select") begin("canvas");
+    };
     const key = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
       if (popupOpen.current) {
@@ -380,13 +396,7 @@ export function SessionCanvas({
       ) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        const element = selectedPane(host.current) ?? host.current;
-        const bounds = element?.getBoundingClientRect();
-        setMenu({
-          left: (bounds?.left ?? 0) + 12,
-          top: (bounds?.top ?? 0) + 12,
-          paneId: element?.dataset.canvasPane,
-        });
+        showMenu(selectedPane(host.current) ?? host.current);
         return;
       }
       if (
@@ -404,9 +414,7 @@ export function SessionCanvas({
         event.preventDefault();
         event.stopImmediatePropagation();
         if (holding || event.repeat) return;
-        holding = true;
-        expand(null);
-        setHeld(terminal(event.target) ? "terminal" : "canvas");
+        begin(terminal(event.target) ? "terminal" : "canvas");
         return;
       }
       if (!holding) return;
@@ -442,10 +450,12 @@ export function SessionCanvas({
       holding = false;
       setHeld(null);
     };
+    window.addEventListener(PAGE_CONTROL, pageControl);
     window.addEventListener("keydown", key, true);
     window.addEventListener("keyup", up, true);
     window.addEventListener("blur", blur);
     return () => {
+      window.removeEventListener(PAGE_CONTROL, pageControl);
       window.removeEventListener("keydown", key, true);
       window.removeEventListener("keyup", up, true);
       window.removeEventListener("blur", blur);
@@ -465,7 +475,7 @@ export function SessionCanvas({
   const menuPath =
     menuPane?.kind === "file"
       ? menuPane.path
-      : menuPane?.kind === "iframe"
+      : isWebPage(menuPane)
         ? menuPane.url
         : menuPane && "src" in menuPane
           ? menuPane.src
@@ -562,7 +572,7 @@ export function SessionCanvas({
           {
             key: "path",
             value: menuPath ?? cwd,
-            label: t(menuPane?.kind === "iframe" ? "terminal.copyUrl" : "file.copyPath"),
+            label: t(isWebPage(menuPane) ? "terminal.copyUrl" : "file.copyPath"),
           },
         ].map(({ key, value, label }) => (
           <MenuItem
@@ -620,7 +630,7 @@ export function SessionCanvas({
             {t("canvas.openTerminal")}
           </MenuItem>
         )}
-        {(menuPane?.kind === "iframe" || menuPane?.kind === "file") && (
+        {(isWebPage(menuPane) || menuPane?.kind === "file") && (
           <MenuItem
             onClick={async () => {
               setMenu(null);
@@ -677,7 +687,7 @@ export function SessionCanvas({
             {t("canvas.openCanvasInBrowser")}
           </MenuItem>
         )}
-        {menuPane?.kind === "iframe" && (
+        {isWebPage(menuPane) && (
           <MenuItem
             onClick={() => {
               setMenu(null);
@@ -866,8 +876,7 @@ function Pane({
   useLayoutEffect(() => {
     const element = dialog.current;
     if (!element) return;
-    // The top layer enlarges the same DOM without reloading an iframe or replacing an editor.
-    // shortcut: Escape inside an iframe stays there; relay it if closing from iframe focus is needed.
+    // The top layer enlarges the same pane without replacing the document or editor.
     if (expanded && !element.open) element.showModal();
     else if (!expanded && element.open) element.close();
   }, [expanded]);
@@ -878,7 +887,7 @@ function Pane({
     pane.title ||
     (pane.kind === "file"
       ? baseName(pane.path)
-      : pane.kind === "iframe"
+      : isWebPage(pane)
         ? pane.url
         : "src" in pane
           ? baseName(pane.src)
@@ -887,76 +896,75 @@ function Pane({
   const save = useRef(registerSave);
   save.current = registerSave;
   const register = useCallback((callback: () => Promise<boolean>) => save.current(callback), []);
-  const content =
-    pane.kind === "iframe" ? (
-      <LiveFrame url={pane.url} title={title} reload={reload} />
-    ) : pane.kind === "file" || ("src" in pane && localSource) ? (
-      <CanvasFile
-        zoom={zoom}
-        key={pane.kind === "file" ? pane.path : pane.src}
-        cacheKey={cacheKey}
-        path={pane.kind === "file" ? pane.path : pane.src}
-        format={pane.kind === "file" ? undefined : pane.kind === "image" ? "picture" : pane.kind}
-        view={pane.kind === "file" ? pane.view : undefined}
-        onViewChange={onViewChange}
-        playback={"playback" in pane ? pane.playback : undefined}
-        onPlaybackChange={
-          pane.kind !== "image"
-            ? (playback) =>
-                replace((current) =>
-                  current.kind === "file" || current.kind === "video" || current.kind === "audio"
-                    ? { ...current, playback }
-                    : current,
-                )
-            : undefined
+  const content = isWebPage(pane) ? (
+    <WebPage url={pane.url} title={title} reload={reload} zoom={zoom} />
+  ) : pane.kind === "file" || ("src" in pane && localSource) ? (
+    <CanvasFile
+      zoom={zoom}
+      key={pane.kind === "file" ? pane.path : pane.src}
+      cacheKey={cacheKey}
+      path={pane.kind === "file" ? pane.path : pane.src}
+      format={pane.kind === "file" ? undefined : pane.kind === "image" ? "picture" : pane.kind}
+      view={pane.kind === "file" ? pane.view : undefined}
+      onViewChange={onViewChange}
+      playback={"playback" in pane ? pane.playback : undefined}
+      onPlaybackChange={
+        pane.kind !== "image"
+          ? (playback) =>
+              replace((current) =>
+                current.kind === "file" || current.kind === "video" || current.kind === "audio"
+                  ? { ...current, playback }
+                  : current,
+              )
+          : undefined
+      }
+      active={shown}
+      rangeAnchor={rangeAnchor}
+      onCloseRange={closeRange}
+      open={open}
+      remove={remove}
+      registerSave={register}
+    />
+  ) : pane.kind === "video" || pane.kind === "audio" ? (
+    Media && (
+      <Media
+        source={pane.src}
+        name={title}
+        kind={pane.kind}
+        playback={pane.playback}
+        onPlaybackChange={(playback) =>
+          replace((current) =>
+            current.kind === "video" || current.kind === "audio"
+              ? { ...current, playback }
+              : current,
+          )
         }
         active={shown}
         rangeAnchor={rangeAnchor}
         onCloseRange={closeRange}
-        open={open}
-        remove={remove}
-        registerSave={register}
       />
-    ) : pane.kind === "video" || pane.kind === "audio" ? (
-      Media && (
-        <Media
-          source={pane.src}
-          name={title}
-          kind={pane.kind}
-          playback={pane.playback}
-          onPlaybackChange={(playback) =>
-            replace((current) =>
-              current.kind === "video" || current.kind === "audio"
-                ? { ...current, playback }
-                : current,
-            )
-          }
-          active={shown}
-          rangeAnchor={rangeAnchor}
-          onCloseRange={closeRange}
-        />
-      )
-    ) : pane.kind === "image" ? (
-      failedImage?.source === pane.src && failedImage.reload === reload ? (
-        <p role="alert">{t("canvas.imageFailed")}</p>
-      ) : (
-        <PictureReading
-          source={pane.src}
-          name={title}
-          onError={() => failImage({ source: pane.src, reload })}
-        />
-      )
-    ) : pane.kind === "code" ? (
-      <pre className="canvas-code">
-        <code>{pane.text}</code>
-      </pre>
-    ) : pane.kind === "markdown" ? (
-      <div className="canvas-document file-preview__markdown">
-        {Markdown && <Markdown text={pane.text} path={`${cwd}/canvas.md`} onOpenFile={open} />}
-      </div>
+    )
+  ) : pane.kind === "image" ? (
+    failedImage?.source === pane.src && failedImage.reload === reload ? (
+      <p role="alert">{t("canvas.imageFailed")}</p>
     ) : (
-      <div className="canvas-empty" />
-    );
+      <PictureReading
+        source={pane.src}
+        name={title}
+        onError={() => failImage({ source: pane.src, reload })}
+      />
+    )
+  ) : pane.kind === "code" ? (
+    <pre className="canvas-code">
+      <code>{pane.text}</code>
+    </pre>
+  ) : pane.kind === "markdown" ? (
+    <div className="canvas-document file-preview__markdown">
+      {Markdown && <Markdown text={pane.text} path={`${cwd}/canvas.md`} onOpenFile={open} />}
+    </div>
+  ) : (
+    <div className="canvas-empty" />
+  );
   return (
     <section
       ref={paneHost}
@@ -1058,7 +1066,7 @@ function Pane({
             data-zoom={zoom}
             style={{ "--pane-zoom": zoom } as CSSProperties}
           >
-            <Fragment key={pane.kind === "iframe" ? pane.url : reload}>{content}</Fragment>
+            <Fragment key={isWebPage(pane) ? pane.url : reload}>{content}</Fragment>
           </div>
         </div>
       </dialog>

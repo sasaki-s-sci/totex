@@ -59,6 +59,11 @@ tauri-plugin-opener = "2"
 tauri-plugin-clipboard-manager = "2"
 percent-encoding = "2"
 tokio = { version = "1", features = ["net", "sync"] }
+# Canvas pages share the platform engine with Tauri, without its command bridge.
+wry = { version = "0.55.1", default-features = false, features = ["os-webview"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18.2"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.38.2"

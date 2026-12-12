@@ -44,7 +44,8 @@
   };
 
   window.addEventListener("message", (event) => {
-    if (window.parent === window || event.source !== window.parent) return;
+    // The desktop URL view receives the same payload from its own document.
+    if (event.source !== window.parent) return;
     const data = event.data;
     if (
       !data ||

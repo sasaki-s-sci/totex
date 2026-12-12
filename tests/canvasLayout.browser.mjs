@@ -8,7 +8,7 @@ export async function verifyLocalPageStatus(page, base = "http://127.0.0.1:18426
     window.canvasStates["terminal-one"].panes = [
       { id: "live", kind: "iframe", url: "http://127.0.0.1:18424/live" },
     ];
-    window.localPageStatus = { kind: "frame-blocked" };
+    window.localPageStatus = { kind: "redirect-blocked" };
     window.pageChecks = 0;
     const invoke = window.__TAURI_INTERNALS__.invoke;
     window.__TAURI_INTERNALS__.invoke = (cmd, args) => {
@@ -21,9 +21,7 @@ export async function verifyLocalPageStatus(page, base = "http://127.0.0.1:18426
     };
   });
   await page.goto(`${base}/tests/fixtures/pages.html?canvas&onlyterminals`);
-  await page
-    .getByText("This page does not allow embedding. Open it in your browser.", { exact: true })
-    .waitFor();
+  await page.getByText("Could not follow this page’s redirect.", { exact: true }).waitFor();
   assert.equal(await page.locator(".canvas-frame").count(), 0);
   await page.getByRole("button", { name: "Open in browser", exact: true }).click();
   assert.ok(
@@ -153,7 +151,7 @@ export async function verifyLocalPageStatus(page, base = "http://127.0.0.1:18426
     assert.equal(colors[2], colors[3]);
   }
   return {
-    embeddingReason: true,
+    redirectReason: true,
     openBrowser: true,
     httpErrors: true,
     startupRecovery: true,

@@ -1,6 +1,7 @@
 //! A browser tab sees one canvas through a loopback capability, never general native IPC.
 
 pub mod html;
+pub mod page;
 mod scope;
 
 use std::collections::HashMap;

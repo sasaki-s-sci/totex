@@ -346,12 +346,16 @@ fn evidence_is_addressed_to_its_terminal_and_survives_a_window_read() {
         &call(json!([
             {"id":"app","kind":"iframe","url":"http://localhost:3000"},
             {"id":"shot","kind":"image","src":"screen.png"},
-            {"id":"code","kind":"code","text":"const answer = 42;"}
+            {"id":"code","kind":"code","text":"const answer = 42;"},
+            {"id":"site","kind":"webpage","url":"https://example.org/"}
         ])),
     );
     assert!(answer["result"]["isError"].is_null(), "{answer}");
     let shown = &answer["result"]["structuredContent"];
     assert_eq!(shown["id"], "canvas-first");
+    assert_eq!(shown["panes"][0]["kind"], "webpage");
+    assert_eq!(shown["panes"][3]["kind"], "webpage");
+    assert_eq!(shown["panes"][3]["url"], "https://example.org/");
     assert_eq!(
         shown["panes"][1]["src"],
         format!("{}/screen.png", folder.path().display())
@@ -368,9 +372,12 @@ fn evidence_is_addressed_to_its_terminal_and_survives_a_window_read() {
         stale.is_err(),
         "a stale editor must not erase the agent's new evidence"
     );
-    assert_eq!(held.door.canvas("canvas-first").panes.len(), 3);
+    assert_eq!(held.door.canvas("canvas-first").panes.len(), 4);
 
     for panes in [
+        json!([{"id":"bad","kind":"webpage","url":"file:///tmp/page.html"}]),
+        json!([{"id":"bad","kind":"webpage","url":"http://asset.localhost./"}]),
+        json!([{"id":"bad","kind":"webpage","url":"https://user:secret@example.org/"}]),
         json!([{"id":"bad","kind":"iframe","url":"javascript:alert(1)"}]),
         json!([{"id":"bad","kind":"iframe","url":"http://ipc.localhost"}]),
         json!([{"id":"same","kind":"empty"},{"id":"same","kind":"empty"}]),
@@ -378,7 +385,7 @@ fn evidence_is_addressed_to_its_terminal_and_survives_a_window_read() {
     ] {
         let (_, denied) = post(&first, &call(panes));
         assert_eq!(denied["result"]["isError"], true, "{denied}");
-        assert_eq!(held.door.canvas("canvas-first").panes.len(), 3);
+        assert_eq!(held.door.canvas("canvas-first").panes.len(), 4);
     }
     held.sessions.close("canvas-first");
     assert!(held.door.canvases().is_empty());

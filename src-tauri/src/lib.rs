@@ -232,10 +232,17 @@ pub fn run() {
             // Clipboard permission is a builder option, so create the configured window here.
             let window =
                 tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
+                    .on_page_load(|_, payload| {
+                        if payload.event() == tauri::webview::PageLoadEvent::Started {
+                            canvas_browser::page::clear();
+                        }
+                    })
                     .enable_clipboard_access();
             #[cfg(windows)]
             let window = window.disable_drag_drop_handler();
             let _window = window.build()?;
+            #[cfg(target_os = "linux")]
+            canvas_browser::page::prepare(&_window)?;
             #[cfg(windows)]
             windows_drop::listen(&_window)?;
             persistent::deliver(app.handle());
@@ -255,6 +262,7 @@ pub fn run() {
                     .forget(window.label());
             }
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                canvas_browser::page::clear();
                 for (label, other) in window.app_handle().webview_windows() {
                     if label != "main" {
                         let _ = other.close();
@@ -348,6 +356,8 @@ pub fn run() {
             mcp::canvas_close,
             mcp::canvas_write,
             canvas_browser::canvas_browser_open,
+            canvas_browser::page::canvas_webpage,
+            canvas_browser::page::canvas_webpage_drop,
             canvas_browser::html::html_preview_open,
             canvas_browser::html::html_preview_close,
             page_status::canvas_page_status,

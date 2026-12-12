@@ -1,3 +1,4 @@
+import { dropOnPage } from "../canvas/desktopPage";
 import { readFile } from "../folder/api";
 import { baseName } from "../folder/format";
 import { mediaType, pictureType } from "./filePreview";
@@ -25,13 +26,29 @@ const DOCUMENT_TYPES: Record<string, string> = {
   ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 
+async function readDroppedFiles(paths: readonly string[]) {
+  return Promise.all(
+    paths.map(async (path) => {
+      const bytes = await readFile(path);
+      const extension = path.slice(path.lastIndexOf(".")).toLowerCase();
+      const type = pictureType(path) ?? mediaType(path) ?? DOCUMENT_TYPES[extension] ?? "";
+      return new File([Uint8Array.from(bytes)], baseName(path), { type });
+    }),
+  );
+}
+
 /** Forward explorer files and platform-native file drops to the page under the pointer. */
 export async function dropFilesOnFrame(
-  frame: HTMLIFrameElement,
+  frame: HTMLElement,
   paths: readonly string[],
   at: { x: number; y: number },
 ): Promise<void> {
   if (!paths.length || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return;
+  if (!(frame instanceof HTMLIFrameElement)) {
+    if (frame.matches(".canvas-webpage"))
+      await dropOnPage(frame, await readDroppedFiles(paths), at);
+    return;
+  }
   const source = { src: frame.getAttribute("src"), srcdoc: frame.getAttribute("srcdoc") };
   const receiver = frame.contentWindow;
   const visible = () =>
@@ -46,14 +63,7 @@ export async function dropFilesOnFrame(
   const y = ((at.y - bounds.top) * frame.offsetHeight) / bounds.height - frame.clientTop;
   if (x < 0 || y < 0 || x >= frame.clientWidth || y >= frame.clientHeight) return;
 
-  const files = await Promise.all(
-    paths.map(async (path) => {
-      const bytes = await readFile(path);
-      const extension = path.slice(path.lastIndexOf(".")).toLowerCase();
-      const type = pictureType(path) ?? mediaType(path) ?? DOCUMENT_TYPES[extension] ?? "";
-      return new File([Uint8Array.from(bytes)], baseName(path), { type });
-    }),
-  );
+  const files = await readDroppedFiles(paths);
   if (
     !visible() ||
     receiver !== frame.contentWindow ||

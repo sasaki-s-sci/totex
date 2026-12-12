@@ -26,9 +26,9 @@ order. Switching terminals within one canvas moves the terminal vertically and
 keeps the canvas in place. Reduced motion makes both switches immediate.
 Each terminal keeps one xterm instance and its DOM renderer. Returning to it redraws the current
 buffer without changing the PTY size or asking the application to redraw. Inactive
-canvases remain mounted, so an iframe's DOM, JavaScript state and scroll position
-survive a terminal switch. A full page reload or replacing the iframe URL can
-reload that application.
+canvases keep their web pages mounted. Switching terminals preserves the DOM,
+JavaScript state and scroll position. Reloading a page or replacing its URL
+starts a new document.
 
 Drag a boundary between canvas panes to change their relative widths or heights.
 The proportions are retained per terminal. Focus a boundary and use arrow keys
@@ -48,15 +48,11 @@ keeps it through later edits and rearrangements. Supplied attribution cannot
 replace the stored owner. Old cards with no recorded owner remain neutral.
 This requires updating the terminal service as well as the frontend.
 
-In the native window, opening a terminal link or entering a URL checks the
-page's response headers before inserting a pane. A blocked frame policy or
-cross-origin redirect opens the external browser and leaves the canvas unchanged.
-The check sends no browser cookies or credentials and does not read the body.
-CSP ancestor policies take precedence over X-Frame-Options, following the
-[frame-ancestors rules](https://www.w3.org/TR/CSP3/#directive-frame-ancestors).
-Authentication-dependent or script-driven restrictions may not be detectable by
-this header check. An unavailable diagnostic keeps the existing embedded-page
-behavior; local development servers retain their startup retry and error view.
+On the desktop, opening an HTTP(S) link or entering a URL creates a native
+webview inside the canvas pane. The page is a top-level document, so sites
+with `X-Frame-Options: DENY` or CSP `frame-ancestors 'none'` can load normally.
+The webview handles navigation and cookies directly. Totex leaves response
+headers intact. **Open in browser** is available as an explicit action.
 
 ## Keyboard and files
 
@@ -90,7 +86,7 @@ Terminal URLs have canvas, browser and copy actions in their context menu.
 Terminal file paths also offer Open and Copy. Empty panes stay blank until content
 is explicitly opened or added.
 
-**Expand** opens the existing file or preview in an overlay. Its editor, iframe
+**Expand** opens the existing file or preview in an overlay. Its editor, webview
 and media player remain mounted in place, retaining drafts, application state and
 playback position. Close the overlay to return to the grid; switching terminals
 also closes it. Expansion does not change the canvas layout stored through MCP.
@@ -109,7 +105,8 @@ it. A drop in the middle of a running web application belongs to its upload
 handler. On Windows, WebView2 delivers OS file drops and HTML drag events directly
 to the web page. On platforms where the window handles an OS file drop, and for
 drags from the explorer, the window forwards file bytes to the page. Applications
-that require a trusted browser event can reject that forwarding.
+that require a trusted browser event can reject that forwarding. To protect
+dropped files, desktop forwarding stops if the page has changed origins.
 Agents supply URLs and paths through MCP; there is no canvas path
 input. Editor shortcuts keep their normal text-editing behavior.
 The center's top strip moves the native window when dragged. It has no permanent
@@ -133,6 +130,10 @@ regular browser tab. It stays pinned to its terminal when the native window
 switches terminals. Both views use the same revisioned panes and file saves;
 MCP canvas changes reach both. Embedded applications have their own browser
 instance, which survives subsequent terminal switches.
+
+The separate browser tab cannot host native webviews. Its URL panes use
+sandboxed frames and are subject to each site's embedding policy. Use the
+desktop canvas for a site that refuses framing.
 
 Browser automation MCP can click, type, inspect and operate the tab's contents,
 including its embedded applications. The existing totex `canvas` tool continues
@@ -167,7 +168,7 @@ you read. For example, when the current revision is 7:
   "panes": [
     {
       "id": "preview",
-      "kind": "iframe",
+      "kind": "webpage",
       "url": "http://localhost:3000",
       "title": "Development preview"
     },
@@ -189,13 +190,14 @@ you read. For example, when the current revision is 7:
 This replaces the complete layout; include existing panes that should remain.
 A stale revision is rejected, so read again and merge instead of overwriting
 the user's intervening additions or removals. Keep pane IDs stable when updating
-content to retain the corresponding editor or iframe instance. Supplying
+content to retain the corresponding editor or webview instance. Supplying
 `"panes": []` clears the canvas.
 
-Supported pane kinds are `iframe` (`url`), `image` (`src`), `video` / `audio` (`src`), `file` (`path`),
+Supported pane kinds are `webpage` (`url`), `image` (`src`), `video` / `audio` (`src`), `file` (`path`),
 `code` (`text`, optional `language`), `markdown` (`text`), and `empty`. Every pane
 requires a unique `id` and may have a `title`. A canvas accepts at most 32 panes
-and 200 KiB of inline content; use file paths for larger documents.
+and 200 KiB of inline content. Use file paths for larger documents.
+The MCP tool also accepts the legacy `iframe` kind and returns it as `webpage`.
 
 File panes accept `"view": "text"` or `"view": "preview"`; omitting `view` uses
 the format's default. Video, audio and file panes accept a `playback` object:
@@ -241,21 +243,19 @@ paths for local, WSL and SSH sessions: `/tmp/checkout.png` in a WSL terminal
 refers to that distro's file, and in an SSH terminal to the remote host's file.
 Explicit Windows, UNC and SSH paths retain their specified host.
 
-An HTTP(S) iframe runs the served application's JavaScript, modules, API calls
-and origin storage. Its URL must be reachable from the app's WebView. A
-scriptless wrapper allows navigation between HTTP(S) origins. The served page is
-isolated from the app's native bridge. Some sites deny
-embedding through their own headers; use a Playwright screenshot image for those
-pages. Iframe runtime state survives terminal switching, not a full reload.
+A desktop URL pane runs JavaScript, modules, API calls and origin storage
+in a Wry webview without the Tauri command bridge. It permits HTTP(S)
+navigation, excluding credentials and native application hosts. A small
+initialization script relays pane focus, keyboard controls and drag state.
+The webview never receives filesystem paths or terminal credentials.
+Hidden tabs retain their views. A menu or dialog that covers the canvas
+temporarily hides the native surface so the user can interact with the overlay.
 
-In the desktop window, local page failures use the selected theme and show the
-available reason, URL, reload and browser actions. Connection refusal, timeout,
-HTTP errors and blocked embedding are distinguished. The check uses GET headers
-without reading the body or forwarding browser credentials; failed checks stay
-on the error surface. Loading and subsequent frame reloads repeat the check, and
-unavailable servers are retried up to 30 times. Changing the theme updates
-the wrapper without reloading the served application. Updating this diagnostic
-requires rebuilding the native window.
+Only loopback development servers receive a separate availability check.
+The window reads GET response headers without browser credentials. It reports
+connection refusal, timeout, HTTP errors and invalid redirects with the URL,
+technical details, reload and browser actions. Unavailable servers are retried
+up to 30 times. Remote sites open directly.
 
 ## Implementation and checks
 
@@ -269,20 +269,20 @@ after saving its edited files. A failed save keeps the pages mounted. To remove
 a folder or repository, use its context menu in the left sidebar.
 
 **Reload page** in a file pane's menu rereads that file from disk. For a served
-page, the desktop window asks the embedded document to reload its current URL.
+page, the desktop window reloads the current URL, including the query and
+fragment after navigation.
 Subresources follow the server's HTTP caching rules.
 
-This change requires rebuilding the native app and persistent terminal service.
-A frontend-only reload cannot add the MCP tool to an already running old service.
-The registration-command UI and bridge preparation live in the window; they add
-no persistent-service operation. Installing these alone requires updating the
-native window, while adding the canvas tool requires the service update above.
+`src/canvas/WebPage.tsx` and `desktopPage.ts` keep native view bounds, zoom
+and lifetime in sync with the canvas. `src-tauri/src/canvas_browser/page.rs`
+owns the platform views on the UI thread. This requires updating the native
+window. The persistent PTY service can stay running.
 
-The iframe context-menu bridge is a window initialization script, including in
-nested frames. Only canvas previews participate; messages must come from a direct
-child frame, and hidden panes cannot open menus. Local HTML runs its own scripts
-on a separate loopback origin. This bridge
-requires a native window update, with no terminal-service change.
+Local HTML file previews retain their separate loopback origin and sandbox.
+Their frame bridge forwards unhandled context menus from visible frames.
+`tests/e2e/webpage.mjs` exercises a real desktop page with both frame
+restrictions, verifies top-level isolation, follows a link with native input,
+reloads the latest version and drops a file on the page.
 
 `tests/pages.browser.mjs` exports `verifyPages(page, base)` for a Playwright Page
 against Vite, defaulting to `http://127.0.0.1:18422`. It uses real React, xterm,
@@ -324,8 +324,8 @@ renumbering, long IME composition, URL/path actions and retained terminal state.
 `tests/canvasPages.browser.mjs` checks that terminal URLs stay in the terminal
 and that old URL lists are omitted when restoring and saving the workspace.
 `tests/canvasHidden.browser.mjs` checks that previously hidden panes are accessible on restart.
-`tests/canvasOwnership.browser.mjs` covers pre-insertion URL checks, browser failure,
-terminal attribution, blue edges, neutral legacy cards, geometry and retained frames.
+`tests/canvasOwnership.browser.mjs` covers native page creation, zoom, reload, resizing,
+expansion, cleanup, terminal attribution, legacy cards and retained browser frames.
 `tests/canvasLayoutActions.browser.mjs` covers stable split removal, resized tracks,
 sibling groups, animation and reduced motion.
 `tests/navigationMotion.browser.mjs` checks direction, interrupted transitions and reduced motion.

@@ -25,6 +25,7 @@ const result = {
   steps: [],
 };
 let display;
+let displayName;
 let driver;
 let recorder;
 let browser;
@@ -68,7 +69,22 @@ async function step(name, action) {
   } finally {
     try {
       const name = `step-${result.steps.length}.png`;
-      await browser.saveScreenshot(join(output, name));
+      // WebDriver captures only the shell. Native webpage panes are sibling views.
+      execFileSync("ffmpeg", [
+        "-loglevel",
+        "error",
+        "-f",
+        "x11grab",
+        "-video_size",
+        videoSize,
+        "-i",
+        displayName,
+        "-frames:v",
+        "1",
+        "-threads",
+        "1",
+        join(output, name),
+      ]);
       record.screenshot = name;
     } catch {
       // The original test failure is more useful if the WebView has crashed.
@@ -152,7 +168,8 @@ async function run() {
     checkRunning(display, "Xvfb");
     return /^\d+\n$/.test(displayNumber);
   }, "virtual display startup");
-  env.DISPLAY = `:${displayNumber.trim()}`;
+  displayName = `:${displayNumber.trim()}`;
+  env.DISPLAY = displayName;
 
   recorder = launch(
     "ffmpeg",

@@ -19,7 +19,7 @@ async function openInput(page, id) {
 async function opened(page, url, id = "terminal-one") {
   await page.waitForFunction(
     ({ url, id }) =>
-      window.canvasStates[id].panes.some((pane) => pane.kind === "iframe" && pane.url === url),
+      window.canvasStates[id].panes.some((pane) => pane.kind === "webpage" && pane.url === url),
     { url, id },
   );
 }
@@ -135,7 +135,7 @@ export async function verifyOpenUrl(page, base = "http://127.0.0.1:18422") {
     await dialog(page).waitFor({ state: "hidden" });
     await opened(page, manual);
     assert.deepEqual(
-      (await pages(page)).filter((pane) => pane.kind !== "iframe"),
+      (await pages(page)).filter((pane) => pane.kind !== "webpage"),
       initial.filter((pane) => pane.kind !== "empty"),
       "Opening a URL replaces the empty pane and preserves other resources",
     );

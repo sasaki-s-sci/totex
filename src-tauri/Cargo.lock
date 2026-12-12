@@ -4631,6 +4631,7 @@ dependencies = [
  "dirs",
  "dom_query",
  "flate2",
+ "gtk",
  "minisign",
  "notify",
  "notify-debouncer-full",
@@ -4653,6 +4654,7 @@ dependencies = [
  "webview2-com",
  "windows-core 0.61.2",
  "windows-sys 0.61.2",
+ "wry",
 ]
 
 [[package]]

@@ -296,3 +296,19 @@ main.terminal-canvases {
   color: var(--mui-palette-error-main);
   font-size: 12px;
 }
+
+/* The platform browser owns zoom, scrolling and page input in this rectangle. */
+.canvas-pane-zoom:has(> .canvas-webpage) {
+  transform: none;
+}
+.canvas-webpage {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--mui-palette-text-secondary);
+  overflow-wrap: anywhere;
+}
+.canvas-webpage > span {
+  pointer-events: none;
+}

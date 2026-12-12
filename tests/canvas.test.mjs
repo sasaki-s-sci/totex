@@ -30,6 +30,12 @@ test("view changes protect editable files while media controls preserve the play
   assert.equal(paneSource(video), paneSource({ ...video, playback: { position: 10 } }));
 });
 
+test("legacy frame panes identify the same page and a URL change replaces it", () => {
+  const pane = { id: "app", kind: "webpage", url: "https://example.org" };
+  assert.equal(paneSource(pane), paneSource({ ...pane, kind: "iframe" }));
+  assert.notEqual(paneSource(pane), paneSource({ ...pane, url: "https://example.net" }));
+});
+
 test("arrows move spatially and stop at an edge", () => {
   assert.equal(adjacentPane(4, 0, "ArrowRight"), 1);
   assert.equal(adjacentPane(4, 0, "ArrowDown"), 2);
@@ -55,6 +61,8 @@ test("served pages cannot use app origins, native protocols or embedded credenti
     origin,
     "http://tauri.localhost",
     "http://ipc.localhost",
+    "https://asset.localhost",
+    "https://tauri.localhost./",
     "javascript:alert(1)",
     "data:text/html,hi",
     "file:///tmp/a.html",

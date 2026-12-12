@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { unlinkSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { webpage } from "./webpage.mjs";
 
 /** Runs after smoke has closed the last terminal; uses real WebKit pointer input and file IO. */
 export async function canvasDrops(browser, repository, step, display) {
@@ -146,50 +146,7 @@ export async function canvasDrops(browser, repository, step, display) {
     await editor.waitForDisplayed();
     assert.equal(await editor.getText(), updated);
   });
-  await step("URLで開いたページは移動先を保ち、再読み込みで最新のHTMLを表示する", async () => {
-    let version = 1;
-    const server = createServer((request, response) => {
-      response.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "max-age=3600" });
-      response.end(
-        request.url === "/"
-          ? '<a href="/details?view=compact#content">Details</a>'
-          : `<h1>Version ${version}</h1>`,
-      );
-    });
-    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const url = `http://127.0.0.1:${server.address().port}/`;
-    const enterPage = async () => {
-      const wrapper = await browser.$("iframe.canvas-frame");
-      await wrapper.waitForDisplayed();
-      await browser.switchFrame(wrapper);
-      await browser.switchFrame(await browser.$("iframe"));
-    };
-    try {
-      await browser.execute((url) => {
-        window.dispatchEvent(new CustomEvent("totex:open-page", { detail: { url } }));
-      }, url);
-      await enterPage();
-      await browser.$("a=Details").click();
-      await browser.$("h1=Version 1").waitForDisplayed();
-      await browser.switchToParentFrame();
-      await browser.switchToParentFrame();
-      version = 2;
-      await browser.execute(() => document.querySelector(".session-canvas:not([hidden])").focus());
-      await browser.keys(["Shift", "F10"]);
-      await browser.$('//li[@role="menuitem" and contains(.,"Refresh canvas pages")]').click();
-      await enterPage();
-      await browser.$("h1=Version 2").waitForDisplayed();
-      assert.equal(
-        await browser.execute(() => location.href),
-        `${url}details?view=compact#content`,
-      );
-      await browser.switchToParentFrame();
-      await browser.switchToParentFrame();
-    } finally {
-      server.closeAllConnections();
-      await new Promise((resolve) => server.close(resolve));
-    }
-  });
+  await webpage(browser, step, display, file);
   await step("Ctrl+Shift+X でキャンバスと両方のターミナルを閉じる", async () => {
     await browser.$(".canvas-tab").moveTo();
     await browser.$('.canvas-tab [aria-label="New terminal"]').click();

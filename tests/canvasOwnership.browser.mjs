@@ -17,96 +17,77 @@ export async function verifyBlockedPageLinks(page, base = baseDefault) {
   await page.addInitScript(() => {
     if (window.top !== window) return;
     window.canvasStates["terminal-one"].panes = [{ id: "blank", kind: "empty" }];
-    window.pageUrlStatus = { kind: "frame-blocked" };
+    window.isTauri = true;
+    window.views = [];
     const invoke = window.__TAURI_INTERNALS__.invoke;
     window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
-      if (cmd === "canvas_page_status") {
-        if (window.holdPageCheck)
-          return new Promise((resolve) => {
-            window.releasePageCheck = resolve;
-          });
-        if (args.url.startsWith("https://blocked.example")) return window.pageUrlStatus;
+      if (cmd === "canvas_webpage") {
+        window.views.push(args);
+        return;
       }
-      if (cmd === "plugin:opener|open_url" && window.browserRefused)
-        throw new Error("Browser unavailable");
       return invoke(cmd, args);
     };
   });
   await page.goto(`${base}/tests/fixtures/pages.html?canvas&onlyterminals`);
-  const blank = page.locator('[data-canvas-pane="blank"]');
-  await blank.waitFor();
-  const blocked = () => openTerminalUrl(page, "terminal-one", "https://blocked.example/app");
-  const before = await page.evaluate(() => window.canvasStates["terminal-one"]);
-  await page.evaluate(() => {
-    window.holdPageCheck = true;
-  });
-  await blocked();
-  await page.waitForFunction(() => typeof window.releasePageCheck === "function");
-  assert.deepEqual(
-    await page.evaluate(() => window.canvasStates["terminal-one"]),
-    before,
-    "No page is created before the check completes",
-  );
-  await page.evaluate(() => {
-    window.holdPageCheck = false;
-    window.releasePageCheck({ kind: "frame-blocked" });
-  });
-  await page.waitForFunction(() =>
-    window.pageCalls.some(({ cmd }) => cmd === "plugin:opener|open_url"),
-  );
-  assert.deepEqual(
-    await page.evaluate(() => window.canvasStates["terminal-one"]),
-    before,
-    "Blocked URLs leave the canvas untouched",
-  );
-  assert.equal(await page.locator(".canvas-frame").count(), 0);
+  await page.locator('[data-canvas-pane="blank"]').waitFor();
+  const url = "https://blocked.example/app";
+  await openTerminalUrl(page, "terminal-one", url);
+  await page.waitForFunction(() => window.views.at(-1)?.page?.bounds);
+  const view = await page.evaluate(() => window.views.at(-1));
+  assert.equal(view.page.url, url);
+  assert.equal(view.page.zoom, 1);
+  assert.equal(view.page.reload, 0);
+  const pane = await page.evaluate(() => window.canvasStates["terminal-one"].panes[0]);
+  assert.equal(pane.terminalId, "terminal-one");
+  assert.equal(pane.kind, "webpage");
+  assert.equal(await page.locator("[data-canvas-pane] iframe").count(), 0);
+  const host = page.locator(".canvas-webpage");
+  const { x, y, width, height } = await host.boundingBox();
+  for (const [key, value] of Object.entries({ x, y, width, height })) {
+    assert.ok(Math.abs(view.page.bounds[key] - value) <= 1, key);
+  }
 
-  await page.evaluate(() => {
-    window.browserRefused = true;
+  const send = (action) =>
+    page.evaluate(({ token, action }) => window.pageEmit(`canvas:webpage:${token}`, action), {
+      token: view.token,
+      action,
+    });
+  await send("larger");
+  await page.waitForFunction(() => window.views.at(-1)?.page?.zoom === 1.25);
+  assert.deepEqual(await host.boundingBox(), { x, y, width, height });
+  await send("menu");
+  await page.waitForFunction(() => window.views.at(-1)?.page?.bounds === null);
+  await page.getByRole("menuitem", { name: "Reload page", exact: true }).click();
+  await page.waitForFunction(() => {
+    const latest = window.views.at(-1).page;
+    return latest?.bounds && latest.reload === 1;
   });
-  await blocked();
-  await page.getByRole("alert").filter({ hasText: "Could not open the link" }).waitFor();
-  assert.deepEqual(await page.evaluate(() => window.canvasStates["terminal-one"]), before);
-  await page.evaluate(() => {
-    window.browserRefused = false;
-    window.pageUrlStatus = { kind: "redirect-blocked" };
-  });
-  await blocked();
+  await page.setViewportSize({ width: 1200, height: 720 });
   await page.waitForFunction(
-    () => window.pageCalls.filter(({ cmd }) => cmd === "plugin:opener|open_url").length === 2,
+    (width) => window.views.at(-1).page.bounds.width !== width,
+    view.page.bounds.width,
   );
-  assert.deepEqual(await page.evaluate(() => window.canvasStates["terminal-one"]), before);
-
-  await blank.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Open URL…", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Open URL", exact: true });
-  await dialog.getByRole("textbox", { name: "URL" }).fill("http://127.0.0.1:18424/live");
-  await dialog.getByRole("button", { name: "Open", exact: true }).click();
-  await page.waitForFunction(() =>
-    window.canvasStates["terminal-one"].panes.some((pane) => pane.kind === "iframe"),
+  await send("menu");
+  await page.getByRole("menuitem", { name: "Expand", exact: true }).click();
+  await page.waitForFunction(() => window.views.at(-1).page.bounds?.width > 1000);
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => window.views.at(-1).page.bounds?.width < 1000);
+  await send("menu");
+  await page.getByRole("menuitem", { name: "Remove pane", exact: true }).click();
+  await page.waitForFunction(() => window.views.at(-1)?.page === null);
+  assert.ok(
+    await page.evaluate((token) => window.views.every((view) => view.token === token), view.token),
   );
   assert.equal(
-    await page.evaluate(() => window.canvasStates["terminal-one"].panes[0].terminalId),
-    "terminal-one",
+    await page.evaluate(() =>
+      window.pageCalls.some(
+        ({ cmd }) => cmd === "canvas_page_status" || cmd === "plugin:opener|open_url",
+      ),
+    ),
+    false,
+    "Remote pages open directly without an anonymous preflight or external browser",
   );
-  const embedded = await page.evaluate(() => window.canvasStates["terminal-one"]);
-  await blocked();
-  await page.waitForFunction(
-    () => window.pageCalls.filter(({ cmd }) => cmd === "plugin:opener|open_url").length === 3,
-  );
-  assert.deepEqual(
-    await page.evaluate(() => window.canvasStates["terminal-one"]),
-    embedded,
-    "Terminal links use the same preflight",
-  );
-  return {
-    checksBeforeInsertion: true,
-    blockedBrowser: true,
-    redirectBrowser: true,
-    failedBrowserLeavesCanvas: true,
-    embeddablePage: true,
-    terminalLinks: true,
-  };
+  return { desktop: true, reload: true, zoom: true, expand: true, close: true };
 }
 
 export async function verifyCanvasOwnership(page, base = baseDefault) {

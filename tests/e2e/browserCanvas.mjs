@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as probePort } from "node:net";
@@ -16,6 +17,7 @@ export async function browserCanvas(
   let context;
   let page;
   let id;
+  const threadId = randomUUID();
   let mcpUrl;
   let endpoint;
   let transportOverridden = false;
@@ -52,7 +54,7 @@ export async function browserCanvas(
         jsonrpc: "2.0",
         id: 1,
         method: "tools/call",
-        params: { name: "canvas", arguments: args },
+        params: { name: "canvas", arguments: args, _meta: { threadId } },
       }),
       signal: AbortSignal.timeout(10000),
     });
@@ -87,6 +89,9 @@ export async function browserCanvas(
       await native.$('[data-terminal-shown="true"]').waitForExist();
       id = await native.$('[data-terminal-shown="true"]').getAttribute("data-terminal");
       const credentialFile = join(repository, ".git/browser-canvas-mcp-url");
+      // Associate the temporary terminal with this test thread, just as the
+      // PTY follower does for a Codex title. An inherited URL alone is insufficient.
+      await invoke("pty_write", { id, data: `printf '\\033]2;${threadId}\\007'\n` });
       // The file is inside the runner's temporary repository and is removed with it.
       await invoke("pty_write", {
         id,
@@ -100,7 +105,7 @@ export async function browserCanvas(
       );
       mcpUrl = readFileSync(credentialFile, "utf8").trim();
       const before = await mcp();
-      await mcp({
+      const written = await mcp({
         revision: before.revision,
         panes: [
           { id: "live", kind: "iframe", url: liveUrl, title: "Live application" },
@@ -112,6 +117,8 @@ export async function browserCanvas(
           },
         ],
       });
+      assert.equal(written.panes[0].kind, "webpage", "Legacy MCP pages use the native renderer");
+      await native.$('[data-canvas-pane="live"] .canvas-webpage').waitForDisplayed();
       await native.$('[data-canvas-pane="source"]').waitForDisplayed();
     });
 
@@ -132,8 +139,14 @@ export async function browserCanvas(
         };
       });
       transportOverridden = true;
-      await native.$('[data-canvas-pane="source"]').click({ button: "right" });
-      await native.$('//li[@role="menuitem" and contains(.,"Open canvas in browser")]').click();
+      await native.execute(() => document.querySelector('[data-canvas-pane="source"]').focus());
+      await native.keys(["Shift", "F10"]);
+      const open = await native.$(
+        '//li[@role="menuitem" and contains(.,"Open canvas in browser")]',
+      );
+      await open.waitForDisplayed();
+      await open.waitForStable();
+      await open.click();
       await native.waitUntil(() => native.execute(() => Boolean(window.__openedCanvasUrl)));
       endpoint = await native.execute(() => window.__openedCanvasUrl);
       assert.match(endpoint, /^http:\/\/127\.0\.0\.1:\d+\/browser\.html#[0-9a-f-]+$/);
@@ -177,7 +190,7 @@ export async function browserCanvas(
         "Controlled through browser automation",
       );
       const instance = await frame.evaluate(() => window.instance);
-      await native.$('[data-terminal-shown="true"] .xterm-helper-textarea').click();
+      await native.$('[data-terminal-shown="true"] .xterm-screen').click();
       await native.performActions([
         {
           type: "key",

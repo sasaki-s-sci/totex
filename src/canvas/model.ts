@@ -8,7 +8,7 @@ export const PAGE_SANDBOX =
 
 export type CanvasPane = { id: string; title?: string; terminalId?: string } & (
   | { kind: "empty" }
-  | { kind: "iframe"; url: string }
+  | { kind: "webpage" | "iframe"; url: string }
   | { kind: "image"; src: string }
   | { kind: "file"; path: string; view?: CanvasFileView; playback?: MediaPlayback }
   | { kind: "video" | "audio"; src: string; playback?: MediaPlayback }
@@ -26,7 +26,12 @@ export type CanvasGrid = {
   key?: string;
 };
 
+export function isWebPage(pane?: CanvasPane): pane is Extract<CanvasPane, { url: string }> {
+  return pane?.kind === "webpage" || pane?.kind === "iframe";
+}
+
 export function paneSource(pane: CanvasPane): string {
+  if (isWebPage(pane)) return `webpage:${pane.url}`;
   if (pane.kind === "file") return `file:${pane.path}:${pane.view ?? ""}`;
   return "src" in pane ? `${pane.kind}:${pane.src}` : pane.kind;
 }
@@ -38,7 +43,9 @@ export function webAddress(raw: string, appOrigin: string): URL {
     url.username ||
     url.password ||
     url.origin === appOrigin ||
-    ["tauri.localhost", "ipc.localhost"].includes(url.hostname)
+    ["tauri.localhost", "ipc.localhost", "asset.localhost"].includes(
+      url.hostname.replace(/\.+$/, ""),
+    )
   )
     throw new Error("Use an HTTP(S) page URL outside the application.");
   return url;

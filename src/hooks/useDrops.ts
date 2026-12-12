@@ -74,16 +74,12 @@ export function useDrops(
     const targetAt = (target: Element | null, at: { x: number; y: number }) =>
       main.current?.contains(target) ? canvasDropTarget(target, at) : null;
     const frameAt = (target: Element | null) =>
-      target instanceof HTMLIFrameElement &&
-      target.matches(".canvas-frame, .html-reading") &&
+      target instanceof HTMLElement &&
+      target.matches(".canvas-frame, .html-reading, .canvas-webpage") &&
       main.current?.contains(target)
         ? target
         : null;
-    const upload = (
-      frame: HTMLIFrameElement,
-      paths: readonly string[],
-      at: { x: number; y: number },
-    ) => {
+    const upload = (frame: HTMLElement, paths: readonly string[], at: { x: number; y: number }) => {
       setUploadFailed(false);
       void dropFilesOnFrame(frame, paths, at).catch(() => {
         if (!cancelled) setUploadFailed(true);
@@ -100,7 +96,11 @@ export function useDrops(
       if (active) hoverTimer = setTimeout(() => fileHover(false), 1000);
     };
     const frameHover = (event: Event) => {
-      if (connection?.droppedPaths) fileHover((event as CustomEvent).detail === true);
+      if (
+        connection?.droppedPaths ||
+        (event.target instanceof Element && event.target.matches(".canvas-webpage"))
+      )
+        fileHover((event as CustomEvent).detail === true);
     };
     // Resolve the target at drop time, before asking WebView2 for OS file paths.
     const fileTarget = (at: { x: number; y: number }, dropping: boolean, native: boolean) => {

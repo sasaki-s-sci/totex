@@ -14,7 +14,8 @@ use super::Door;
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Content {
     Empty,
-    Iframe {
+    #[serde(alias = "iframe")]
+    Webpage {
         url: String,
     },
     Image {
@@ -278,11 +279,13 @@ fn validate(panes: &[Pane]) -> Result<(), String> {
             return Err("Pane IDs must be unique, nonempty and at most 128 bytes; titles at most 512 bytes.".into());
         }
         match &pane.content {
-            Content::Iframe { url } => web_url(url)?,
+            Content::Webpage { url } => {
+                web_url(url)?;
+            }
             Content::Image { src } | Content::Video { src, .. } | Content::Audio { src, .. }
                 if src.starts_with("http://") || src.starts_with("https://") =>
             {
-                web_url(src)?
+                web_url(src)?;
             }
             Content::Image { src }
             | Content::Video { src, .. }
@@ -339,24 +342,28 @@ fn validate_playback(playback: &Playback) -> Result<(), String> {
     Ok(())
 }
 
-fn web_url(value: &str) -> Result<(), String> {
+/// Shared by the canvas writer and native navigation, including redirects.
+pub fn web_url(value: &str) -> Result<reqwest::Url, String> {
     let url = reqwest::Url::parse(value).map_err(|_| "Use an absolute HTTP(S) URL")?;
     if !matches!(url.scheme(), "http" | "https")
         || url.host_str().is_none()
         || !url.username().is_empty()
         || url.password().is_some()
-        || matches!(url.host_str(), Some("tauri.localhost" | "ipc.localhost"))
+        || matches!(
+            url.host_str().map(|host| host.trim_end_matches('.')),
+            Some("tauri.localhost" | "ipc.localhost" | "asset.localhost")
+        )
     {
         return Err("Use an HTTP(S) page URL without credentials or native app hosts.".into());
     }
-    Ok(())
+    Ok(url)
 }
 
 pub fn tool() -> Value {
     json!({
         "name": "canvas",
         "title": "Show evidence on this terminal's canvas",
-        "description": "Read or replace this terminal's canvas. Omit panes to read. Supply panes to replace the entire layout; [] clears it. Read first, preserve existing panes and IDs, and include revision so a concurrent user edit is not overwritten. Use iframe for a running web app (JavaScript enabled), image for a screenshot, video or audio for media supported by the browser's codecs, file for a document, code for literal code, markdown for an explanation, empty for a drop target. Image/video/audio src accepts an HTTP(S) URL or file path. File view may be text or preview; omit it for the file type's default. File/video/audio playback optionally sets start, end, position (seconds) and playing (boolean); times must be finite and nonnegative, end greater than start (default 0), and position inside supplied bounds. Paths are relative to this terminal's starting directory or absolute, retaining its WSL/SSH host. The layout fills the center with straight separators. Terminals in the same canvas share these panes. Other canvas tabs are unaffected.",
+        "description": "Read or replace this terminal's canvas. Omit panes to read. Supply panes to replace the entire layout; [] clears it. Read first, preserve existing panes and IDs, and include revision so a concurrent user edit is not overwritten. Use webpage for a live HTTP(S) page or web app (JavaScript enabled, loaded as a top-level document on desktop), image for a screenshot, video or audio for media supported by the browser's codecs, file for a document, code for literal code, markdown for an explanation, empty for a drop target. Image/video/audio src accepts an HTTP(S) URL or file path. File view may be text or preview; omit it for the file type's default. File/video/audio playback optionally sets start, end, position (seconds) and playing (boolean); times must be finite and nonnegative, end greater than start (default 0), and position inside supplied bounds. Paths are relative to this terminal's starting directory or absolute, retaining its WSL/SSH host. The layout fills the center with straight separators. Terminals in the same canvas share these panes. Other canvas tabs are unaffected.",
         "inputSchema": {
             "type": "object", "additionalProperties": false,
             "properties": {
@@ -367,8 +374,8 @@ pub fn tool() -> Value {
                         "id": {"type": "string", "minLength": 1, "maxLength": 128},
                         "title": {"type": "string"},
                         "terminalId": {"type": "string", "description": "Returned insertion owner. Set automatically by totex; preserve it when echoing existing panes."},
-                        "kind": {"enum": ["iframe", "image", "video", "audio", "file", "code", "markdown", "empty"]},
-                        "url": {"type": "string", "description": "iframe: HTTP(S) URL"},
+                        "kind": {"enum": ["webpage", "iframe", "image", "video", "audio", "file", "code", "markdown", "empty"]},
+                        "url": {"type": "string", "description": "webpage: HTTP(S) URL. The legacy iframe kind is also accepted."},
                         "src": {"type": "string", "description": "image/video/audio: file path or HTTP(S) URL; media must use browser-supported codecs"},
                         "path": {"type": "string", "description": "file: file path"},
                         "view": {"enum": ["text", "preview"], "description": "file: text source or rendered preview; omit for the file type's default"},
