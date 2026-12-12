@@ -9,7 +9,14 @@ async function expand(page, target, title) {
   await target.focus();
   await page.keyboard.press("Shift+F10");
   await page.getByRole("menuitem", { name: "Expand", exact: true }).click();
-  await overlay(page).getByRole("heading", { name: title, exact: true }).waitFor();
+  const dialog = page.getByRole("dialog", { name: title, exact: true });
+  await dialog.waitFor();
+  assert.equal(await dialog.locator(":scope > h2, :scope > .canvas-expanded-header").count(), 0);
+  const bounds = await dialog.boundingBox();
+  const content = await dialog.locator(".canvas-pane-content").boundingBox();
+  assert.deepEqual(content, bounds, "An expanded file uses the entire dialog");
+  const close = await dialog.getByRole("button", { name: "Close", exact: true }).boundingBox();
+  assert.ok(close.x >= bounds.x + bounds.width, "The close button stays outside the file");
 }
 
 async function close(page, useEscape = false) {
@@ -137,7 +144,7 @@ export async function verifyCanvasExpand(page, base = "http://127.0.0.1:18422") 
     );
     await page.keyboard.press("Escape");
     await page.getByRole("menu").waitFor({ state: "hidden" });
-    await overlay(page).getByRole("heading", { name: "note.txt", exact: true }).waitFor();
+    await page.getByRole("dialog", { name: "note.txt", exact: true }).waitFor();
     await note(page).focus();
     await page.keyboard.press("Shift+F10");
     await restore.click();

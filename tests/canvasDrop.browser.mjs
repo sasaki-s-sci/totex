@@ -318,6 +318,27 @@ export async function verifyCanvasDrops(page, base = "http://127.0.0.1:18426") {
     );
     assert.ok(!upload.isDetached(), "Uploads never reload or replace the running page");
 
+    // The lower edge still accepts a split while file controls are visible there.
+    await nativeDrop(page, first.locator('[data-canvas-pane="blank"]'), ["/tmp/data.csv"]);
+    const table = first.locator(".canvas-pane:has(.file-preview__table)");
+    const view = table.locator(".file-preview__table-scroll");
+    await view.waitFor();
+    const bounds = await table.boundingBox();
+    assert.deepEqual(await view.boundingBox(), bounds, "A dropped table uses the entire pane");
+    const controls = table.locator(".file-preview__document-tools");
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height - 12);
+    const bar = await controls.boundingBox();
+    await table.focus();
+    await page.keyboard.press("Control+=");
+    await table.locator('[data-zoom="1.25"]').waitFor();
+    assert.deepEqual(await controls.boundingBox(), bar, "Zoom only scales the file");
+    assert.ok((await view.boundingBox()).height > bounds.height);
+    await internalDrop(page, controls, ["/tmp/dropped.txt"], "bottom");
+    await editor("dropped.txt").waitFor();
+    assert.equal(await table.count(), 1);
+    assert.equal((await panes(page, "terminal-one")).length, 3);
+
+    await reset();
     const accepted = await internalDrop(page, first.locator('[data-canvas-pane="blank"]'), [
       "/tmp/note.txt",
     ]);

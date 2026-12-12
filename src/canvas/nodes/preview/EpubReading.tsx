@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { ZOOM_EVENT, zoomKey } from "../../../lib/zoom";
 import { sourceBytes } from "./documentSource";
 import { cleanEpubDocument, internalEpubLink, prepareEpub } from "./epubSource";
+import { PreviewTools } from "./PreviewTools";
 import "./epubReading.css";
 
 function navigation(items: NavItem[], depth = 0): { href: string; label: string }[] {
@@ -174,7 +175,7 @@ export function EpubReading({ source, name }: { source: string; name: string }) 
   };
   return (
     <section className="epub-reading nodrag nowheel" aria-label={name}>
-      <div className="file-preview__document-tools">
+      <PreviewTools>
         <button
           type="button"
           disabled={loading || failed}
@@ -206,7 +207,7 @@ export function EpubReading({ source, name }: { source: string; name: string }) 
         >
           ›
         </button>
-      </div>
+      </PreviewTools>
       <div className="epub-reading__body">
         <div ref={viewport} className="epub-reading__viewport" />
         {loading && (

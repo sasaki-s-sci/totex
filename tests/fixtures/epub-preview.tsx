@@ -2,6 +2,7 @@ import JSZip from "jszip";
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { EpubReading } from "../../src/canvas/nodes/preview/EpubReading";
+import "../../src/canvas/styles/reading.css";
 
 const zip = new JSZip();
 zip.file("mimetype", "application/epub+zip");

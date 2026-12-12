@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { initReactI18next } from "react-i18next";
 import { TableReading } from "../../src/canvas/nodes/preview/TableReading";
 import en from "../../src/i18n/locales/en.json";
+import "../../src/canvas/styles/reading.css";
 
 void i18next.use(initReactI18next).init({ lng: "en", resources: { en: { translation: en } } });
 const text =

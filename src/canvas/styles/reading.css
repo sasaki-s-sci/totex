@@ -200,6 +200,13 @@
   color: var(--mui-palette-error-main);
 }
 
+.file-preview__document,
+.file-preview__table,
+.epub-reading,
+.model-reading {
+  position: relative;
+}
+
 .file-preview__document {
   display: flex;
   flex-direction: column;
@@ -209,25 +216,86 @@
 }
 
 .file-preview__document-tools {
+  position: absolute;
+  inset: auto 0 4px;
+  z-index: 2;
   display: flex;
-  flex: none;
   align-items: center;
+  justify-content: center;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 6px 8px;
+  gap: 2px 6px;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 8px);
+  overflow: auto;
+  box-sizing: border-box;
+  margin-inline: auto;
+  padding: 0 6px;
+  background: var(--mui-palette-background-paper, Canvas);
+  color: var(--mui-palette-text-primary, CanvasText);
+  border: 1px solid var(--mui-palette-divider, ButtonBorder);
+  border-radius: 6px;
   font-size: 12px;
-  border-bottom: 1px solid var(--mui-palette-divider);
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.file-preview__tool-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+/* Keep the reveal area within the bottom drop edge. The file keeps its full viewport
+   when the controls appear, even in panes narrow enough to need a second row. */
+@media (hover: hover) {
+  .file-preview__document-tools:not(:hover, :focus-within) {
+    clip-path: inset(max(0px, 100% - 20px) 0 0);
+    background: transparent;
+    border-color: transparent;
+  }
+
+  .file-preview__document-tools:not(:hover, :focus-within) > * {
+    opacity: 0;
+  }
+
+  :hover > .file-preview__document-tools:not(:hover, :focus-within)::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 2px;
+    margin-inline: auto;
+    width: 36px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--mui-palette-text-secondary, CanvasText);
+    box-shadow: 0 0 0 1px var(--mui-palette-background-paper, Canvas);
+    opacity: 0.6;
+  }
+}
+
+[data-file-drag] .file-preview__document-tools {
+  visibility: hidden;
 }
 
 .file-preview__document-tools button {
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0 4px;
+  font: inherit;
   color: inherit;
   background: transparent;
-  border: 1px solid var(--mui-palette-divider);
+  border: 0;
   border-radius: 3px;
   cursor: pointer;
 }
 
-.file-preview__document-tools button:disabled {
+.file-preview__document-tools button:enabled:hover {
+  background: var(--mui-palette-action-hover, ButtonFace);
+}
+
+.file-preview__document-tools :where(button:disabled) {
   opacity: 0.4;
   cursor: default;
 }
@@ -236,11 +304,6 @@
   flex: none;
   margin: 4px 8px;
   font-size: 12px;
-}
-
-.file-preview__pdf-status {
-  margin-left: auto;
-  opacity: 0.7;
 }
 
 /* The page is sized to the scroller's width, so a scrollbar that came and went with it would

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PreviewPager, PreviewTools } from "./PreviewTools";
 import { compareTableCells, parseTable } from "./tableData";
 import "./tableReading.css";
 
@@ -56,7 +57,7 @@ export function TableReading({
 
   return (
     <div className="file-preview__table nodrag nopan nowheel">
-      <div className="file-preview__table-tools">
+      <PreviewTools>
         <label>
           <input
             type="checkbox"
@@ -79,7 +80,11 @@ export function TableReading({
             setPage(0);
           }}
         />
-      </div>
+        <PreviewPager page={currentPage + 1} pages={pages} go={(next) => setPage(next - 1)} />
+        <span>
+          {t("filePreview.tableRows", { defaultValue: "{{count}} rows", count: rows.length })}
+        </span>
+      </PreviewTools>
       {(truncated || parsed.limited) && (
         <p className="file-preview__table-notice" role="status">
           {t("filePreview.tableLimited", {
@@ -144,30 +149,6 @@ export function TableReading({
             {t("filePreview.tableEmpty", { defaultValue: "No rows to display." })}
           </p>
         )}
-      </div>
-      <div className="file-preview__table-tools">
-        <button
-          type="button"
-          disabled={currentPage === 0}
-          onClick={() => setPage(currentPage - 1)}
-          aria-label={t("filePreview.previousPage")}
-        >
-          ‹
-        </button>
-        <span>
-          {currentPage + 1} / {pages}
-        </span>
-        <button
-          type="button"
-          disabled={currentPage + 1 >= pages}
-          onClick={() => setPage(currentPage + 1)}
-          aria-label={t("filePreview.nextPage")}
-        >
-          ›
-        </button>
-        <span>
-          {t("filePreview.tableRows", { defaultValue: "{{count}} rows", count: rows.length })}
-        </span>
       </div>
     </div>
   );

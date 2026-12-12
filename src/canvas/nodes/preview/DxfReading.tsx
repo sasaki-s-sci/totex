@@ -3,6 +3,7 @@ import { DxfViewer } from "dxf-viewer";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { sourceBytes } from "./documentSource";
+import { PreviewTools } from "./PreviewTools";
 
 export function DxfReading({ source, name }: { source: string; name: string }) {
   const { t } = useTranslation();
@@ -69,12 +70,12 @@ export function DxfReading({ source, name }: { source: string; name: string }) {
 
   return (
     <div className="file-preview__document nopan">
-      <div className="file-preview__document-tools">
+      <PreviewTools>
         <span>DXF</span>
         <button type="button" disabled={state !== "ready"} onClick={fit}>
           {t("filePreview.fitView")}
         </button>
-      </div>
+      </PreviewTools>
       {state !== "ready" && (
         <p className="file-preview__document-status" role={state === "failed" ? "alert" : "status"}>
           {t(

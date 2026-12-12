@@ -17,7 +17,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   type CSSProperties,
-  Fragment,
   useCallback,
   useEffect,
   useId,
@@ -40,6 +39,7 @@ import {
 import { terminal } from "../lib/keys";
 import { OPEN_PAGE, type PageRequest } from "../lib/openPage";
 import { ZOOM_EVENT, type ZoomStep, zoomed, zoomKey } from "../lib/zoom";
+import { CloseMark } from "../marks";
 import { markdownPart, mediaPart } from "../parts";
 import { keepFrontValue } from "../shell/state";
 import { CanvasFile } from "./CanvasFile";
@@ -57,6 +57,7 @@ import {
   webAddress,
 } from "./model";
 import { PictureReading } from "./nodes/preview/PictureReading";
+import { PreviewToolsHost } from "./nodes/preview/PreviewTools";
 import type { useCanvases } from "./useCanvases";
 import { useCanvasResize } from "./useCanvasResize";
 import { canvasOf } from "./useCanvasTabs";
@@ -872,14 +873,13 @@ function Pane({
     element.addEventListener(ZOOM_EVENT, receive);
     return () => element.removeEventListener(ZOOM_EVENT, receive);
   }, [zoomBy]);
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
   useLayoutEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
+    if (!dialog) return;
     // The top layer enlarges the same pane without replacing the document or editor.
-    if (expanded && !element.open) element.showModal();
-    else if (!expanded && element.open) element.close();
-  }, [expanded]);
+    if (expanded && !dialog.open) dialog.showModal();
+    else if (!expanded && dialog.open) dialog.close();
+  }, [expanded, dialog]);
   const [failedImage, failImage] = useState<{ source: string; reload: number } | null>(null);
   const Markdown = markdownPart.use(pane.kind === "markdown");
   const Media = mediaPart.use(pane.kind === "video" || pane.kind === "audio");
@@ -1036,7 +1036,7 @@ function Pane({
     >
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: Native Escape and the Close button dismiss this dialog; clicks here only handle its backdrop. */}
       <dialog
-        ref={dialog}
+        ref={setDialog}
         className="canvas-expanded"
         role={expanded ? "dialog" : "none"}
         aria-label={expanded ? title : undefined}
@@ -1055,10 +1055,14 @@ function Pane({
         }}
       >
         {expanded && (
-          <div className="canvas-expanded-header">
-            <h2>{title}</h2>
-            <Button onClick={collapse}>{t("common.close", { defaultValue: "Close" })}</Button>
-          </div>
+          <button
+            type="button"
+            className="canvas-expanded-close"
+            aria-label={t("window.close")}
+            onClick={collapse}
+          >
+            <CloseMark />
+          </button>
         )}
         <div className="canvas-pane-content">
           <div
@@ -1066,7 +1070,9 @@ function Pane({
             data-zoom={zoom}
             style={{ "--pane-zoom": zoom } as CSSProperties}
           >
-            <Fragment key={isWebPage(pane) ? pane.url : reload}>{content}</Fragment>
+            <PreviewToolsHost.Provider value={dialog} key={isWebPage(pane) ? pane.url : reload}>
+              {content}
+            </PreviewToolsHost.Provider>
           </div>
         </div>
       </dialog>

@@ -86,8 +86,9 @@ export async function verifyResourceZoom(page, base = "http://127.0.0.1:18426") 
       "1.25",
   );
   assert.equal(await frame.evaluate(() => window.canvasFixtureMount), mount);
-  // Hidden frames cannot change another canvas's zoom.
+  // The frame posts the reset asynchronously and must still have focus when it arrives.
   await page.keyboard.press("Control+0");
+  await framed.locator('.canvas-pane-zoom[data-zoom="1"]').waitFor();
   await page.locator('[data-terminal-shown="true"] .xterm-helper-textarea').focus();
   const font = await page.evaluate(() => window.pageTerminals.get("terminal-one").options.fontSize);
   const writes = await page.evaluate(

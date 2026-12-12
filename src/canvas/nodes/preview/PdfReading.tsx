@@ -3,6 +3,7 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { sourceBytes } from "./documentSource";
+import { PreviewPager, PreviewTools } from "./PreviewTools";
 import "./pdfReading.css";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
@@ -138,52 +139,36 @@ export function PdfReading({
 
   return (
     <div className="file-preview__document">
-      <div className="file-preview__document-tools">
-        <button
-          type="button"
-          aria-label={t("filePreview.previousPage")}
-          disabled={!pdf || range.current <= 1}
-          onClick={() => go(range.current - 1)}
-        >
-          ‹
-        </button>
-        <span>
-          {range.current} / {pdf?.numPages ?? "…"}
-        </span>
-        <button
-          type="button"
-          aria-label={t("filePreview.nextPage")}
-          disabled={!pdf || range.current >= pdf.numPages}
-          onClick={() => go(range.current + 1)}
-        >
-          ›
-        </button>
-        <button
-          type="button"
-          aria-label={t("filePreview.zoomOut")}
-          disabled={zoom <= 0.25}
-          onClick={() => setZoom(Math.max(0.25, zoom / 1.25))}
-        >
-          −
-        </button>
-        <span>{Math.round(zoom * 100)}%</span>
-        <button
-          type="button"
-          aria-label={t("filePreview.zoomIn")}
-          disabled={zoom >= 4}
-          onClick={() => setZoom(Math.min(4, zoom * 1.25))}
-        >
-          +
-        </button>
+      <PreviewTools>
+        <PreviewPager page={range.current} pages={pdf?.numPages} go={go} />
+        <div className="file-preview__tool-group">
+          <button
+            type="button"
+            aria-label={t("filePreview.zoomOut")}
+            disabled={zoom <= 0.25}
+            onClick={() => setZoom(Math.max(0.25, zoom / 1.25))}
+          >
+            −
+          </button>
+          <span>{Math.round(zoom * 100)}%</span>
+          <button
+            type="button"
+            aria-label={t("filePreview.zoomIn")}
+            disabled={zoom >= 4}
+            onClick={() => setZoom(Math.min(4, zoom * 1.25))}
+          >
+            +
+          </button>
+        </div>
         <button type="button" onClick={() => setZoom(1)}>
           {t("filePreview.pdfFitWidth")}
         </button>
-        {!failed && !pdf && (
-          <span className="file-preview__pdf-status" role="status">
-            {t("filePreview.loading")}
-          </span>
-        )}
-      </div>
+      </PreviewTools>
+      {!failed && !pdf && (
+        <p className="file-preview__message" role="status">
+          {t("filePreview.loading")}
+        </p>
+      )}
       {failed && (
         <p className="file-preview__message is-error" role="alert">
           {t("filePreview.documentFailed")}

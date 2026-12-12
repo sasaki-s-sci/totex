@@ -20,6 +20,27 @@ export async function verifyDocuments(page, base = "http://127.0.0.1:18422") {
   const next = pdf.getByRole("button", { name: "Next page" });
   const previous = pdf.getByRole("button", { name: "Previous page" });
   const first = pdf.getByRole("img", { name: "sample.pdf — 1" });
+  const bounds = await pdf.boundingBox();
+  assert.deepEqual(await scroller.boundingBox(), bounds, "The PDF fills its pane without a header");
+  assert.deepEqual(await dxf.locator(".file-preview__dxf").boundingBox(), await dxf.boundingBox());
+  const tools = pdf.locator(".file-preview__document-tools");
+  const visible = () =>
+    next.evaluate((button) => {
+      for (let node = button; node; node = node.parentElement) {
+        if (getComputedStyle(node).opacity === "0") return false;
+      }
+      return true;
+    });
+  await scroller.hover();
+  assert.equal(await visible(), false);
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height - 12);
+  assert.equal(await visible(), true, "The lower edge reveals the controls");
+  assert.deepEqual(await scroller.boundingBox(), bounds, "The controls do not shift the page");
+  await page.mouse.move(0, 0);
+  await next.focus();
+  assert.equal(await visible(), true, "Keyboard focus reveals the same controls");
+  assert.ok((await tools.boundingBox()).y > bounds.y + bounds.height / 2);
+  await scroller.focus();
   await scroller.hover();
   await page.mouse.wheel(0, Math.ceil((await first.boundingBox()).height) + 40);
   await pdf.getByText("2 / 4", { exact: true }).waitFor();
@@ -41,6 +62,7 @@ export async function verifyDocuments(page, base = "http://127.0.0.1:18422") {
   await page.mouse.wheel(0, -4000);
   await page.waitForFunction(() => document.querySelector('[aria-label="Previous page"]').disabled);
   assert.equal(await next.isEnabled(), true);
+  await tools.hover();
   await next.click();
   const second = pdf.getByRole("img", { name: "sample.pdf — 2" });
   await second.waitFor();

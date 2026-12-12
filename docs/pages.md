@@ -86,12 +86,16 @@ Terminal URLs have canvas, browser and copy actions in their context menu.
 Terminal file paths also offer Open and Copy. Empty panes stay blank until content
 is explicitly opened or added.
 
+Files fill their panes without a title bar. For PDF, DXF, EPUB, 3D and table
+previews, move the pointer to the bottom center or tab to the controls. The
+controls float over the file, leaving the pane edges available for file drops.
+
 **Expand** opens the existing file or preview in an overlay. Its editor, webview
 and media player remain mounted in place, retaining drafts, application state and
 playback position. Close the overlay to return to the grid; switching terminals
 also closes it. Expansion does not change the canvas layout stored through MCP.
 Escape closes it when focus is in the canvas document; inside an embedded
-application, use the overlay's **Close** button.
+application, use the **Close** button just outside the overlay's upper right corner.
 
 Local HTML can handle its own context menu. An unhandled right-click opens the
 file pane's menu. Served applications handle their own right-clicks. Left clicks,

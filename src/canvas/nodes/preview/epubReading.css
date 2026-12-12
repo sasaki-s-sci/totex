@@ -5,15 +5,15 @@
   height: 100%;
   min-height: 0;
 }
-.epub-reading .file-preview__document-tools select {
+.file-preview__document-tools select {
   min-width: 0;
-  max-width: 100%;
-  flex: 1;
+  width: 16em;
+  max-width: calc(100% - 56px);
+  font: inherit;
   color: inherit;
-  background: var(--background, #fff);
-  border: 1px solid currentColor;
-  border-radius: 4px;
-  padding: 3px;
+  background: var(--mui-palette-background-paper, Canvas);
+  border: 0;
+  padding: 2px;
 }
 .epub-reading__body {
   position: relative;
