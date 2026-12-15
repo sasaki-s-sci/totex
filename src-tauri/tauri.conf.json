@@ -17,6 +17,8 @@
         "title": "totex",
         "width": 900,
         "height": 640,
+        "minWidth": 460,
+        "minHeight": 180,
         "resizable": true,
         "decorations": false,
         "transparent": true

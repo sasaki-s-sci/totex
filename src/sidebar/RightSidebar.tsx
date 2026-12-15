@@ -6,11 +6,9 @@ import { PageView } from "../page/PageView";
 import { PagePortal, PageSlot, usePageWorkspace } from "../page/PageWorkspace";
 import { terminalPageId } from "../page/placement";
 import { HEADER_HEIGHT, HEADER_MARKS } from "../window/WindowControls";
-import { Sidebar, type Sizing } from "./Sidebar";
+import { Sidebar } from "./Sidebar";
 import { SidebarReopen } from "./SidebarReopen";
 import "./sessions.css";
-
-const SIZING: Sizing = { min: 260, initial: 420, storageKey: "totex.panel.width" };
 
 export function RightSidebar({
   sessions,
@@ -40,7 +38,6 @@ export function RightSidebar({
         open={open}
         aria-hidden={!open}
         inert={!open}
-        sizing={SIZING}
         band={
           current ? null : (
             <div className="page--sidebar session-empty-header">

@@ -138,6 +138,48 @@ export async function verifyTerminalResize(page, base = "http://127.0.0.1:18422"
     `\x1b[H${visible.join("\r\n")}\x1b[J`,
   );
   assert.deepEqual((await read()).lines.filter(Boolean), before.lines.filter(Boolean));
+  // Observe the first layout at the new height, before the debounced grid change.
+  await host.evaluate((host) => {
+    const height = host.clientHeight;
+    window.firstShrink = new Promise((resolve) => {
+      const observer = new ResizeObserver(() => {
+        if (host.clientHeight >= height) return;
+        observer.disconnect();
+        const terminal = window.pageTerminals.get("terminal-one");
+        const cursor = host.querySelector(".xterm-rows").children[terminal.buffer.active.cursorY];
+        const row = cursor.getBoundingClientRect();
+        const bounds = host.getBoundingClientRect();
+        resolve({
+          text: cursor.textContent.trim(),
+          visible: row.top >= bounds.top && row.bottom <= bounds.bottom,
+          rows: terminal.rows,
+        });
+      });
+      observer.observe(host);
+    });
+  });
+  await page.setViewportSize({ width: 1200, height: 180 });
+  assert.deepEqual(await page.evaluate(() => window.firstShrink), {
+    text: "line 119",
+    visible: true,
+    rows: grown.rows,
+  });
+  await page.waitForFunction((rows) => {
+    const terminal = window.pageTerminals.get("terminal-one");
+    const size = window.pageCalls
+      .filter(({ cmd, args }) => cmd === "pty_resize" && args.id === "terminal-one")
+      .at(-1)?.args;
+    return terminal.rows < rows && size?.rows === terminal.rows;
+  }, grown.rows);
+  assert.deepEqual((await read()).lines.filter(Boolean), before.lines.filter(Boolean));
+  assert.ok(
+    await host.evaluate((host) => {
+      const bounds = host.getBoundingClientRect();
+      const screen = host.querySelector(".xterm-screen").getBoundingClientRect();
+      return screen.top >= bounds.top && screen.bottom <= bounds.bottom;
+    }),
+    "The fitted grid is fully visible after shrinking",
+  );
 
   await host.locator(".xterm-helper-textarea").focus();
   await page.keyboard.press("Control+2");

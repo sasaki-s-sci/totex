@@ -28,11 +28,9 @@ import {
   usePanes,
 } from "./left/usePanes";
 import { useTerminalUsage } from "./left/useTerminalUsage";
-import { Sidebar, type Sizing } from "./Sidebar";
+import { Sidebar } from "./Sidebar";
 
 export type { FolderDestination, FolderGraph, Pane } from "./left/usePanes";
-
-const SIZING: Sizing = { min: 200, initial: 288, storageKey: "totex.sidebarWidth" };
 
 export interface LeftSidebarProps {
   open: boolean;
@@ -233,7 +231,6 @@ export function LeftSidebar({
       id="folder-sidebar"
       side="left"
       open={open}
-      sizing={SIZING}
       tabIndex={-1}
       sx={{
         fontFeatureSettings: '"palt"',

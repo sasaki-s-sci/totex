@@ -6,6 +6,8 @@
 .session-terminal-area {
   position: relative;
   flex: 1;
+  /* A transiently tiny WebView must not reflow the PTY into a couple of columns. */
+  min-width: var(--sidebar-min-width);
   min-height: 0;
 }
 .session-terminal {

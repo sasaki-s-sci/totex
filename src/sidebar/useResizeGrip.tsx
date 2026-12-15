@@ -42,19 +42,21 @@ function followWindow(panel: HTMLElement, width: number) {
  * pointer reports far more often than a layout is worth.
  */
 export function useResizeGrip({ min, initial, side, storageKey, element }: Options) {
-  const [width, setWidth] = useState(() => stored(storageKey, initial));
+  const [width, setWidth] = useState(() => Math.max(min, stored(storageKey, initial)));
   const finishResize = useRef<(() => void) | null>(null);
 
   useEffect(() => () => finishResize.current?.(), []);
 
   const remember = useCallback(
     (next: number) => {
+      // Minimize and restore can briefly report a viewport only a few pixels wide.
+      if (next < min) return;
       setWidth(next);
       try {
         localStorage.setItem(storageKey, String(next));
       } catch {}
     },
-    [storageKey],
+    [min, storageKey],
   );
 
   // Keep the actual border-box sizes so expanding the window gives the extra space to the canvas.
@@ -77,7 +79,8 @@ export function useResizeGrip({ min, initial, side, storageKey, element }: Optio
       const center = panel.parentElement?.querySelector(":scope > main");
       const current = panel.getBoundingClientRect().width;
       const available = current + (center?.getBoundingClientRect().width ?? 0);
-      const next = Math.min(available, Math.max(Math.min(min, current), requested));
+      if (available < min) return current;
+      const next = Math.min(available, Math.max(min, requested));
       followWindow(panel, next);
       panel.style.width = `${next}px`;
       return next;

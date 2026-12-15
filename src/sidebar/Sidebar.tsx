@@ -4,20 +4,24 @@ import { useTranslation } from "react-i18next";
 import { HEADER_HEIGHT } from "../window/WindowControls";
 import { ResizeGrip, useResizeGrip } from "./useResizeGrip";
 
-export type Sizing = { min: number; initial: number; storageKey: string };
+const SIZING = {
+  left: { min: 200, initial: 288, storageKey: "totex.sidebarWidth" },
+  right: { min: 260, initial: 420, storageKey: "totex.panel.width" },
+};
+const MIN_WIDTH = SIZING.left.min + SIZING.right.min;
 
 type Props = Omit<BoxProps, "children"> & {
   side: "left" | "right";
   open: boolean;
-  sizing: Sizing;
   band: ReactNode;
   children: ReactNode;
 };
 
 /** Put away with `display: none` rather than unmounted, so what is inside keeps its state. */
-export function Sidebar({ side, open, sizing, band, children, sx, ...box }: Props) {
+export function Sidebar({ side, open, band, children, sx, ...box }: Props) {
   const { t } = useTranslation();
   const element = useRef<HTMLDivElement>(null);
+  const sizing = SIZING[side];
   const { width, grip } = useResizeGrip({
     ...sizing,
     side: side === "left" ? "end" : "start",
@@ -33,8 +37,9 @@ export function Sidebar({ side, open, sizing, band, children, sx, ...box }: Prop
         position: "relative",
         boxSizing: "border-box",
         flex: "0 1 auto",
-        // Keep both toolbars usable when possible. A width saved in a smaller window stays small.
-        minWidth: `min(${Math.min(sizing.min, width)}px, 50%)`,
+        "--sidebar-min-width": `${sizing.min}px`,
+        // Share any transient viewport narrower than the native window minimum.
+        minWidth: `min(${sizing.min}px, 100% * ${sizing.min} / ${MIN_WIDTH})`,
         // Round the proportional ceiling outwards so touching edges stay flush at fractional widths.
         maxWidth: "min(100%, calc(var(--sidebar-share, 100%) + 1px))",
         "@supports (width: round(up, 1%, 1px))": {

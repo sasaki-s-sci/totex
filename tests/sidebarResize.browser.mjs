@@ -6,8 +6,9 @@ export async function verifySidebarResize(page, base = "http://127.0.0.1:18422")
   await installCanvasNative(page);
   await page.addInitScript(() => {
     if (window.top !== window) return;
-    localStorage.setItem("totex.panel.width", "420");
-    localStorage.setItem("totex.sidebarWidth", "288");
+    const tiny = location.search.includes("tiny-widths");
+    localStorage.setItem("totex.panel.width", tiny ? "5" : "420");
+    localStorage.setItem("totex.sidebarWidth", tiny ? "5" : "288");
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   const editor = page.getByRole("textbox", { name: "note.txt", exact: true });
@@ -17,8 +18,10 @@ export async function verifySidebarResize(page, base = "http://127.0.0.1:18422")
   const width = (id) =>
     panel(id).evaluate((node) => Number.parseFloat(getComputedStyle(node).width));
   const focused = (node) => node.evaluate((node) => document.activeElement === node);
-  const reset = async () => {
-    await page.goto(`${base}/tests/fixtures/pages.html?canvas&grouped&mixed&terminal-resize`);
+  const reset = async (query = "") => {
+    await page.goto(
+      `${base}/tests/fixtures/pages.html?canvas&grouped&mixed&terminal-resize${query}`,
+    );
     await editor.waitFor();
     await terminal.waitFor();
     await page.locator('[data-canvas-pane="live"] iframe').waitFor();
@@ -168,7 +171,7 @@ export async function verifySidebarResize(page, base = "http://127.0.0.1:18422")
   }
 
   await fill("cli-sidebar");
-  for (const narrow of [901, 350]) {
+  for (const narrow of [901, 460]) {
     await page.setViewportSize({ width: narrow, height: 900 });
     await page.waitForFunction(() =>
       [
@@ -189,6 +192,33 @@ export async function verifySidebarResize(page, base = "http://127.0.0.1:18422")
     assert.equal(await center(), 1440 - narrow);
     if (narrow === 901) await fill("cli-sidebar");
   }
+
+  // Even if the webview temporarily shrinks below the window minimum, both panels recover.
+  for (const narrow of [350, 10]) {
+    await page.setViewportSize({ width: narrow, height: 900 });
+    const left = await width("folder-sidebar");
+    const right = await width("cli-sidebar");
+    assert.ok(left > 0 && right > 0 && Math.abs(left + right - narrow) < 0.02);
+    assert.equal(
+      await terminal.evaluate((input) => input.closest("[data-terminal]").clientWidth),
+      260,
+      "Transient widths cannot reflow the terminal into a few columns",
+    );
+    await grip("cli-sidebar").press("ArrowRight");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    assert.equal(await width("folder-sidebar"), 200);
+    assert.equal(await width("cli-sidebar"), 260);
+    assert.deepEqual(
+      await page.evaluate(() => [
+        localStorage.getItem("totex.sidebarWidth"),
+        localStorage.getItem("totex.panel.width"),
+      ]),
+      ["200", "260"],
+    );
+  }
+  await reset("&tiny-widths");
+  assert.equal(await width("folder-sidebar"), 200, "Recover a collapsed saved folder width");
+  assert.equal(await width("cli-sidebar"), 260, "Recover a collapsed saved terminal width");
 
   for (const [id, hide, show] of [
     ["folder-sidebar", "Hide page sidebar", "Show page sidebar"],
