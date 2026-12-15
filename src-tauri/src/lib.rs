@@ -20,6 +20,8 @@ mod update;
 mod usage;
 #[cfg(windows)]
 mod windows_drop;
+#[cfg(windows)]
+mod windows_shortcut;
 
 pub use mcp::{mcp_stdio, opencode_bind};
 
@@ -244,7 +246,13 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             canvas_browser::page::prepare(&_window)?;
             #[cfg(windows)]
-            windows_drop::listen(&_window)?;
+            {
+                windows_drop::listen(&_window)?;
+                let handle = app.handle().clone();
+                _window.with_webview(move |view| {
+                    windows_shortcut::listen(&view.controller(), handle);
+                })?;
+            }
             persistent::deliver(app.handle());
             Ok(())
         })

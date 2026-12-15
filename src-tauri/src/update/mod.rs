@@ -175,8 +175,12 @@ pub fn update_pick<R: Runtime>(app: AppHandle<R>, version: Option<String>) {
 /// speak to that service, and asks for the replacement outright.
 #[tauri::command(async)]
 pub fn update_restart<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
-    let (version, install) = app
-        .state::<std::sync::Arc<Ready>>()
+    let _updating = Updating::begin()?;
+    let ready = app.state::<std::sync::Arc<Ready>>();
+    if ready.helper.get().is_some() {
+        return Err("an update is already restarting".into());
+    }
+    let (version, install) = ready
         .take()
         .ok_or_else(|| "no release has come down".to_string())?;
     let args = if totex_persistent::line_of(&version) == Some(totex_persistent::LINE) {
@@ -200,13 +204,14 @@ pub fn update_restart<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     } else {
         std::env::current_exe().map_err(|error| error.to_string())?
     };
-    totex_services::update::restart(
-        &crate::persistent::link(&app),
+    let helper = totex_services::update::restart(
         &home,
         &executable,
         totex_persistent::serve::Relaunch { program, args },
         install,
-    )?;
+    )
+    .inspect_err(|error| totex_services::update::note(&home, error))?;
+    ready.helper.set(helper).expect("exclusive update");
     // The new runtime starts with the views shipped with it. The pin stays: a
     // row pointed at the release just installed is pointed at what is drawn.
     app.state::<std::sync::Arc<Serving>>().drop_front();

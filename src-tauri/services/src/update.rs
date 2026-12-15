@@ -1,8 +1,8 @@
 //! Download and verify releases in the replaceable application.
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{ChildStdin, Command, Stdio};
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -23,14 +23,14 @@ struct Replacement {
     relaunch: totex_persistent::serve::Relaunch,
 }
 
-/// Core only launches a command after disconnect; the replaceable app performs installation.
+/// Start and check the detached helper while the window can still report a failure.
+/// The returned pipe keeps installation paused until the window process exits.
 pub fn restart(
-    link: &totex_persistent::talk::Link,
     home: &Path,
     executable: &Path,
     relaunch: totex_persistent::serve::Relaunch,
     install: Install,
-) -> Result<(), String> {
+) -> Result<ChildStdin, String> {
     #[cfg(windows)]
     let executable = {
         // Windows cannot replace the executable running the installer helper.
@@ -45,16 +45,56 @@ pub fn restart(
         relaunch,
     };
     let payload = serde_json::to_string(&replacement).map_err(|error| error.to_string())?;
-    link.relaunch(executable.as_ref(), &["--apply-update".into(), payload])
+    let mut command = Command::new(executable);
+    command
+        .current_dir(home)
+        .args(["--apply-update", &payload])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    totex_persistent::serve::detach(&mut command);
+    let mut helper = command
+        .spawn()
+        .map_err(|error| format!("Cannot start updater: {error}"))?;
+    let mut output = helper.stdout.take().expect("piped updater stdout");
+    let mut input = helper.stdin.take().expect("piped updater stdin");
+    let (send, received) = std::sync::mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        let mut ready = [0];
+        let _ = send.send(output.read_exact(&mut ready).is_ok() && ready == [1]);
+    });
+    if received.recv_timeout(Duration::from_secs(15)) != Ok(true) || input.write_all(&[1]).is_err()
+    {
+        let _ = helper.kill();
+        let _ = helper.wait();
+        return Err("The update helper did not confirm startup".into());
+    }
+    Ok(input)
 }
 
-/// Runs before any window is constructed, from the command core launched after exit.
+/// A closed pipe before the acknowledgement cancels the update. After it, EOF
+/// means the window has left and its executable can be replaced.
+fn wait_for_window(mut input: impl Read, mut output: impl Write) -> std::io::Result<()> {
+    output.write_all(&[1])?;
+    output.flush()?;
+    let mut ack = [0];
+    input.read_exact(&mut ack)?;
+    if ack != [1] || input.read(&mut ack)? != 0 {
+        return Err(std::io::Error::other("Unexpected updater acknowledgement"));
+    }
+    Ok(())
+}
+
+/// Runs before any window is constructed, in a detached copy of the app.
 pub fn apply(args: &[String]) -> Result<(), String> {
     let [payload] = args else {
         return Err("Expected an update plan".into());
     };
     let mut replacement: Replacement =
         serde_json::from_str(payload).map_err(|error| error.to_string())?;
+    wait_for_window(std::io::stdin().lock(), std::io::stdout().lock())
+        .map_err(|error| format!("Cannot wait for window exit: {error}"))
+        .inspect_err(|error| note(&replacement.home, error))?;
     if let Err(error) = install(&replacement.install) {
         replacement
             .relaunch
@@ -65,8 +105,17 @@ pub fn apply(args: &[String]) -> Result<(), String> {
             &format!("the release did not go in: {error}"),
         );
     }
-    totex_persistent::serve::launch(&replacement.relaunch)
-        .inspect_err(|error| note(&replacement.home, error))
+    // The installer can return while Windows still holds the replacement file.
+    let launch = || totex_persistent::serve::launch(&replacement.relaunch);
+    for delay in [200, 400, 800, 1600, 3200] {
+        if let Err(error) = launch() {
+            note(&replacement.home, &error);
+            std::thread::sleep(Duration::from_millis(delay));
+        } else {
+            return Ok(());
+        }
+    }
+    launch().inspect_err(|error| note(&replacement.home, error))
 }
 
 /// The most of a release that will be read off the network.
@@ -373,6 +422,16 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).expect("temp dir");
         dir
+    }
+
+    #[test]
+    fn a_helper_abandoned_before_commit_cannot_start_the_installer() {
+        for input in [&[][..], &[0], &[1, 1]] {
+            let mut ready = Vec::new();
+            assert!(wait_for_window(input, &mut ready).is_err());
+            assert_eq!(ready, [1]);
+        }
+        wait_for_window(&[1][..], Vec::new()).unwrap();
     }
 
     #[test]

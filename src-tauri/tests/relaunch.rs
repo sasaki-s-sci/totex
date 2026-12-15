@@ -108,6 +108,28 @@ fn appears(path: &std::path::Path, most: Duration) -> bool {
 }
 
 #[test]
+fn a_helper_that_exits_before_confirming_leaves_the_old_window_in_control() {
+    let temp = TempDir::new("no-helper");
+    let target = temp.0.join("app");
+    std::fs::write(&target, "old").unwrap();
+    let result = update::restart(
+        &temp.0,
+        std::path::Path::new("false"),
+        totex_persistent::serve::Relaunch {
+            program: target.clone(),
+            args: vec![],
+        },
+        Install {
+            kind: Kind::AppImage,
+            download: temp.0.join("download"),
+            target: target.clone(),
+        },
+    );
+    assert!(result.unwrap_err().contains("confirm startup"));
+    assert_eq!(std::fs::read_to_string(target).unwrap(), "old");
+}
+
+#[test]
 fn a_release_goes_in_after_the_window_has_gone_and_the_shell_is_still_there() {
     let temp = TempDir::new("release");
     let home = &temp.0;
@@ -186,8 +208,7 @@ fn a_release_goes_in_after_the_window_has_gone_and_the_shell_is_still_there() {
         download: taken.path.clone(),
         target: target.clone(),
     };
-    update::restart(
-        &first,
+    let helper = update::restart(
         home,
         &program(),
         totex_persistent::serve::Relaunch {
@@ -196,8 +217,10 @@ fn a_release_goes_in_after_the_window_has_gone_and_the_shell_is_still_there() {
         },
         install,
     )
-    .expect("the core hears what to start");
+    .expect("the updater confirmed startup");
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), old);
     drop(first);
+    drop(helper);
 
     // What was started is the release, in the place the old program was.
     assert!(
@@ -252,8 +275,7 @@ fn a_runtime_update_installs_then_relaunches_with_the_bundled_service_requested(
     std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755)).unwrap();
     std::fs::set_permissions(&download, std::fs::Permissions::from_mode(0o755)).unwrap();
     let link = Link::connect(&temp.0).unwrap();
-    update::restart(
-        &link,
+    let helper = update::restart(
         &temp.0,
         &program(),
         totex_persistent::serve::Relaunch {
@@ -275,6 +297,7 @@ fn a_runtime_update_installs_then_relaunches_with_the_bundled_service_requested(
         "installation waits for the old window to exit"
     );
     drop(link);
+    drop(helper);
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     loop {
         if let Ok(text) = std::fs::read_to_string(&marker)
@@ -311,8 +334,7 @@ fn a_failed_install_reopens_the_old_app_without_restarting_its_core() {
     let first = Link::connect(&temp.0).unwrap();
     first.ask("open", json!({"id":"kept", "cwd":"/tmp", "rows":24, "cols":80, "command":{"program":"/bin/sh"}})).unwrap();
     let pid = core.sessions.running()[0].pid;
-    update::restart(
-        &first,
+    let helper = update::restart(
         &temp.0,
         &program(),
         totex_persistent::serve::Relaunch {
@@ -327,6 +349,7 @@ fn a_failed_install_reopens_the_old_app_without_restarting_its_core() {
     )
     .unwrap();
     drop(first);
+    drop(helper);
     assert!(
         appears(&marker, Duration::from_secs(10)),
         "old app should reopen"

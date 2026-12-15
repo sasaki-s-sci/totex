@@ -1,0 +1,20 @@
+system:
+  default_lang: jpn
+  files:
+    default_layout: false
+document:
+  url: guide.md
+  title: Totex 利用ガイド
+  children:
+    - document:
+        url: canvas.md
+        title: キャンバスとターミナル
+    - document:
+        url: previews.md
+        title: ファイルと 3D モデル
+    - document:
+        url: updates.md
+        title: 更新とウィンドウの復帰
+    - document:
+        url: references.md
+        title: 開発者向け資料

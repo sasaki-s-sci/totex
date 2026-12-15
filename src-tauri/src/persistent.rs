@@ -243,9 +243,13 @@ pub fn persistent_put<R: Runtime>(
 /// leaving so that another can take its place.
 pub fn leaving<R: Runtime>(app: &AppHandle<R>) {
     services(app).stop();
-    let link = link(app);
-    if !link.relaunching() {
-        link.stop();
+    if app
+        .state::<Arc<crate::update::Ready>>()
+        .helper
+        .get()
+        .is_none()
+    {
+        link(app).stop();
     }
 }
 

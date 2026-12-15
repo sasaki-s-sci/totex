@@ -6,7 +6,8 @@
 //! asks for the right thing, and so that a row moved to another version lets
 //! go of a release nothing is pointed at any more.
 
-use std::sync::Mutex;
+use std::process::ChildStdin;
+use std::sync::{Mutex, OnceLock};
 
 use totex_services::update::Install;
 
@@ -20,6 +21,8 @@ struct Held {
 #[derive(Default)]
 pub struct Ready {
     held: Mutex<Option<Held>>,
+    // Keep this pipe open through RunEvent::Exit, including service cleanup.
+    pub(crate) helper: OnceLock<ChildStdin>,
 }
 
 impl Ready {

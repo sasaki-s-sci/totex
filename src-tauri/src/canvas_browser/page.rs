@@ -274,6 +274,11 @@ impl Desktop {
         #[cfg(not(target_os = "linux"))]
         let view = builder.build_as_child(window);
         let view = view.map_err(|e| e.to_string())?;
+        #[cfg(windows)]
+        {
+            use wry::WebViewExtWindows;
+            crate::windows_shortcut::listen(&view.controller(), window.app_handle().clone());
+        }
         if page.zoom != 1.0 {
             view.zoom(page.zoom).map_err(|e| e.to_string())?;
         }

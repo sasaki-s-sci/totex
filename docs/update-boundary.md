@@ -42,10 +42,10 @@ import them. The host crate retains the home-directory helper and machine
 primitives used for starting and maintaining local, WSL and SSH sessions.
 Keep new window-only behavior out of that shared crate.
 
-The persistent service owns PTYs, their retained output, its wire protocol,
-and its own installation and restart operations. Changes there
-or in its shared machine primitives require a minor release because leaving the
-old service running would leave the old implementation active. Do not exempt
+The persistent service owns PTYs, their retained output, and the wire protocol
+used to connect a window. The window starts the update helper and controls
+installation and relaunch. Only changes that replace the running terminal
+service require a minor release. Do not exempt
 individual shared files from the release check to force a patch classification.
 A patch may replace the whole frontend or install/reopen the native window;
 neither path may terminate the running terminals.
@@ -54,6 +54,19 @@ Moving browsing, preferences and themes out of the host crate is a one-time
 service-source change and is conservatively classified as minor. Once that
 boundary is installed, subsequent changes to those window modules are program
 patches. Previously published minor releases are not renumbered by this change.
+
+## Reopening the window
+
+The window starts a detached helper and waits up to 15 seconds for it to read
+the update plan and signal readiness. A failed handshake leaves the window
+running. Once acknowledged, the helper waits for the window to close its pipe
+before installation. The original window skips terminal shutdown during this
+handoff. A patch reconnects to the running service. Only an installed release
+on another line requests service replacement.
+
+A failed installation clears the replacement request and tries to reopen the
+previous app. If the OS refuses to launch the app, the helper retries five
+times over 6.2 seconds. Failures are recorded in `keep/relaunch.log`.
 
 ## Full frontend replacement
 

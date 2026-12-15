@@ -1,4 +1,5 @@
 import { Box, ClickAwayListener, Menu, MenuItem, MenuList, Paper, Popper } from "@mui/material";
+import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cardGroups } from "../cards/groups";
@@ -10,9 +11,11 @@ import { type Session, shellSession } from "../lib/session";
 import { worktreeBranch } from "../lib/worktrees";
 import { AddMark, CanvasButton, CloseMark, MarkButton, SidebarMark } from "../marks";
 import { usePageWorkspace } from "../page/PageWorkspace";
+import { frontInactive } from "../shell/bridge";
 import type { FolderGraph } from "../sidebar/left/usePanes";
 import type { Workspace } from "../types/git";
 import { HEADER_HEIGHT } from "../window/WindowControls";
+import { desktop } from "./desktopPage";
 import { canvasOf, type useCanvasTabs } from "./useCanvasTabs";
 import "./tabs.css";
 
@@ -134,8 +137,33 @@ export function CanvasTabs({
     fail,
   };
   useEffect(() => {
+    const blocked = (target: EventTarget | null, closing: boolean) => {
+      const popup =
+        target instanceof Element ? target.closest('[role="dialog"], [role="menu"]') : null;
+      return (
+        popup && popup !== offerList.current && !(closing && popup.matches(".canvas-expanded"))
+      );
+    };
+    const closeCurrent = () => {
+      const { tabs, closeOffer, fail } = latest.current;
+      closeOffer();
+      if (tabs.current) void tabs.close(tabs.current.id).catch(fail);
+    };
+    const shortcut = desktop
+      ? listen("canvas:close-shortcut", () => {
+          if (!frontInactive() && !blocked(document.activeElement, true)) closeCurrent();
+        }).catch(() => undefined)
+      : undefined;
     const key = (event: KeyboardEvent) => {
       if (event.metaKey || event.altKey || event.isComposing || event.defaultPrevented) return;
+      const closing = closeCanvasKey(event);
+      if (blocked(event.target, closing)) return;
+      if (closing) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (!event.repeat) closeCurrent();
+        return;
+      }
       const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[event.key];
       const horizontal = event.key === "ArrowLeft" || event.key === "ArrowRight";
       const {
@@ -148,28 +176,8 @@ export function CanvasTabs({
         closeOffer,
         create,
         addTerminal,
-        fail,
       } = latest.current;
       const editing = typing(event.target) && !terminal(event.target);
-      const closeCanvas = closeCanvasKey(event);
-      const popup =
-        event.target instanceof Element
-          ? event.target.closest('[role="dialog"], [role="menu"]')
-          : null;
-      if (
-        popup &&
-        popup !== offerList.current &&
-        !(closeCanvas && popup.matches(".canvas-expanded"))
-      )
-        return;
-      if (closeCanvas) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        if (event.repeat) return;
-        closeOffer();
-        if (tabs.current) void tabs.close(tabs.current.id).catch(fail);
-        return;
-      }
       if (document.querySelector('[data-selecting="true"]')) return;
       if (event.ctrlKey && !editing) {
         const letter = event.key.toLowerCase();
@@ -264,6 +272,7 @@ export function CanvasTabs({
     window.addEventListener("blur", blur);
     document.addEventListener("visibilitychange", hidden);
     return () => {
+      void shortcut?.then((stop) => stop?.()).catch(() => undefined);
       window.removeEventListener("keydown", key, true);
       window.removeEventListener("keyup", release, true);
       window.removeEventListener("blur", blur);

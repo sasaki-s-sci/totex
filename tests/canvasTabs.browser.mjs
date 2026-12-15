@@ -278,6 +278,46 @@ export async function verifyCanvasTabLabels(page, base = "http://127.0.0.1:18426
   return { shortestDistinctPaths: true, duplicateFolderNames: true, fullPathOnHover: true };
 }
 
+export async function verifyDesktopCanvasClose(page, base = "http://127.0.0.1:18426") {
+  await installCanvasNative(page);
+  await page.addInitScript(() => {
+    window.isTauri = true;
+  });
+  await page.goto(`${base}/tests/fixtures/pages.html?canvas&grouped&onlyterminals`);
+  const tabs = page.getByRole("tab");
+  await tabs.nth(2).waitFor();
+  await tabs.nth(1).click();
+  const close = () => page.evaluate(() => window.pageEmit("canvas:close-shortcut", null));
+  await page.evaluate(() => {
+    const dialog = document.createElement("dialog");
+    dialog.setAttribute("role", "dialog");
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+  await close();
+  await page.evaluate(() => document.querySelector("dialog[open]").remove());
+  assert.equal(await tabs.count(), 3);
+  assert.equal(
+    await page.evaluate(() => window.pageCalls.some(({ cmd }) => cmd === "pty_close")),
+    false,
+  );
+
+  await page.keyboard.down("Control");
+  await page.keyboard.down("Shift");
+  await page.getByRole("menu", { name: "New canvas" }).waitFor();
+  await close();
+  await page.keyboard.up("Shift");
+  await page.keyboard.up("Control");
+  await page.waitForFunction(() => document.querySelectorAll(".canvas-tab").length === 2);
+  assert.deepEqual(
+    await page.evaluate(() =>
+      window.pageCalls.filter(({ cmd }) => cmd === "pty_close").map(({ args }) => args.id),
+    ),
+    ["terminal-two"],
+  );
+  return { nativeClose: true, dialogProtected: true };
+}
+
 export async function verifyCanvasTabShortcuts(page, base = "http://127.0.0.1:18426") {
   await installCanvasNative(page);
   await page.goto(`${base}/tests/fixtures/pages.html?canvas&grouped&onlyterminals`);
