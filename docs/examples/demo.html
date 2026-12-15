@@ -1,0 +1,494 @@
+<!--fig
+title: Totex interactive walkthrough
+-->
+<!doctype html>
+<html lang="ja">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Totex ｜ 会話からグラフを作る</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #fffefa;
+      color: #262723;
+      font:
+        15px/1.6 system-ui,
+        "Noto Sans CJK JP",
+        sans-serif;
+      --ink: #304da6;
+      --orange: #ed7741;
+      --rust: #b84e28;
+      --line: #e0dfd8;
+    }
+    button {
+      font: inherit;
+      cursor: pointer;
+      color: inherit;
+      border: none;
+      background: none;
+      padding: 7px 13px;
+      border-radius: 5px;
+    }
+    button:hover {
+      background: #ece7df;
+    }
+    button:focus-visible {
+      outline: 2px solid var(--rust);
+      outline-offset: 1px;
+    }
+    button[aria-pressed="true"] {
+      background: white;
+      box-shadow: 0 1px 4px #2416001c;
+      font-weight: 600;
+      color: #222;
+    }
+    nav,
+    .toolbar,
+    .brand,
+    .group,
+    .summary,
+    .foot,
+    .legend,
+    .terminal,
+    .section {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    nav {
+      background: #eeede7;
+      border-radius: 7px;
+      padding: 3px;
+      font-size: 13px;
+      gap: 2px;
+      color: #656560;
+    }
+    .toolbar {
+      min-height: 63px;
+      padding: 10px 60px 10px 22px;
+      border-bottom: 1px solid var(--line);
+    }
+    .brand strong {
+      letter-spacing: -0.7px;
+      font-size: 21px;
+    }
+    .brand span {
+      font: 14px monospace;
+      color: #625f58;
+    }
+    .toolbar nav button[aria-pressed="true"] {
+      color: var(--rust);
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) clamp(340px, 36vw, 630px);
+      min-height: calc(100vh - 64px);
+    }
+    #canvas {
+      display: flex;
+      background: #f8f8f4;
+    }
+    article {
+      min-width: 0;
+      flex: 1;
+      container-type: inline-size;
+      border-right: 1px solid var(--line);
+    }
+    .section {
+      font-size: 13px;
+      color: #606670;
+      border-bottom: 1px solid var(--line);
+      padding: 18px clamp(13px, 5cqw, 34px);
+    }
+    .section strong {
+      font: bold 20px system-ui;
+      letter-spacing: -0.6px;
+      color: #282d36;
+    }
+    .section svg {
+      width: 22px;
+      vertical-align: -2px;
+      margin-right: 6px;
+      fill: var(--ink);
+    }
+    section {
+      max-width: 860px;
+      margin: auto;
+      padding: clamp(20px, 5vh, 54px) 5cqw 30px;
+    }
+    h2 {
+      font-size: clamp(18px, 5.1cqw, 26px);
+      margin: 0;
+    }
+    section nav button {
+      padding: 5px clamp(6px, 2.4cqw, 15px);
+    }
+    .date {
+      font-size: 13px;
+      color: #707679;
+      margin: 8px 0 24px;
+    }
+    .summary {
+      justify-content: start;
+      gap: 6px;
+    }
+    .summary strong {
+      font: 650 clamp(29px, 8cqw, 52px) system-ui;
+      letter-spacing: -1px;
+    }
+    .legend {
+      margin-left: auto;
+      font-size: 12px;
+      color: #505963;
+    }
+    .legend span:before {
+      content: "";
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      background: var(--ink);
+      margin-right: 5px;
+    }
+    .legend span + span:before {
+      background: var(--orange);
+    }
+    .chart {
+      margin: 50px 0 69px 30px;
+      height: clamp(165px, 33vh, 380px);
+      position: relative;
+      display: flex;
+      align-items: end;
+      justify-content: space-around;
+    }
+    .tick {
+      position: absolute;
+      left: 0;
+      right: 0;
+      border-top: 1px solid #dfdfd9;
+    }
+    .tick span {
+      position: absolute;
+      right: calc(100% + 8px);
+      top: -0.85em;
+      font-size: 12px;
+      color: #777a7b;
+    }
+    .bar {
+      background: var(--ink);
+      border-radius: 4px 4px 0 0;
+      width: 9%;
+      max-width: 58px;
+      position: relative;
+    }
+    .bar b,
+    .bar i {
+      font: 500 clamp(11px, 3.3cqw, 15px) system-ui;
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      top: -23px;
+    }
+    .bar i {
+      top: calc(100% + 10px);
+      color: #5d6771;
+    }
+    .weekend {
+      background: var(--orange);
+    }
+    .weekend i {
+      color: #bd4a14;
+      font-weight: 700;
+    }
+    .fortnight .bar {
+      width: 4.65%;
+    }
+    .fortnight .bar b,
+    .fortnight .bar i {
+      font-size: clamp(10px, 2.55cqw, 14px);
+    }
+    .foot {
+      font-size: 14px;
+      color: #72777f;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+    }
+    .foot strong {
+      color: #232832;
+      margin-left: 7px;
+    }
+    aside {
+      padding: 20px 5% 18px;
+      font:
+        clamp(14px, 1.18vw, 19px)/1.55 ui-monospace,
+        monospace;
+      display: flex;
+      flex-direction: column;
+    }
+    .terminal {
+      justify-content: start;
+      margin-bottom: 20px;
+      gap: 16px;
+    }
+    .terminal svg {
+      width: 3.8em;
+      fill: #da704a;
+    }
+    .muted {
+      color: #6b6a67;
+      font-size: 0.9em;
+    }
+    .terminal span {
+      font-size: 0.82em;
+    }
+    .ask,
+    .reply {
+      position: relative;
+      padding: 5px 8px 5px 1.75em;
+      margin: 0 0 14px;
+    }
+    .ask {
+      background: #f7eee7;
+    }
+    .ask:before,
+    .reply:before {
+      position: absolute;
+      left: 0.35em;
+      content: "❯";
+      color: var(--rust);
+      font-weight: bold;
+    }
+    .reply:before {
+      content: "●";
+      color: #252623;
+    }
+    .tools {
+      padding-left: 0.37em;
+      font-size: 0.88em;
+      line-height: 1.65;
+      margin-bottom: 8px;
+    }
+    .tools b:before {
+      content: "● ";
+      color: #158552;
+    }
+    .tools span {
+      color: #666766;
+    }
+    #next {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      text-align: left;
+      color: var(--rust);
+      border-block: 1px solid #aaa69f;
+      border-radius: 0;
+      padding: 12px 6px;
+      margin-top: auto;
+      font-weight: bold;
+    }
+    #next:after {
+      content: "→";
+      font-size: 1.3em;
+    }
+    small {
+      color: #756e66;
+      font: 12px system-ui;
+      margin: 10px 5px;
+    }
+    #still {
+      display: none;
+    }
+    @container (max-width:355px) {
+      .group {
+        gap: 3px;
+      }
+      section nav button {
+        font-size: 12px;
+        padding: 4px 6px;
+      }
+      .legend {
+        gap: 6px;
+      }
+      .summary {
+        flex-wrap: wrap;
+      }
+      .fortnight .bar:nth-of-type(even) b {
+        top: -39px;
+      }
+    }
+    @media (max-width: 929px) {
+      main {
+        grid-template-columns: 1fr;
+        min-height: auto;
+      }
+      aside {
+        padding: 18px 5%;
+      }
+      .chart {
+        height: 200px;
+        margin-block: 40px 50px;
+      }
+      .section {
+        padding-block: 10px;
+      }
+      section {
+        padding-block: 16px;
+      }
+      .date {
+        margin-bottom: 10px;
+      }
+    }
+    @media (max-width: 660px) {
+      .toolbar {
+        flex-direction: column;
+        padding: 10px 5px;
+      }
+      .toolbar nav button {
+        font-size: 12px;
+        padding: 6px;
+      }
+      .brand strong {
+        font-size: 16px;
+      }
+      #canvas {
+        flex-direction: column;
+      }
+      article {
+        border-bottom: 1px solid var(--line);
+      }
+      .chart {
+        height: 154px;
+      }
+      .foot {
+        padding-top: 8px;
+      }
+    }
+  </style>
+  <header class="toolbar">
+    <div class="brand"><strong>Totex</strong><span> / store-insights</span></div>
+    <nav aria-label="デモの場面">
+      <button>1　グラフを作る</button><button>2　色を変える</button><button>3　動作を確かめる</button>
+    </nav>
+  </header>
+  <noscript>このデモでは、日ごとのアクセス数を棒グラフにしてから土日を色分けし、別のターミナルで結果を確かめます。期間や場面を切り替えるには、ブラウザで JavaScript を有効にしてください。</noscript>
+  <main>
+    <div id="canvas" role="region" aria-label="キャンバス">
+      <article id="still"></article>
+      <article id="live"></article>
+    </div>
+    <aside>
+      <div class="terminal">
+        <svg viewBox="0 0 48 30" aria-hidden="true">
+          <path
+            fill-rule="evenodd"
+            d="M6 0H42V12H48V18H42V24H6V18H0V12H6Z M12 6H15V12H12Z M33 6H36V12H33Z M9 24H12V30H9Z M15 24H18V30H15Z M30 24H33V30H30Z M36 24H39V30H36Z"
+          />
+        </svg>
+        <div>
+          <b>Claude Code</b>
+          <span class="muted">· 会話のデモ</span>
+          <div class="muted" id="terminal"></div>
+        </div>
+      </div>
+      <div id="chat" aria-live="polite"></div>
+      <button id="next"></button><small>日本語の会話とツール表示はデモ用の作例です。</small>
+    </aside>
+  </main>
+  <script>
+    // Match visits.csv while keeping this demo usable offline as a single file.
+    const visits = [320, 450, 395, 540, 488, 218, 198, 380, 460, 430, 560, 490, 240, 180];
+    const $ = (s) => document.querySelector(s);
+    const steps = [...document.querySelectorAll(".toolbar button")];
+    let step = 0;
+    function draw(el, n, split, still = false) {
+      const data = visits.slice(-n);
+      const total = data.reduce((a, b) => a + b);
+      const days = "月火水木金土日";
+      const bars = data
+        .map(
+          (v, i) =>
+            '<div class="bar ' +
+            (split && i % 7 >= 5 ? "weekend" : "") +
+            '" style="height:' +
+            v / 6 +
+            '%"><b>' +
+            v +
+            "</b><i>" +
+            days[i % 7] +
+            "</i></div>",
+        )
+        .join("");
+      const scale = [0, 200, 400, 600]
+        .map((v) => '<div class="tick" style="bottom:' + v / 6 + '%"><span>' + v + "</span></div>")
+        .join("");
+      const label = still ? "変更前の画像" : split ? "修正版" : "ストア分析";
+      el.innerHTML = `<div class="section"><strong><svg viewBox="0 0 24 21"><rect y="10" width="6" height="11" rx="1"/><rect x="9" y="4" width="6" height="17" rx="1"/><rect x="18" width="6" height="21" rx="1"/></svg>Metrics</strong>${label}</div>
+  <section><div class="group"><h2>アクセス数</h2>${still ? '<span class="muted">7日間</span>' : '<nav aria-label="表示期間"><button aria-pressed="' + (n === 7) + '">7日間</button><button aria-pressed="' + (n === 14) + '">14日間</button></nav>'}</div>
+  <div class="date">2026年 9月${21 - n}日 〜 9月20日</div>
+  <div class="summary"><strong>${total.toLocaleString("ja-JP")}</strong> 件 <div class="legend">${split ? "<span>平日</span><span>土日</span>" : "<span>アクセス数</span>"}</div></div>
+  <div class="chart ${n === 14 ? "fortnight" : ""}">${scale}${bars}</div>
+  <div class="foot"><span>1日平均<strong>${Math.round(total / n)} 件</strong></span><span>最多<strong>${Math.max(...data)} 件</strong></span></div></section>`;
+      el.querySelectorAll("button").forEach(
+        (b, i) =>
+          (b.onclick = () => {
+            draw(el, i ? 14 : 7, split);
+            el.querySelectorAll("button")[i].focus({ preventScroll: true });
+          }),
+      );
+    }
+    const requestText = (s) => '<p class="ask">' + s + "</p>";
+    const reply = (s) => '<p class="reply">' + s + "</p>";
+    const tools = (...ts) =>
+      '<div class="tools">' +
+      ts.map(([name, args]) => "<b>" + name + "</b><span>" + args + "</span>").join("<br>") +
+      "</div>";
+    const mcp = ["totex - canvas", " (MCP)"];
+    const first =
+      requestText(
+        "このCSV、週末にアクセスが減ってる？ 日ごとの棒グラフをキャンバスに作って。7日間と14日間を切り替えたい。",
+      ) +
+      tools(["Read", "(visits.csv)"], ["Write", "(index.html)"], mcp) +
+      reply(
+        "キャンバスにグラフを開きました。金曜の490件から、土曜は240件、日曜は180件まで減っています。",
+      );
+    const edits =
+      requestText("ほんとだ。土日だけオレンジにしてみて。今のグラフも左に残して、見比べたい。") +
+      tools(["Bash", "(node capture.mjs)"], ["Update", "(index.html)"], mcp) +
+      reply(
+        "左に変更前の画像、右に色を変えたグラフを並べました。右の「14日間」を押すと、先週の土日もまとめて確認できます。",
+      );
+    const test =
+      requestText("右のグラフ、14日間にしても土日だけに色が付くかテストして。左の画像は残してね。") +
+      tools(mcp, ["Bash", "(node test.mjs)"]) +
+      reply("7日間で2本、14日間で4本。どちらも土日の棒だけがオレンジになっています。") +
+      requestText("じゃあ、先週と今週の土日を比べるとどっちのほうが少ない？") +
+      tools(["Read", "(visits.csv)"]) +
+      reply(
+        "先週末のほうが4件少ないです。<br><br>先週　218 ＋ 198 ＝ 416 件<br>今週　240 ＋ 180 ＝ 420 件<br><br>土曜は22件増えましたが、日曜は18件減ったので、週末の合計はほぼ同じです。",
+      );
+    function show(i) {
+      step = i;
+      steps.forEach((b, j) => b.setAttribute("aria-pressed", String(i === j)));
+      $("#still").style.display = i ? "block" : "none";
+      draw($("#live"), i === 2 ? 14 : 7, i > 0);
+      $("#terminal").textContent = "~/store-insights　端末 " + (i === 2 ? 2 : 1);
+      $("#chat").innerHTML = [first, first + edits, test][i];
+      $("#next").textContent = [
+        "土日だけ色を変えて比較する",
+        "別のターミナルで確かめる",
+        "最初から試す",
+      ][i];
+      window.scrollTo(0, 0);
+    }
+    draw($("#still"), 7, false, true);
+    steps.forEach((b, i) => (b.onclick = () => show(i)));
+    $("#next").onclick = () => show((step + 1) % 3);
+    show(0);
+  </script>
+</html>

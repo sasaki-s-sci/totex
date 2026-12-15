@@ -8,7 +8,7 @@ document:
   children:
     - document:
         url: feedback.md
-        title: AI から最初の画面を受け取る
+        title: Claude Code で試す
     - document:
         url: canvas.md
         title: キャンバスを共有する
