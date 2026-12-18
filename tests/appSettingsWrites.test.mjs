@@ -9,6 +9,38 @@ let serial = 0;
 const document = (value) => ({ path: "/settings.json", text: JSON.stringify(value), value });
 const fresh = () => import(`../src/lib/appSettings.ts?write-test=${++serial}`);
 
+test("focus reloads preserve unchanged snapshots and still surface edits and recovery", async () => {
+  let current = document(DEFAULT_SETTINGS);
+  mockIPC(() => {
+    if (!current) throw new Error("unavailable");
+    return structuredClone(current);
+  });
+  const settings = await fresh();
+  await settings.loadSettings();
+  const first = settings.settingsNow();
+  const original = settings.settingsDocument();
+  let notifications = 0;
+  settings.subscribeSettings(() => notifications++);
+  await settings.refreshSettings();
+  assert.equal(notifications, 0);
+  assert.equal(settings.settingsNow(), first);
+  assert.equal(settings.settingsDocument(), original);
+  current.text += "\n";
+  await settings.refreshSettings();
+  assert.equal(settings.settingsDocument().text, current.text);
+  assert.equal(settings.settingsNow(), first);
+  current = null;
+  await settings.refreshSettings();
+  assert.match(settings.settingsError(), /unavailable/);
+  current = settings.settingsDocument();
+  await settings.refreshSettings();
+  assert.equal(settings.settingsError(), null);
+  current = document({ ...DEFAULT_SETTINGS, terminalText: 135 });
+  await settings.refreshSettings();
+  assert.equal(settings.settingsNow().terminalText, 135);
+  assert.equal(notifications, 4);
+});
+
 test("batched edits preserve the appearance layers and terminal settings", async () => {
   const patches = [];
   const saved = structuredClone(DEFAULT_SETTINGS);

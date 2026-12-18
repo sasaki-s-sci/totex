@@ -9,6 +9,7 @@ import type { CanvasTab } from "./useCanvasTabs";
 export type CanvasProps = {
   state: ReturnType<typeof useCanvases>;
   tabs: readonly CanvasTab[];
+  members: ReadonlyMap<string, readonly Session[]>;
   activeCanvas: string | null;
   workspace: Workspace;
 

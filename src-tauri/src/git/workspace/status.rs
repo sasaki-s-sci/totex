@@ -36,13 +36,17 @@ pub async fn workspace_statuses(
 /// git can list it. `None` is a directory git would not answer for.
 pub(crate) fn read_status(dir: &Path) -> Option<WorktreeStatus> {
     let untracked = cmd::try_run(dir, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+    let mut status = tracked_status(dir);
+    status.added += count_untracked(&untracked);
+    Some(status)
+}
 
+pub(crate) fn tracked_status(dir: &Path) -> WorktreeStatus {
     let mut status = WorktreeStatus::default();
     if let Some(listing) = cmd::diff_head(dir, &["--name-status", "-z", "--"]) {
         count_name_status(&listing, &mut status);
     }
-    status.added += count_untracked(&untracked);
-    Some(status)
+    status
 }
 
 /// Counts `git diff --name-status -z`, whatever the record says about how a file

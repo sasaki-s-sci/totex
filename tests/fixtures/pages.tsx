@@ -26,7 +26,7 @@ const groupedSessions = [
 if (ordering) groupedSessions.reverse();
 keepFrontValue(
   "sessions.list",
-  location.search.includes("no-sessions")
+  location.search.includes("no-sessions") || location.search.includes("restore-sessions")
     ? []
     : [
         { id: "terminal-one", cwd: "/tmp", branch: "main" },

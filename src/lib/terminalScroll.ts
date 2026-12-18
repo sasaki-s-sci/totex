@@ -9,13 +9,16 @@ export function registerTerminalScroll(terminal: Terminal, host: HTMLElement) {
   // far as the cursor needs, keeping scrollback and the user's scroll offset intact.
   let padding = 0;
   let rowHeight = 0;
-  let cursorBottom = 0;
+  let height = 0;
+  let lifted = 0;
   const revealCursor = () => {
     const buffer = terminal.buffer.active;
     const bottom = buffer.viewportY < buffer.baseY ? 0 : padding + (buffer.cursorY + 1) * rowHeight;
-    if (bottom === cursorBottom) return;
-    cursorBottom = bottom;
-    screen.style.top = bottom ? `min(0px, 100% - ${bottom}px)` : "";
+    // Cursor motion inside the fitted grid needs no style or layout invalidation.
+    const lift = Math.max(0, bottom - height);
+    if (lift === lifted) return;
+    lifted = lift;
+    screen.style.top = lift ? `-${lift}px` : "";
   };
   const resetIfScrolledBack = () => {
     const buffer = terminal.buffer.active;
@@ -26,7 +29,7 @@ export function registerTerminalScroll(terminal: Terminal, host: HTMLElement) {
   // after every write would force layout even for a cursor move in a hidden terminal.
   const sync = () => {
     const enabled = terminal.buffer.active.type === "normal";
-    const height = host.clientHeight;
+    height = host.clientHeight;
     padding = screen.offsetHeight - grid.offsetHeight;
     rowHeight = grid.offsetHeight / terminal.rows;
     screen.style.marginBottom = enabled ? `${height / 2}px` : "0px";

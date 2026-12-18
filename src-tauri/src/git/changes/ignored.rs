@@ -50,7 +50,7 @@ pub(super) fn read_ignored(dir: &Path) -> (Vec<String>, bool) {
     }
 
     let batch = if folders.len() > 1 {
-        cmd::remote_ignored(dir, &folders)
+        cmd::check_ignored(dir, &folders)
     } else {
         None
     };

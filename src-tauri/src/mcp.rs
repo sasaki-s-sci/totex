@@ -1,6 +1,7 @@
 //! Native commands for the MCP services loaded in this window.
 //! Their state survives window replacement as opaque documents held by core.
 
+use std::collections::HashMap;
 use tauri::{AppHandle, Runtime};
 
 mod opencode;
@@ -46,11 +47,7 @@ pub fn mcp_stop<R: Runtime>(app: AppHandle<R>) {
 }
 
 #[tauri::command(async)]
-pub fn canvas_open<R: Runtime>(
-    app: AppHandle<R>,
-    id: String,
-    cwd: String,
-) -> Result<totex_services::door::canvas::Canvas, String> {
+pub fn canvas_open<R: Runtime>(app: AppHandle<R>, id: String, cwd: String) -> Result<(), String> {
     crate::persistent::services(&app)
         .door
         .open_canvas(&id, &cwd)
@@ -64,8 +61,11 @@ pub fn canvas_close<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), Str
 #[tauri::command(async)]
 pub fn canvas_read<R: Runtime>(
     app: AppHandle<R>,
+    known: Option<HashMap<String, u64>>,
 ) -> Result<Vec<totex_services::door::canvas::Canvas>, String> {
-    Ok(crate::persistent::services(&app).door.canvases())
+    Ok(crate::persistent::services(&app)
+        .door
+        .changed_canvases(&known.unwrap_or_default()))
 }
 
 #[tauri::command(async)]

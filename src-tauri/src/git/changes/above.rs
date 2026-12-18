@@ -13,9 +13,9 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use super::{Answer, Change, READERS, note};
+use super::{Answer, Change, READERS, note, untracked_rows};
 use crate::git::workspace::WorktreeStatus;
-use crate::git::workspace::status::read_status;
+use crate::git::workspace::status::tracked_status;
 use crate::git::{HOLDING_BUDGET, SCAN_DEPTH, discover, parallel_map_limited};
 
 /// How long a walk for the checkouts under a folder is believed.
@@ -37,7 +37,7 @@ pub(super) fn fill(parents: Vec<(String, Vec<PathBuf>)>, answers: &mut HashMap<S
     let readings = parallel_map_limited(unique.into_iter().collect(), READERS, |checkout| {
         let change = match answers.get(checkout.to_string_lossy().as_ref()) {
             Some(answer) => answer.changed.values().copied().reduce(Change::merge),
-            None => read_status(checkout).and_then(|status| change_of(&status)),
+            None => checkout_change(checkout),
         };
         (checkout, change)
     });
@@ -64,16 +64,17 @@ pub(super) fn fill(parents: Vec<(String, Vec<PathBuf>)>, answers: &mut HashMap<S
 
 /// The graph's rule for a checkout: the one colour its files agree on, and
 /// amber when they do not. See `changeOf` in the window.
-fn change_of(status: &WorktreeStatus) -> Option<Change> {
+fn checkout_change(dir: &Path) -> Option<Change> {
+    let untracked = untracked_rows(dir)?;
     let WorktreeStatus {
         added,
         deleted,
         modified,
-    } = *status;
-    match (added, deleted, modified) {
-        (0, 0, 0) => None,
-        (_, 0, 0) => Some(Change::Added),
-        (0, _, 0) => Some(Change::Deleted),
+    } = tracked_status(dir);
+    match (added != 0 || !untracked.is_empty(), deleted, modified) {
+        (false, 0, 0) => None,
+        (true, 0, 0) => Some(Change::Added),
+        (false, _, 0) => Some(Change::Deleted),
         _ => Some(Change::Modified),
     }
 }

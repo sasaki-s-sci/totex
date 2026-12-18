@@ -32,7 +32,7 @@ export function useFilePreviewCard(
         setNodes((current) =>
           current.map((one) =>
             one.type === "file-preview" && one.data.path === node.data.path
-              ? { ...one, data: { ...one.data, text, size } }
+              ? { ...one, data: { ...one.data, text, size, modifiedMs: null } }
               : one,
           ),
         );
@@ -51,7 +51,7 @@ export function useFilePreviewCard(
       setNodes((current) =>
         current.map((node) =>
           node.type === "file-preview" && node.data.requestId === requestId
-            ? { ...node, data: { ...node.data, ...read } }
+            ? { ...node, data: { ...node.data, ...read, modifiedMs: null } }
             : node,
         ),
       );

@@ -147,17 +147,19 @@ async function readMedia(path: string): Promise<Partial<FilePreviewNodeData>> {
     path,
     name: baseName(path),
     size: stamp.size,
+    modifiedMs: stamp.modifiedMs,
     picture: `${convertFileSrc(local)}?v=${stamp.modifiedMs ?? 0}-${stamp.size}`,
   };
 }
 
-async function readFile(path: string): Promise<Partial<FilePreviewNodeData>> {
-  const head = await readFileHead(path);
+async function readFile(path: string, withStamp = true): Promise<Partial<FilePreviewNodeData>> {
+  const head = await readFileHead(path, withStamp);
   return {
     path: head.path,
     name: head.name,
     text: head.text,
     size: head.size,
+    modifiedMs: head.modifiedMs,
     truncated: head.truncated,
   };
 }
@@ -166,12 +168,13 @@ async function readFile(path: string): Promise<Partial<FilePreviewNodeData>> {
 async function drawnFile(path: string): Promise<Partial<FilePreviewNodeData>> {
   const read = await readFileData(path);
   const type = pictureType(read.path) ?? mediaType(read.path) ?? "application/octet-stream";
-  const source = type === "image/svg+xml" ? await readFile(path) : {};
+  const source = type === "image/svg+xml" ? await readFile(path, false) : {};
   return {
     path: read.path,
     name: read.name,
     ...source,
     picture: read.data === null ? null : `data:${type};base64,${read.data}`,
     size: read.size,
+    modifiedMs: read.modifiedMs,
   };
 }

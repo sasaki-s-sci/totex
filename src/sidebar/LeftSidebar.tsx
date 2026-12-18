@@ -1,5 +1,5 @@
 import { Alert, Box, Stack } from "@mui/material";
-import { type DragEvent, useRef, useState } from "react";
+import { type DragEvent, memo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { createEntry, renameFile } from "../folder/api";
 import { DROP_INTO, folderUnder } from "../folder/dropInto";
@@ -27,7 +27,6 @@ import {
   shownPath,
   usePanes,
 } from "./left/usePanes";
-import { useTerminalUsage } from "./left/useTerminalUsage";
 import { Sidebar } from "./Sidebar";
 
 export type { FolderDestination, FolderGraph, Pane } from "./left/usePanes";
@@ -61,7 +60,7 @@ const NO_BRANCHES: ReadonlyMap<string, string> = new Map();
  * Browsing costs one directory read; putting a place on the canvas is asked for by its own mark,
  * as the folder it is or as the one repository it is.
  */
-export function LeftSidebar({
+export const LeftSidebar = memo(function LeftSidebar({
   open,
   onClose,
   initialPanes,
@@ -81,7 +80,6 @@ export function LeftSidebar({
   const { t } = useTranslation();
   const { terminalUsage } = useAppSettings();
   const showUsage = open && terminalUsage;
-  const usage = useTerminalUsage(showUsage);
   const panes = usePanes(
     initialPanes ?? [],
     onGraphedChange,
@@ -482,7 +480,7 @@ export function LeftSidebar({
         />
       </Box>
 
-      {showUsage && <UsagePanel usage={usage} />}
+      {showUsage && <UsagePanel />}
 
       {pasteFailed && (
         <Alert severity="error" onClose={() => setPasteFailed(false)}>
@@ -510,4 +508,4 @@ export function LeftSidebar({
       />
     </Sidebar>
   );
-}
+});

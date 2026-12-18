@@ -17,6 +17,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   type CSSProperties,
+  memo,
   useCallback,
   useEffect,
   useId,
@@ -60,7 +61,7 @@ import { PictureReading } from "./nodes/preview/PictureReading";
 import { PreviewToolsHost } from "./nodes/preview/PreviewTools";
 import type { useCanvases } from "./useCanvases";
 import { useCanvasResize } from "./useCanvasResize";
-import { canvasOf } from "./useCanvasTabs";
+import { type CanvasTab, canvasOf } from "./useCanvasTabs";
 import { usePaneReflow } from "./usePaneReflow";
 import { WebPage } from "./WebPage";
 import "./styles/index.css";
@@ -82,6 +83,7 @@ function htmlFile(pane?: CanvasPane): pane is Extract<CanvasPane, { kind: "file"
 export function Canvas({
   state,
   tabs,
+  members,
   activeCanvas,
   sessions,
   showing,
@@ -91,6 +93,7 @@ export function Canvas({
 }: CanvasProps) {
   const processing = useRef(new Set<number>());
   const current = tabs.find((tab) => tab.id === activeCanvas);
+  const terminal = sessions.find((session) => session.id === showing);
   useEffect(() => {
     const stops = sessions.map((session) =>
       guardSessionClose(session.id, () => state.saveSession(canvasOf(session))),
@@ -150,14 +153,9 @@ export function Canvas({
       {tabs.map((session) => (
         <SessionCanvas
           key={session.id}
-          id={session.id}
-          cwd={session.cwd}
-          terminalId={
-            sessions.find((member) => member.id === showing && canvasOf(member) === session.id)?.id
-          }
-          members={sessions
-            .filter((member) => canvasOf(member) === session.id)
-            .map((member) => member.id)}
+          tab={session}
+          terminalId={terminal && canvasOf(terminal) === session.id ? terminal.id : undefined}
+          members={members.get(session.id)}
           shown={session.id === current?.id}
           panes={state.canvases[session.id]?.panes ?? emptyPanes}
           tree={state.layouts[session.id]}
@@ -165,8 +163,8 @@ export function Canvas({
           registerSave={state.registerSave}
           saveSession={state.saveSession}
           refresh={state.refreshes[session.id] ?? 0}
-          onRefresh={() => void state.refresh(session.id)}
-          onNewTerminal={() => onNewTerminal(session)}
+          onRefresh={state.refresh}
+          onNewTerminal={onNewTerminal}
         />
       ))}
       {!current && <div className="canvas-empty" />}
@@ -180,9 +178,8 @@ export function Canvas({
 }
 
 type BoardProps = {
-  id: string;
-  cwd: string;
-  members?: readonly string[];
+  tab: CanvasTab;
+  members?: CanvasProps["sessions"];
   terminalId?: string;
   shown: boolean;
   panes: CanvasPane[];
@@ -191,13 +188,12 @@ type BoardProps = {
   registerSave: ReturnType<typeof useCanvases>["registerSave"];
   saveSession: ReturnType<typeof useCanvases>["saveSession"];
   refresh?: number;
-  onRefresh?: () => void;
-  onNewTerminal?: () => void;
+  onRefresh?: (id: string) => void;
+  onNewTerminal?: CanvasProps["onNewTerminal"];
 };
 
-export function SessionCanvas({
-  id,
-  cwd,
+export const SessionCanvas = memo(function SessionCanvas({
+  tab,
   members = [],
   terminalId,
   shown,
@@ -210,6 +206,7 @@ export function SessionCanvas({
   onRefresh,
   onNewTerminal,
 }: BoardProps) {
+  const { id, cwd } = tab;
   const { t } = useTranslation();
   const host = useRef<HTMLElement>(null);
   const [selected, select] = useState<string | null>(null);
@@ -302,13 +299,10 @@ export function SessionCanvas({
   useEffect(() => {
     const open = (event: Event) => {
       const { url, sessionId } = (event as CustomEvent<PageRequest>).detail;
-      if (sessionId ? sessionId !== id && !members.includes(sessionId) : !shown) return;
+      const member = members.find((session) => session.id === sessionId);
+      if (sessionId ? sessionId !== id && !member : !shown) return;
       setOpenFailure(null);
-      const pending = openPage(
-        url,
-        undefined,
-        members.includes(sessionId ?? "") ? sessionId : terminalId,
-      );
+      const pending = openPage(url, undefined, member?.id ?? terminalId);
       event.preventDefault();
       void pending.catch(() => setOpenFailure("page"));
     };
@@ -623,7 +617,7 @@ export function SessionCanvas({
           <MenuItem
             onClick={() => {
               setMenu(null);
-              onNewTerminal();
+              onNewTerminal(tab);
             }}
           >
             {t("canvas.openTerminal")}
@@ -645,7 +639,7 @@ export function SessionCanvas({
             disabled={!panes.some((pane) => pane.kind !== "empty")}
             onClick={() => {
               setMenu(null);
-              onRefresh();
+              onRefresh(id);
             }}
           >
             {t("canvas.refreshPages")}
@@ -676,7 +670,7 @@ export function SessionCanvas({
               setMenu(null);
               setOpenFailure(null);
               void invoke<string>("canvas_browser_open", {
-                id: members[0],
+                id: members[0].id,
                 token: crypto.randomUUID(),
               })
                 .then((url) => openUrl(url))
@@ -795,7 +789,7 @@ export function SessionCanvas({
       </Dialog>
     </>
   );
-}
+});
 
 function Pane({
   cacheKey,

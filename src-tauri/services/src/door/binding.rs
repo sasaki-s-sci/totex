@@ -31,14 +31,34 @@ impl Binding {
     }
 
     pub fn output(&mut self, terminal: &str, chunk: &str, at: usize) -> bool {
-        let terminal = self.terminals.entry(terminal.to_string()).or_default();
+        let terminal = match self.terminals.get_mut(terminal) {
+            Some(known) => known,
+            None => self.terminals.entry(terminal.to_owned()).or_default(),
+        };
         if at > terminal.upto {
             terminal.parser = Parser::default();
         }
         let skip = terminal.upto.saturating_sub(at);
         terminal.upto = terminal.upto.max(at + chunk.len());
+        let Some(bytes) = chunk.as_bytes().get(skip..) else {
+            return false;
+        };
+        // Only ESC ] can start an OSC. Plain text and CSI redraws can skip the
+        // parser, but a trailing ESC may belong to the next chunk's title.
+        if matches!(terminal.parser.state, State::Text)
+            && (!bytes.contains(&b']') || !bytes.contains(&0x1b))
+        {
+            if bytes.last() == Some(&0x1b) {
+                terminal.parser.state = State::Escape;
+            }
+            return false;
+        }
+        Self::parse(terminal, bytes)
+    }
+
+    fn parse(terminal: &mut Terminal, bytes: &[u8]) -> bool {
         let mut changed = false;
-        for byte in chunk.bytes().skip(skip) {
+        for &byte in bytes {
             if let Some(thread) = terminal.parser.push(byte)
                 && terminal.threads.len() < THREAD_LIMIT
             {
@@ -192,6 +212,22 @@ mod tests {
 
     fn title(thread: &str) -> String {
         format!("\x1b]2;{thread} | codex | project\x07")
+    }
+
+    #[test]
+    fn redraws_preserve_title_boundaries_and_ignore_replayed_bytes() {
+        let mut binding = Binding::default();
+        let lines = "\x1b[32mgreen\x1b[0m\r\n".repeat(512);
+        let prefix = format!("{lines}\x1b");
+        assert!(!binding.output("one", &prefix, 0));
+        assert!(!binding.output("one", &lines, 0));
+        assert!(!binding.output("one", "]2;", prefix.len()));
+        assert!(binding.output("one", &format!("{FIRST}\x07"), prefix.len() + 3));
+        assert_eq!(binding.resolve(&meta(FIRST)).unwrap(), "one");
+        // A discontinuity discards an unfinished sequence.
+        binding.observe("two", &prefix);
+        assert!(!binding.output("two", &format!("]2;{SECOND}\x07"), prefix.len() + 1));
+        assert!(binding.resolve(&meta(SECOND)).is_err());
     }
 
     fn meta(thread: &str) -> Value {

@@ -109,6 +109,28 @@ pub fn directory_changes(paths: Vec<String>) -> HashMap<String, Answer> {
     answers
 }
 
+/// A folder colour only needs the first path component. Let Git collapse new
+/// trees before sending them over a local pipe, WSL or SSH.
+fn untracked_rows(dir: &Path) -> Option<String> {
+    let listing = cmd::try_run(
+        dir,
+        &[
+            "ls-files",
+            "--others",
+            "--exclude-standard",
+            "--directory",
+            "--no-empty-directory",
+            "-z",
+        ],
+    )?;
+    // Inside a wholly untracked directory Git can collapse the requested
+    // directory itself. Its children still need individual rows.
+    if listing == "./\0" {
+        return cmd::try_run(dir, &["ls-files", "--others", "--exclude-standard", "-z"]);
+    }
+    Some(listing)
+}
+
 /// Reads one directory: what became of each name directly inside it, and which
 /// of those names git was told to ignore.
 ///
@@ -122,7 +144,7 @@ pub fn directory_changes(paths: Vec<String>) -> HashMap<String, Answer> {
 ///
 /// A failed initial query leaves the directory for the parent pass in [`above`].
 fn read_inside(dir: &Path) -> Option<Answer> {
-    let untracked = cmd::try_run(dir, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+    let untracked = untracked_rows(dir)?;
 
     let mut changed = HashMap::new();
     if let Some(listing) = cmd::diff_head(dir, &["--name-status", "-z", "--relative", "--"]) {

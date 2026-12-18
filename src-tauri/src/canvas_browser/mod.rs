@@ -43,7 +43,7 @@ pub fn canvas_browser_open<R: Runtime>(
         .iter()
         .find(|session| session.id == id)
         .ok_or("The terminal has ended")?;
-    let current = canvas(&app, running)?;
+    let current = canvas(&app, running);
     let mut access = scope::Access::default();
     access.update(&current, &running.cwd, true);
     if !valid_token(&token) {
@@ -137,29 +137,8 @@ fn session<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<Running, String> 
         .ok_or("The terminal has ended".into())
 }
 
-fn canvas<R: Runtime>(app: &AppHandle<R>, running: &Running) -> Result<Canvas, String> {
-    let meta = running
-        .meta
-        .as_deref()
-        .and_then(|meta| serde_json::from_str::<Value>(meta).ok());
-    let id = meta
-        .as_ref()
-        .and_then(|meta| meta["canvas"].as_str())
-        .filter(|id| !id.is_empty())
-        .unwrap_or(&running.id);
-    crate::persistent::services(app)
-        .door
-        .canvases()
-        .into_iter()
-        .find(|canvas| canvas.id == id)
-        .map(Ok)
-        .unwrap_or_else(|| {
-            Ok(Canvas {
-                id: id.into(),
-                revision: 0,
-                panes: vec![],
-            })
-        })
+fn canvas<R: Runtime>(app: &AppHandle<R>, running: &Running) -> Canvas {
+    crate::persistent::services(app).door.canvas_for(running)
 }
 
 #[derive(Deserialize)]
@@ -186,7 +165,12 @@ fn invoke<R: Runtime>(app: &AppHandle<R>, grant: &mut Grant, call: Call) -> Resu
         return Ok(Value::Null);
     }
     let running = session(app, id)?;
-    let current = canvas(app, &running)?;
+    let current = canvas(app, &running);
+    if call.command == "canvas_read"
+        && call.args["known"][&current.id].as_u64() == Some(current.revision)
+    {
+        return Ok(json!([]));
+    }
     grant.access.update(&current, &running.cwd, true);
     let args = call.args;
     match call.command.as_str() {
@@ -237,7 +221,7 @@ fn invoke<R: Runtime>(app: &AppHandle<R>, grant: &mut Grant, call: Call) -> Resu
             let window = app.clone();
             let readable = move |file: &Path| {
                 session(&window, &owner)
-                    .and_then(|running| canvas(&window, &running))
+                    .map(|running| canvas(&window, &running))
                     .is_ok_and(|current| {
                         scope::direct(&current, &entry)
                             && scope::direct(&current, &file.to_string_lossy())
@@ -261,7 +245,10 @@ fn invoke<R: Runtime>(app: &AppHandle<R>, grant: &mut Grant, call: Call) -> Resu
                 return Err("This file is not part of this canvas".into());
             }
             match call.command.as_str() {
-                "read_file_head" => encode(crate::fs_browse::read_file_head(path)?),
+                "read_file_head" => encode(crate::fs_browse::read_head(
+                    path,
+                    args["withStamp"] == true,
+                )?),
                 "read_file_data" => encode(crate::fs_browse::read_file_data(path)?),
                 "stat_file" => encode(crate::fs_browse::stat_file(path)?),
                 "file_diff" => encode(crate::git::patch::file_diff(
@@ -581,7 +568,7 @@ fn media<R: Runtime>(
     let result: Result<_, String> = (|| {
         let mut grant = grant.lock().map_err(|e| e.to_string())?;
         let running = session(app, &grant.id)?;
-        let current = canvas(app, &running)?;
+        let current = canvas(app, &running);
         grant.access.update(&current, &running.cwd, true);
         if !grant.access.readable(&current, &path) {
             return Err("This file is not part of this canvas".into());

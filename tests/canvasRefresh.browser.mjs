@@ -3,6 +3,62 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { installCanvasNative } from "./fixtures/canvas-native.mjs";
 
+export async function verifyCanvasPolling(page, base = "http://127.0.0.1:18426") {
+  await installCanvasNative(page);
+  await page.addInitScript(() => {
+    if (window.top !== window) return;
+    window.canvasStates["terminal-one"].panes = [
+      { id: "note", kind: "file", path: "/tmp/note.txt" },
+      { id: "picture", kind: "file", path: "/tmp/logo.png" },
+    ];
+  });
+  await page.goto(`${base}/tests/fixtures/pages.html?canvas&onlyterminals&grouped`);
+  const note = page.getByRole("textbox", { name: "note.txt", exact: true });
+  await note.waitFor();
+  await page.waitForFunction(() =>
+    window.pageCalls.some(
+      ({ cmd, args }) =>
+        cmd === "canvas_read" &&
+        args.known?.["terminal-one"] === 1 &&
+        args.known["terminal-two"] === 1,
+    ),
+  );
+  await page.waitForFunction(() =>
+    window.pageCalls.some(({ cmd, args }) => cmd === "stat_file" && args.path === "/tmp/logo.png"),
+  );
+  assert.equal(
+    await page.evaluate(
+      () =>
+        window.pageCalls.filter(
+          ({ cmd, args }) => cmd === "read_file_data" && args.path === "/tmp/logo.png",
+        ).length,
+    ),
+    1,
+    "Opening an unchanged image should transfer its bytes once",
+  );
+  await page.evaluate(() => {
+    window.pageWriteRefused = true;
+  });
+  await note.fill("unsaved draft");
+  await page.evaluate(() => {
+    const canvas = window.canvasStates["terminal-one"];
+    canvas.revision++;
+    canvas.panes = [{ id: "replacement", kind: "code", text: "new content" }];
+  });
+  await page.locator(".canvas-error").waitFor();
+  assert.equal(await note.innerText(), "unsaved draft");
+  await page.evaluate(() => {
+    window.pageWriteRefused = false;
+  });
+  await page.locator('[data-canvas-pane="replacement"]').waitFor();
+  assert.equal(await page.evaluate(() => window.pageFileText), "unsaved draft");
+  await page.waitForFunction(() =>
+    window.pageCalls.some(
+      ({ cmd, args }) => cmd === "canvas_read" && args.known?.["terminal-one"] === 2,
+    ),
+  );
+}
+
 export async function verifyHtmlReload(page, base = "http://127.0.0.1:18426") {
   let version = 1;
   const server = createServer(async (request, response) => {

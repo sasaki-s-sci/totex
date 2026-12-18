@@ -82,30 +82,54 @@ pub fn try_run(dir: &Path, args: &[&str]) -> Option<String> {
     run(dir, args).ok()
 }
 
-/// Check collapsed directory names in one trip through the remote shell.
+/// Check collapsed directory names in one Git process.
 /// NUL framing preserves whitespace, quotes and newlines in either direction.
-pub(super) fn remote_ignored(dir: &Path, names: &[&str]) -> Option<String> {
+pub(super) fn check_ignored(dir: &Path, names: &[&str]) -> Option<String> {
     let host = Host::of(dir);
-    let reach = host.reach()?;
     let mut input = names.join("\0");
     input.push('\0');
-    let output = crate::remote::exec_input(
-        &reach,
-        None,
-        &ENVIRONMENT,
-        &[
-            "git",
-            "-C",
-            &host.native(dir),
-            "check-ignore",
-            "--stdin",
-            "-z",
-        ],
-        input.as_bytes(),
-    )
-    .ok()?;
+    let here = host.native(dir);
+    let args = ["-C", &here, "check-ignore", "--stdin", "-z"];
+    let (code, stdout) = if let Some(reach) = host.reach() {
+        let mut argv = vec!["git"];
+        argv.extend(args);
+        let output =
+            crate::remote::exec_input(&reach, None, &ENVIRONMENT, &argv, input.as_bytes()).ok()?;
+        (output.code, output.stdout)
+    } else {
+        let output = local_input(&args, input.as_bytes())?;
+        (output.status.code()?, output.stdout)
+    };
     // Exit 1 means no name matched. Other failures fall back to single queries.
-    matches!(output.code, 0 | 1).then(|| output.text())
+    matches!(code, 0 | 1).then(|| String::from_utf8_lossy(&stdout).into_owned())
+}
+
+fn local_input(args: &[&str], input: &[u8]) -> Option<std::process::Output> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let mut git = Command::new("git");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        git.creation_flags(0x0800_0000);
+    }
+    let mut child = git
+        .args(args)
+        .envs(ENVIRONMENT)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut stdin = child.stdin.take()?;
+    // Git can fill stdout before it has read all names from stdin.
+    std::thread::scope(|scope| {
+        let writer = scope.spawn(move || stdin.write_all(input));
+        let output = child.wait_with_output();
+        writer.join().ok()?.ok()?;
+        output.ok()
+    })
 }
 
 /// Diff against HEAD, or the empty tree before the first commit.

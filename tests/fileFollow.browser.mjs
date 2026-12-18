@@ -110,6 +110,7 @@ export async function verifyFileFollow(page, base = "http://127.0.0.1:18422") {
             name: "note.txt",
             text: file.text,
             size: file.text.length,
+            modifiedMs: args.withStamp ? file.time : null,
             truncated: false,
           };
         }
@@ -149,6 +150,7 @@ export async function verifyFileFollow(page, base = "http://127.0.0.1:18422") {
   await note.waitFor();
   const text = () => note.evaluate((element) => element.textContent);
   await page.waitForFunction(() => window.calls.includes("stat_file"));
+  assert.equal(await page.evaluate(() => window.fileReads), 1, "An unchanged file is read once");
 
   // 1. Followed: a change made elsewhere is taken up.
   await page.evaluate(() => window.changeFile("alpha\nbeta\ngamma\ndelta\n"));

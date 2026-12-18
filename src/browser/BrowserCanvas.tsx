@@ -19,8 +19,7 @@ function BrowserCanvas({ session }: { session: Session }) {
     <main className="terminal-canvases" aria-label={session.branch || session.cwd}>
       <SessionCanvas
         terminalId={session.id}
-        id={id}
-        cwd={session.cwd}
+        tab={{ ...session, id }}
         shown
         panes={state.canvases[id]?.panes ?? []}
         tree={state.layouts[id]}

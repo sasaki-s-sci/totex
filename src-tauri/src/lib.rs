@@ -74,8 +74,8 @@ fn read_directory(path: String, show_hidden: bool) -> Result<Listing, String> {
 
 /// Reads only enough of a file to draw its preview card on the canvas.
 #[tauri::command]
-async fn read_file_head(path: String) -> Result<FileHead, String> {
-    fs_browse::blocking(move || fs_browse::read_file_head(&path)).await
+async fn read_file_head(path: String, with_stamp: Option<bool>) -> Result<FileHead, String> {
+    fs_browse::blocking(move || fs_browse::read_head(&path, with_stamp.unwrap_or(false))).await
 }
 
 /// How long a file is and when it was written, for a page that follows it.
@@ -87,9 +87,9 @@ async fn stat_file(path: String) -> Result<FileStamp, String> {
 /// Reads the whole of a file, for a card drawing a picture of it rather than
 /// reading it. Bounded, which answers with nothing at all for a file too large
 /// to draw.
-#[tauri::command(async)]
-fn read_file_data(path: String) -> Result<FileData, String> {
-    fs_browse::read_file_data(&path)
+#[tauri::command]
+async fn read_file_data(path: String) -> Result<FileData, String> {
+    fs_browse::blocking(move || fs_browse::read_file_data(&path)).await
 }
 
 /// Lets the WebView stream one selected local media file without copying it through IPC.

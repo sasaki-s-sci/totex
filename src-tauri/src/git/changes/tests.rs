@@ -80,9 +80,7 @@ fn a_folder_carries_what_is_underneath_it() {
     assert_eq!(changes(&repo).get("sub"), Some(&Change::Modified));
 }
 
-/// A folder git has never heard of is a folder that arrived whole: the
-/// files under it are listed one by one, and the row above them is green
-/// rather than a colour none of them is.
+/// A new folder needs one row at the top and separate rows when opened.
 #[test]
 fn a_new_folder_arrives_as_one_thing() {
     let temp = TempDir::new("changes-new");
@@ -91,11 +89,29 @@ fn a_new_folder_arrives_as_one_thing() {
     std::fs::create_dir_all(repo.join("fresh/deeper")).expect("create dir");
     std::fs::write(repo.join("fresh/one.txt"), "one").expect("write");
     std::fs::write(repo.join("fresh/deeper/two.txt"), "two").expect("write");
+    std::fs::create_dir_all(repo.join("empty/nested")).unwrap();
+    std::fs::create_dir(repo.join("logs")).unwrap();
+    std::fs::write(repo.join("logs/ignored.log"), "").unwrap();
+    std::fs::write(repo.join(".git/info/exclude"), "*.log\n").unwrap();
 
-    assert_eq!(changes(&repo).get("fresh"), Some(&Change::Added));
+    assert_eq!(untracked_rows(&repo).unwrap(), "fresh/\0");
     assert_eq!(
-        changes(&repo.join("fresh")).get("deeper"),
-        Some(&Change::Added)
+        changes(&repo),
+        HashMap::from([("fresh".into(), Change::Added)])
+    );
+    assert_eq!(changes(temp.path()).get("repo"), Some(&Change::Added));
+    assert_eq!(
+        crate::git::workspace::status::read_status(&repo)
+            .unwrap()
+            .added,
+        2
+    );
+    assert_eq!(
+        changes(&repo.join("fresh")),
+        HashMap::from([
+            ("deeper".into(), Change::Added),
+            ("one.txt".into(), Change::Added)
+        ])
     );
 }
 
@@ -131,6 +147,33 @@ fn a_row_on_the_ignore_list_is_named_as_one() {
         // And nothing in one arrives: it is not a file git is watching.
         assert!(held.changed.is_empty());
     }
+}
+
+#[test]
+fn collapsed_folders_are_checked_together_without_losing_special_names() {
+    let temp = TempDir::new("changes-ignored-batch");
+    let repo = repository(&temp);
+    std::fs::write(repo.join(".gitignore"), "build*/\n*.log\n").unwrap();
+    let mut names = vec!["build output", "build-日本語"];
+    if cfg!(unix) {
+        names.push("build\nnext");
+    }
+    for name in names.iter().copied().chain(["logs"]) {
+        std::fs::create_dir(repo.join(name)).unwrap();
+        std::fs::write(repo.join(name).join("run.log"), "noise").unwrap();
+    }
+    let mut ignored = answer(&repo).ignored;
+    ignored.sort();
+    names.sort();
+    assert_eq!(ignored, names);
+    assert_eq!(
+        cmd::check_ignored(&repo, &["logs", "sub"]),
+        Some(String::new())
+    );
+    // Both streams exceed a pipe buffer. An interleaved read and write must finish.
+    let many = vec!["build output"; 12_000];
+    let result = cmd::check_ignored(&repo, &many).unwrap();
+    assert_eq!(result, "build output\0".repeat(many.len()));
 }
 
 #[test]

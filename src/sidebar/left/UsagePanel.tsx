@@ -2,7 +2,7 @@ import { Box, Stack, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 
 import { baseName } from "../../folder/format";
-import type { TerminalUsage } from "./useTerminalUsage";
+import { useTerminalUsage } from "./useTerminalUsage";
 
 const GIB = 2 ** 30;
 const MIB = 2 ** 20;
@@ -16,7 +16,8 @@ function formatMemory(bytes: number): string {
 }
 
 /** Every terminal's CPU and memory, with the total on top; sits at the foot of the left sidebar. */
-export function UsagePanel({ usage }: { usage: TerminalUsage[] }) {
+export function UsagePanel() {
+  const usage = useTerminalUsage();
   const { t } = useTranslation();
   const cpu = usage.reduce((sum, one) => sum + (one.cpu ?? 0), 0);
   const memory = usage.reduce((sum, one) => sum + one.memory, 0);

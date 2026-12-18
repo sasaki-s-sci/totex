@@ -1,6 +1,81 @@
 import assert from "node:assert/strict";
 import { installCanvasNative } from "./fixtures/canvas-native.mjs";
 
+export async function verifySidebarUpdates(page, base = "http://127.0.0.1:18422") {
+  await installCanvasNative(page);
+  await page.addInitScript(() => {
+    if (window.top !== window) return;
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.rowReads = 0;
+    window.sampleMiB = 1;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+      const value = await invoke(cmd, args);
+      if (cmd === "app_settings_read") value.value.terminalUsage = true;
+      if (cmd === "terminal_usage")
+        return [{ id: "terminal-one", cwd: "/tmp", cpu: 1, memory: window.sampleMiB * 2 ** 20 }];
+      if (cmd === "read_directory") {
+        const name = value.entries[0].name;
+        Object.defineProperty(value.entries[0], "name", {
+          get() {
+            window.rowReads++;
+            return name;
+          },
+        });
+      }
+      return value;
+    };
+  });
+  await page.goto(`${base}/tests/fixtures/pages.html?canvas&grouped&mixed&onlyterminals`);
+  await page.locator('[data-pick-row="/tmp/sub"]').waitFor();
+  const panel = page.locator('#folder-sidebar section[aria-label="Terminals"]');
+  await panel.getByText("tmp", { exact: true }).waitFor();
+  await page.waitForFunction(() => window.pageCalls.some(({ cmd }) => cmd === "directory_changes"));
+  const before = await page.evaluate(() => {
+    window.sampleMiB = 2;
+    return window.rowReads;
+  });
+  assert.ok(before > 0);
+  await page.getByRole("tab").nth(1).click();
+  await page.locator('[data-session-canvas="terminal-two"]:not([hidden])').waitFor();
+  await panel.getByText("1% · 2 MB", { exact: true }).first().waitFor();
+  assert.equal(
+    await page.evaluate(() => window.rowReads),
+    before,
+    "Switching tabs and updating terminal usage should not redraw explorer rows",
+  );
+
+  await page.getByRole("button", { name: "Collapse root folders", exact: true }).click();
+  await page.waitForFunction(
+    () =>
+      window.pageCalls.findLast(({ cmd }) => cmd === "watch_directories")?.args.paths.length === 0,
+  );
+  const reads = () =>
+    page.evaluate(
+      () =>
+        window.pageCalls.filter(({ cmd }) => ["read_directory", "directory_changes"].includes(cmd))
+          .length,
+    );
+  const closed = await reads();
+  await page.evaluate(() => {
+    window.pageEmit("fs:changed", ["/tmp"]);
+    window.dispatchEvent(new Event("focus"));
+  });
+  await page.waitForTimeout(300);
+  assert.equal(
+    await reads(),
+    closed,
+    "A hidden explorer should suspend its directory and Git reads",
+  );
+  await page.locator('[data-sidebar-reopen="left"] button').click();
+  await page.waitForFunction(
+    (before) =>
+      window.pageCalls.filter(({ cmd }) => ["read_directory", "directory_changes"].includes(cmd))
+        .length >=
+      before + 2,
+    closed,
+  );
+}
+
 function pdfData() {
   const stream = "BT /F1 24 Tf 30 150 Td (Sidebar resource) Tj ET\n";
   const objects = [

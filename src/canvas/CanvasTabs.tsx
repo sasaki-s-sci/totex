@@ -38,6 +38,10 @@ export function CanvasTabs({
 }) {
   const { t } = useTranslation();
   const sessions = tabs.terminals;
+  const numbers = useMemo(
+    () => new Map(sessions.map((session, index) => [session.id, index + 1])),
+    [sessions],
+  );
   const pages = usePageWorkspace();
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const [offered, setOffered] = useState<string | null>(null);
@@ -329,7 +333,7 @@ export function CanvasTabs({
       <div ref={strip} className="canvas-tabs" role="tablist" aria-label={t("canvas.tabs")}>
         {tabs.tabs.map((tab, index) => {
           const active = tab.id === tabs.current?.id;
-          const members = sessions.filter((session) => canvasOf(session) === tab.id);
+          const members = tabs.members.get(tab.id) ?? [];
           return (
             <div className="canvas-tab" key={tab.id} data-active={active || undefined}>
               <div className="canvas-tab-title">
@@ -372,7 +376,7 @@ export function CanvasTabs({
                 aria-label={t("canvas.terminals")}
               >
                 {members.map((session) => {
-                  const number = sessions.indexOf(session) + 1;
+                  const number = numbers.get(session.id);
                   return (
                     <button
                       key={session.id}

@@ -15,6 +15,7 @@ import { useSessions } from "../hooks/useSessions";
 import { useSpares } from "../hooks/useSpares";
 import { useWorkspaces } from "../hooks/useWorkspace";
 import { pasteMedia } from "../lib/clipboard";
+import type { FilePreviewView } from "../lib/filePreview";
 import type { Graphed } from "../lib/graphed";
 import { typing } from "../lib/keys";
 import { useEver } from "../lib/onDemand";
@@ -84,6 +85,13 @@ export function Window() {
     return tabs.openTab(session);
   });
   const drops = useDrops(canvasHost, files.openFiles);
+  // Tab changes and agent updates leave the explorer's rows alone.
+  const closeSidebar = useCallback(() => setLeftOpen(false), []);
+  const openFile = useCallback(
+    (path: string, folder: string, view?: FilePreviewView) =>
+      files.openFiles([path], null, folder, { view }),
+    [files.openFiles],
+  );
   useEffect(() => {
     const open = (event: Event) => {
       const request = (event as CustomEvent<FileRequest>).detail;
@@ -184,14 +192,14 @@ export function Window() {
       >
         <LeftSidebar
           open={leftOpen}
-          onClose={() => setLeftOpen(false)}
+          onClose={closeSidebar}
           initialPanes={folders.initial}
           onGraphedChange={folders.setRoots}
           onPanesChange={folders.keep}
           onBrowsingChange={folders.browse}
           settingsOpen={menus.settingsOpen}
           onToggleSettings={menus.toggleSettings}
-          onOpenFile={(path, folder, view) => files.openFiles([path], null, folder, { view })}
+          onOpenFile={openFile}
           drops={drops}
           destination={destination}
           graph={graph}
@@ -264,6 +272,7 @@ export function Window() {
             <Canvas
               state={canvas}
               tabs={tabs.tabs}
+              members={tabs.members}
               activeCanvas={current?.id ?? null}
               workspace={workspace ?? EMPTY_WORKSPACE}
               folders={graphed}

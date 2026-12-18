@@ -169,12 +169,14 @@ export async function installCanvasNative(page) {
             pluginUrl: "https://github.com/sasaki-s-sci/totex/tree/main/plugins/totex",
             environment: "Linux",
           };
-        if (cmd === "canvas_read")
+        if (cmd === "canvas_read") {
+          const canvases = args.id
+            ? [window.canvasStates[args.id]].filter(Boolean)
+            : Object.values(window.canvasStates);
           return structuredClone(
-            args.id
-              ? [window.canvasStates[args.id]].filter(Boolean)
-              : Object.values(window.canvasStates),
+            canvases.filter((canvas) => args.known?.[canvas.id] !== canvas.revision),
           );
+        }
         if (cmd === "canvas_write") {
           const session = running.get(args.id);
           const id = session ? (JSON.parse(session.meta ?? "{}").canvas ?? args.id) : args.id;
@@ -195,10 +197,7 @@ export async function installCanvasNative(page) {
           window.canvasStates[id] = next;
           return structuredClone(next);
         }
-        if (cmd === "canvas_open")
-          return structuredClone(
-            window.canvasStates[args.id] ?? { id: args.id, revision: 0, panes: [] },
-          );
+        if (cmd === "canvas_open") return null;
         if (cmd === "canvas_page_status") return { kind: "ready" };
         if (cmd === "canvas_close") {
           delete window.canvasStates[args.id];
@@ -303,6 +302,7 @@ export async function installCanvasNative(page) {
             name: args.path.split("/").at(-1),
             text,
             size: byteSize(text),
+            modifiedMs: args.withStamp ? (fileVersions.get(args.path) ?? 0) : null,
             truncated: false,
           };
         }
@@ -319,7 +319,13 @@ export async function installCanvasNative(page) {
           return [...new TextEncoder().encode(fileText(args.path))];
         }
         if (cmd === "read_file_data")
-          return { path: args.path, name: args.path.split("/").at(-1), size: 70, data: picture };
+          return {
+            path: args.path,
+            name: args.path.split("/").at(-1),
+            size: 70,
+            modifiedMs: 0,
+            data: picture,
+          };
         if (cmd === "write_file") {
           if (window.pageWriteRefused) throw new Error("Write refused");
           if (args.expected !== undefined && args.expected !== fileText(args.path))

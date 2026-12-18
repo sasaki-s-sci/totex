@@ -1,5 +1,5 @@
 import { Box, type BoxProps } from "@mui/material";
-import { type ReactNode, useRef } from "react";
+import { createContext, type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { HEADER_HEIGHT } from "../window/WindowControls";
 import { ResizeGrip, useResizeGrip } from "./useResizeGrip";
@@ -9,6 +9,8 @@ const SIZING = {
   right: { min: 260, initial: 420, storageKey: "totex.panel.width" },
 };
 const MIN_WIDTH = SIZING.left.min + SIZING.right.min;
+
+export const SidebarOpen = createContext(true);
 
 type Props = Omit<BoxProps, "children"> & {
   side: "left" | "right";
@@ -71,7 +73,7 @@ export function Sidebar({ side, open, band, children, sx, ...box }: Props) {
           {band}
         </Box>
       )}
-      {children}
+      <SidebarOpen.Provider value={open}>{children}</SidebarOpen.Provider>
     </Box>
   );
 }

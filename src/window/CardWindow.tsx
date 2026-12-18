@@ -179,14 +179,15 @@ export function CardWindow() {
               : create
                 ? await writeAnew(data.path, text)
                 : await writeFile(data.path, text, expected ?? data.text ?? "");
-          setData((held) => held && { ...held, text, size });
+          setData((held) => held && { ...held, text, size, modifiedMs: null });
           refreshChanges();
           return true;
         } catch {
           return false;
         }
       },
-      refreshFilePreview: (_requestId, read) => setData((held) => held && { ...held, ...read }),
+      refreshFilePreview: (_requestId, read) =>
+        setData((held) => held && { ...held, ...read, modifiedMs: null }),
       setFilePreviewView: (_requestId, view) => setData((held) => held && { ...held, view }),
     }),
     [data, here],

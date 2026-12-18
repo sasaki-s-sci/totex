@@ -46,20 +46,18 @@ export interface Listing {
   truncated: boolean;
 }
 
-export interface FileHead {
+export interface FileHead extends FileStamp {
   path: string;
   name: string;
   text: string | null;
-  size: number;
   truncated: boolean;
 }
 
-export interface FileData {
+export interface FileData extends FileStamp {
   path: string;
   name: string;
   /** Base64, or null when too large for a card to draw. */
   data: string | null;
-  size: number;
 }
 
 export const FS_CHANGED_EVENT = "fs:changed";
@@ -82,8 +80,8 @@ export function readDirectory(path: string, showHidden: boolean): Promise<Listin
   return invoke<Listing>("read_directory", { path, showHidden });
 }
 
-export function readFileHead(path: string): Promise<FileHead> {
-  return invoke<FileHead>("read_file_head", { path });
+export function readFileHead(path: string, withStamp = false): Promise<FileHead> {
+  return invoke<FileHead>("read_file_head", { path, withStamp });
 }
 
 export interface FileStamp {

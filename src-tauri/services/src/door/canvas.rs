@@ -1,6 +1,6 @@
 //! Evidence shared by a canvas's terminals and the window.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -118,20 +118,24 @@ pub(super) fn shared_id(session: &crate::session::Running) -> String {
 }
 
 impl Door {
-    pub fn open_canvas(&self, id: &str, cwd: &str) -> Result<Canvas, String> {
+    /// Register the tab's canonical folder. The initial canvas read supplies
+    /// all panes without a session lookup and a second copy for each tab.
+    pub fn open_canvas(&self, id: &str, cwd: &str) -> Result<(), String> {
         if id.is_empty() || id.len() > 8192 || cwd.is_empty() || cwd.contains('\0') {
             return Err("A canvas needs an ID and a folder".into());
         }
         let mut folders = lock(&self.canvas_folders);
-        if folders.get(id).is_some_and(|folder| folder != cwd) {
-            return Err("The canvas belongs to another folder".into());
+        if let Some(folder) = folders.get(id) {
+            if folder != cwd {
+                return Err("The canvas belongs to another folder".into());
+            }
+        } else {
+            let mut next = folders.clone();
+            next.insert(id.to_owned(), cwd.to_owned());
+            self.sessions.remember("mcp.folders", &next)?;
+            *folders = next;
         }
-        let mut next = folders.clone();
-        next.insert(id.to_owned(), cwd.to_owned());
-        self.sessions.remember("mcp.folders", &next)?;
-        *folders = next;
-        drop(folders);
-        Ok(self.canvas(id))
+        Ok(())
     }
 
     pub fn close_canvas(&self, id: &str) -> Result<(), String> {
@@ -150,15 +154,33 @@ impl Door {
         *folders = next;
         drop(folders);
         let mut canvases = lock(&self.canvases);
-        let mut next = canvases.clone();
-        next.remove(id);
-        self.sessions.remember("mcp.canvases", &next)?;
-        *canvases = next;
+        if canvases.contains_key(id) {
+            let next: HashMap<_, _> = canvases
+                .iter()
+                .filter(|(key, _)| key.as_str() != id)
+                .collect();
+            self.sessions.remember("mcp.canvases", &next)?;
+            canvases.remove(id);
+        }
         Ok(())
     }
 
     pub fn canvases(&self) -> Vec<Canvas> {
-        lock(&self.canvases).values().cloned().collect()
+        self.changed_canvases(&HashMap::new())
+    }
+
+    /// Filter before cloning. Each front can be at a different revision during handoff.
+    pub fn changed_canvases(&self, known: &HashMap<String, u64>) -> Vec<Canvas> {
+        lock(&self.canvases)
+            .values()
+            .filter(|canvas| known.get(&canvas.id) != Some(&canvas.revision))
+            .cloned()
+            .collect()
+    }
+
+    /// Browser requests have already authenticated the running session.
+    pub fn canvas_for(&self, session: &crate::session::Running) -> Canvas {
+        self.canvas_by_id(shared_id(session))
     }
 
     pub fn canvas(&self, id: &str) -> Canvas {
@@ -169,11 +191,15 @@ impl Door {
             .find(|session| session.id == id)
             .map(shared_id)
             .unwrap_or_else(|| id.to_owned());
+        self.canvas_by_id(id)
+    }
+
+    fn canvas_by_id(&self, id: String) -> Canvas {
         lock(&self.canvases)
             .get(&id)
             .cloned()
             .unwrap_or_else(|| Canvas {
-                id: id.to_string(),
+                id,
                 revision: 0,
                 panes: Vec::new(),
             })
@@ -236,10 +262,11 @@ impl Door {
             revision: current + 1,
             panes,
         };
-        let mut next = canvases.clone();
-        next.insert(canvas_id, canvas.clone());
+        // Persist borrowed panes first. A failed write must leave the previous revision intact.
+        let mut next: HashMap<_, _> = canvases.iter().collect();
+        next.insert(&canvas.id, &canvas);
         self.sessions.remember("mcp.canvases", &next)?;
-        *canvases = next;
+        canvases.insert(canvas_id, canvas.clone());
         Ok(canvas)
     }
 }

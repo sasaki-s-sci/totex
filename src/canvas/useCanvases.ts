@@ -32,6 +32,13 @@ export function useCanvases() {
     } catch {}
   }, [layouts]);
   const current = useRef(canvases);
+  // A read can be retried after a failed save. Acknowledge only revisions actually accepted.
+  const read = useCallback(() => {
+    const known = Object.fromEntries(
+      Object.values(current.current).map(({ id, revision }) => [id, revision]),
+    );
+    return invoke<TerminalCanvas[]>("canvas_read", { known });
+  }, []);
   const saves = useRef(new Map<string, () => Promise<boolean>>());
   const queue = useRef(Promise.resolve());
   const opened = useRef(new Map<string, Promise<void>>());
@@ -86,7 +93,7 @@ export function useCanvases() {
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
-        const all = await invoke<TerminalCanvas[]>("canvas_read");
+        const all = await read();
         if (!live) return;
         for (const next of all) await accept(next);
       } catch (failure) {
@@ -99,7 +106,7 @@ export function useCanvases() {
       live = false;
       clearTimeout(timer);
     };
-  }, [accept]);
+  }, [accept, read]);
 
   const change = useCallback(
     (
@@ -113,7 +120,7 @@ export function useCanvases() {
         .then(async () => {
           await opened.current.get(id);
           // A file can be opened before the first poll has restored the agent's canvas.
-          for (const next of await invoke<TerminalCanvas[]>("canvas_read")) await accept(next);
+          for (const next of await read()) await accept(next);
           const was = current.current[id] ?? { id, revision: 0, panes: [] };
           const panes = update(was.panes);
           const element = document.querySelector(`[data-session-canvas="${CSS.escape(id)}"]`);
@@ -156,7 +163,7 @@ export function useCanvases() {
       void operation.catch((failure) => setError(String(failure)));
       return operation;
     },
-    [accept],
+    [accept, read],
   );
   const registerSave = useCallback((key: string, save: () => Promise<boolean>) => {
     saves.current.set(key, save);
@@ -188,22 +195,17 @@ export function useCanvases() {
     },
     [saveSession],
   );
-  const open = useCallback(
-    (id: string, cwd: string) => {
-      const pending = opened.current.get(id);
-      if (pending) return pending;
-      const opening = invoke<TerminalCanvas>("canvas_open", { id, cwd })
-        .then(accept)
-        .catch((failure) => {
-          opened.current.delete(id);
-          setError(String(failure));
-          throw failure;
-        });
-      opened.current.set(id, opening);
-      return opening;
-    },
-    [accept],
-  );
+  const open = useCallback((id: string, cwd: string) => {
+    const pending = opened.current.get(id);
+    if (pending) return pending;
+    const opening = invoke<void>("canvas_open", { id, cwd }).catch((failure) => {
+      opened.current.delete(id);
+      setError(String(failure));
+      throw failure;
+    });
+    opened.current.set(id, opening);
+    return opening;
+  }, []);
   const close = useCallback(
     async (id: string) => {
       await opened.current.get(id);

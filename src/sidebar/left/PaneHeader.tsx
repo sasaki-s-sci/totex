@@ -1,7 +1,6 @@
 import { Box, Stack, Typography } from "@mui/material";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useDirectoryChanges } from "../../folder/changes";
 import { DROP_INTO } from "../../folder/dropInto";
 import { baseName, displayPath } from "../../folder/format";
 import { AddMark, CanvasButton, MarkButton, PaneFolderMark, UpMark } from "../../marks";
@@ -41,8 +40,7 @@ export function PaneHeader({
   onNavigate: (path: string) => void;
 }) {
   const { t } = useTranslation();
-  const { root } = usePaneRoot(path);
-  const answer = useDirectoryChanges(path);
+  const { root, answer } = usePaneRoot(path);
   const changes = Object.values(answer.changed);
   const change = changes.reduce<(typeof changes)[number] | undefined>(
     (held, next) => (held === undefined || held === next ? next : "modified"),

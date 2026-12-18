@@ -4,7 +4,9 @@
 
 use crate::pty;
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+#[cfg(any(target_os = "linux", windows, test))]
+use std::collections::HashSet;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, Runtime};
@@ -21,15 +23,8 @@ pub struct Usage {
     pub memory: u64,
 }
 
-/// One process as the table has it.
-#[derive(Clone, Copy)]
-struct Proc {
-    pid: u32,
-    parent: u32,
-    /// Total CPU time the process has used so far.
-    cpu: Duration,
-    memory: u64,
-}
+type Counters = (Duration, u64);
+type Totals = HashMap<u32, Counters>;
 
 /// A terminal's CPU time at the moment it was read.
 #[derive(Clone, Copy)]
@@ -47,7 +42,12 @@ pub struct UsageState {
 #[tauri::command(async)]
 pub fn terminal_usage<R: Runtime>(app: AppHandle<R>) -> Vec<Usage> {
     let sessions = pty::running(&app);
-    let procs = table();
+    let roots: Vec<_> = sessions.iter().filter_map(|session| session.pid).collect();
+    let totals = if roots.is_empty() {
+        Totals::new()
+    } else {
+        table(&roots)
+    };
     let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
     let now = Instant::now();
     let state = app.state::<UsageState>();
@@ -57,7 +57,7 @@ pub fn terminal_usage<R: Runtime>(app: AppHandle<R>) -> Vec<Usage> {
         .into_iter()
         .filter_map(|session| {
             let pid = session.pid?;
-            let (cpu, memory) = sum(&procs, pid);
+            let (cpu, memory) = totals.get(&pid).copied().unwrap_or_default();
             let reading = Reading { at: now, cpu };
             let share = last
                 .get(&session.id)
@@ -76,27 +76,43 @@ pub fn terminal_usage<R: Runtime>(app: AppHandle<R>) -> Vec<Usage> {
     usage
 }
 
-/// Totals over `root` and every process under it, found by walking parents.
-/// A process that has exited takes its time with it, so a total can go down;
-/// `share` treats that as no CPU rather than a negative one.
-fn sum(procs: &[Proc], root: u32) -> (Duration, u64) {
-    let mut members = HashSet::from([root]);
-    let mut grew = true;
-    while grew {
-        grew = false;
-        for proc in procs {
-            if !members.contains(&proc.pid) && members.contains(&proc.parent) {
-                members.insert(proc.pid);
-                grew = true;
+/// Index the snapshot once. Only terminal processes need the more expensive
+/// memory and timing reads, even when their parents appear later in the snapshot.
+#[cfg(any(target_os = "linux", windows, test))]
+fn totals(
+    roots: &[u32],
+    pairs: impl IntoIterator<Item = (u32, u32)>,
+    mut read: impl FnMut(u32) -> Option<Counters>,
+) -> Totals {
+    let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
+    for (pid, parent) in pairs {
+        children.entry(parent).or_default().push(pid);
+    }
+    let mut samples = HashMap::new();
+    let mut result = Totals::new();
+    for &root in roots {
+        let mut stack = vec![root];
+        let mut seen = HashSet::new();
+        let mut total = (Duration::ZERO, 0);
+        while let Some(pid) = stack.pop() {
+            // PID reuse can produce cycles in a snapshot.
+            if !seen.insert(pid) {
+                continue;
+            }
+            if let Some((cpu, memory)) = *samples.entry(pid).or_insert_with(|| read(pid)) {
+                total.0 += cpu;
+                total.1 += memory;
+            } else if pid != root {
+                // Preserve the old table's boundary at an inaccessible intermediate process.
+                continue;
+            }
+            if let Some(ids) = children.get(&pid) {
+                stack.extend(ids);
             }
         }
+        result.insert(root, total);
     }
-    procs
-        .iter()
-        .filter(|proc| members.contains(&proc.pid))
-        .fold((Duration::ZERO, 0), |(cpu, memory), proc| {
-            (cpu + proc.cpu, memory + proc.memory)
-        })
+    result
 }
 
 /// The percent of the whole machine's CPU used between two readings.
@@ -109,13 +125,13 @@ fn share(before: Reading, now: Reading, cores: usize) -> f64 {
     used / wall / cores as f64 * 100.0
 }
 
-/// Every process on this machine, read off `/proc`.
+/// Read parent IDs and CPU time together. Only open a status file for a terminal or child.
 #[cfg(target_os = "linux")]
-fn table() -> Vec<Proc> {
+fn table(roots: &[u32]) -> Totals {
     let Ok(entries) = std::fs::read_dir("/proc") else {
-        return vec![];
+        return Totals::new();
     };
-    entries
+    let processes: HashMap<_, _> = entries
         .flatten()
         .filter_map(|entry| {
             let pid: u32 = entry.file_name().to_str()?.parse().ok()?;
@@ -123,35 +139,32 @@ fn table() -> Vec<Proc> {
             // The command name sits in parentheses and may hold spaces, so the
             // fields are counted from its end.
             let (_, rest) = stat.rsplit_once(") ")?;
-            let fields: Vec<&str> = rest.split_whitespace().collect();
+            let mut fields = rest.split_whitespace();
             // From the state field on: parent is 1, utime 11 and stime 12.
-            let parent: u32 = fields.get(1)?.parse().ok()?;
-            let ticks: u64 =
-                fields.get(11)?.parse::<u64>().ok()? + fields.get(12)?.parse::<u64>().ok()?;
-            // shortcut: takes USER_HZ as 100, which every Linux build here uses; read sysconf if one does not.
-            let cpu = Duration::from_millis(ticks * 10);
-            let status = std::fs::read_to_string(entry.path().join("status")).ok()?;
-            let kib: u64 = status
-                .lines()
-                .find_map(|line| line.strip_prefix("VmRSS:"))?
-                .split_whitespace()
-                .next()?
-                .parse()
-                .ok()?;
-            Some(Proc {
-                pid,
-                parent,
-                cpu,
-                memory: kib * 1024,
-            })
+            let parent: u32 = fields.nth(1)?.parse().ok()?;
+            let ticks = fields.nth(9)?.parse::<u64>().ok()? + fields.next()?.parse::<u64>().ok()?;
+            // Linux builds supported here use 100 ticks per second.
+            Some((pid, (parent, Duration::from_millis(ticks * 10))))
         })
-        .collect()
+        .collect();
+    let pairs = processes.iter().map(|(&pid, &(parent, _))| (pid, parent));
+    totals(roots, pairs, |pid| {
+        let (_, cpu) = *processes.get(&pid)?;
+        let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+        let kib: u64 = status
+            .lines()
+            .find_map(|line| line.strip_prefix("VmRSS:"))?
+            .split_whitespace()
+            .next()?
+            .parse()
+            .ok()?;
+        Some((cpu, kib * 1024))
+    })
 }
 
-/// Every process on this machine, from a snapshot of the table and each one's
-/// times and working set. A process that cannot be opened is left out.
+/// The snapshot gives all parents without opening a handle to every process.
 #[cfg(windows)]
-fn table() -> Vec<Proc> {
+fn table(roots: &[u32]) -> Totals {
     use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
@@ -169,7 +182,7 @@ fn table() -> Vec<Proc> {
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if snapshot == INVALID_HANDLE_VALUE {
-            return vec![];
+            return Totals::new();
         }
         let mut entry: PROCESSENTRY32W = std::mem::zeroed();
         entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
@@ -180,100 +193,88 @@ fn table() -> Vec<Proc> {
         }
         CloseHandle(snapshot);
     }
-    pairs
-        .into_iter()
-        .filter_map(|(pid, parent)| {
-            // SAFETY: the handle is closed before the reading leaves this closure, and
-            // the counters are sized as the call requires.
-            unsafe {
-                let process = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, 0, pid);
-                if process.is_null() {
-                    return None;
-                }
-                let (mut created, mut exited, mut kernel, mut user) = (
-                    std::mem::zeroed::<FILETIME>(),
-                    std::mem::zeroed::<FILETIME>(),
-                    std::mem::zeroed::<FILETIME>(),
-                    std::mem::zeroed::<FILETIME>(),
-                );
-                let mut counters: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
-                counters.cb = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
-                let timed =
-                    GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user);
-                let sized = GetProcessMemoryInfo(process, &mut counters, counters.cb);
-                CloseHandle(process);
-                if timed == 0 {
-                    return None;
-                }
-                let hundreds_of_ns = |time: FILETIME| {
-                    (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime)
-                };
-                let cpu = Duration::from_nanos(
-                    hundreds_of_ns(kernel).saturating_add(hundreds_of_ns(user)) * 100,
-                );
-                let memory = if sized == 0 {
-                    0
-                } else {
-                    counters.WorkingSetSize as u64
-                };
-                Some(Proc {
-                    pid,
-                    parent,
-                    cpu,
-                    memory,
-                })
+    totals(roots, pairs, |pid| {
+        // SAFETY: the handle is closed before the reading leaves this closure, and
+        // the counters are sized as the call requires.
+        unsafe {
+            let process = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, 0, pid);
+            if process.is_null() {
+                return None;
             }
-        })
-        .collect()
+            let (mut created, mut exited, mut kernel, mut user) = (
+                std::mem::zeroed::<FILETIME>(),
+                std::mem::zeroed::<FILETIME>(),
+                std::mem::zeroed::<FILETIME>(),
+                std::mem::zeroed::<FILETIME>(),
+            );
+            let mut counters: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
+            counters.cb = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+            let timed = GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user);
+            let sized = GetProcessMemoryInfo(process, &mut counters, counters.cb);
+            CloseHandle(process);
+            if timed == 0 {
+                return None;
+            }
+            let hundreds_of_ns = |time: FILETIME| {
+                (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime)
+            };
+            let cpu = Duration::from_nanos(
+                hundreds_of_ns(kernel).saturating_add(hundreds_of_ns(user)) * 100,
+            );
+            let memory = if sized == 0 {
+                0
+            } else {
+                counters.WorkingSetSize as u64
+            };
+            Some((cpu, memory))
+        }
+    })
 }
 
 #[cfg(not(any(target_os = "linux", windows)))]
-fn table() -> Vec<Proc> {
-    vec![]
+fn table(_roots: &[u32]) -> Totals {
+    Totals::new()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn proc(pid: u32, parent: u32, cpu_ms: u64, memory: u64) -> Proc {
-        Proc {
-            pid,
-            parent,
-            cpu: Duration::from_millis(cpu_ms),
-            memory,
-        }
+    #[test]
+    fn only_samples_terminal_trees_even_when_children_come_first() {
+        let pairs = [(12, 11), (11, 10), (10, 1), (20, 1), (21, 20)];
+        let mut sampled = Vec::new();
+        let result = totals(&[10, 11], pairs, |pid| {
+            sampled.push(pid);
+            Some(match pid {
+                10 => (Duration::from_millis(500), 100),
+                11 => (Duration::from_millis(200), 20),
+                12 => (Duration::from_millis(300), 3),
+                _ => panic!("unrelated process"),
+            })
+        });
+        assert_eq!(sampled, [10, 11, 12]);
+        assert_eq!(result[&10], (Duration::from_millis(1000), 123));
+        assert_eq!(result[&11], (Duration::from_millis(500), 23));
     }
 
     #[test]
-    fn sums_a_terminal_and_only_what_runs_under_it() {
-        let procs = [
-            proc(10, 1, 500, 100),
-            proc(11, 10, 200, 20),
-            proc(12, 11, 300, 3),
-            proc(20, 1, 900, 900),
-            proc(21, 20, 0, 0),
-        ];
-        assert_eq!(sum(&procs, 10), (Duration::from_millis(1000), 123));
-    }
-
-    #[test]
-    fn finds_children_listed_before_their_parent() {
-        let procs = [
-            proc(12, 11, 300, 3),
-            proc(11, 10, 200, 20),
-            proc(10, 1, 500, 100),
-        ];
-        assert_eq!(sum(&procs, 10), (Duration::from_millis(1000), 123));
+    fn missing_processes_and_cycles_do_not_double_count() {
+        let pairs = [(11, 10), (12, 11), (13, 12), (14, 13), (11, 12)];
+        let result = totals(&[10, 13, 20], pairs, |pid| {
+            matches!(pid, 11 | 12 | 14).then_some((Duration::from_secs(1), 1))
+        });
+        assert_eq!(result[&10], (Duration::from_secs(2), 2));
+        assert_eq!(result[&13], (Duration::from_secs(1), 1));
+        assert_eq!(result[&20], Counters::default());
     }
 
     #[cfg(target_os = "linux")]
     #[test]
     fn reads_this_process_off_the_table() {
         let me = std::process::id();
-        let found = table().into_iter().find(|proc| proc.pid == me);
-        let found = found.expect("this process is in the table");
-        assert!(found.memory > 0);
+        let (_, memory) = table(&[me])[&me];
+        assert!(memory > 0);
     }
 
     #[test]

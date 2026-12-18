@@ -2,7 +2,7 @@
 // under it. Native drops copy; internal drags choose copy or move.
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { copyInto, moveInto } from "../folder/api";
 import { folderUnder } from "../folder/dropInto";
 import { type CanvasDrop, canvasDropTarget } from "../lib/canvasDrop";
@@ -219,13 +219,16 @@ export function useDrops(
     };
   }, [openFiles, take]);
 
-  return {
-    into,
-    refused,
-    mark,
-    take,
-    preview,
-    uploadFailed,
-    clearUploadFailure: () => setUploadFailed(false),
-  };
+  return useMemo(
+    () => ({
+      into,
+      refused,
+      mark,
+      take,
+      preview,
+      uploadFailed,
+      clearUploadFailure: () => setUploadFailed(false),
+    }),
+    [into, refused, mark, take, preview, uploadFailed],
+  );
 }

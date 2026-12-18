@@ -43,7 +43,14 @@ pub fn read_directory(raw_path: &str, show_hidden: bool) -> Result<Listing, Stri
 /// Reads the top of `raw_path`, for a card on the canvas. A directory is a
 /// failure here rather than an empty file: the two are different things.
 pub fn read_file_head(raw_path: &str) -> Result<FileHead, String> {
+    read_head(raw_path, false)
+}
+
+pub fn read_head(raw_path: &str, with_stamp: bool) -> Result<FileHead, String> {
     let (host, path) = resolve(raw_path)?;
+    // A timestamp taken after reading could mask a concurrent edit. Only the
+    // opening read needs one. Subsequent reads already follow a stat.
+    let before = if with_stamp { host.stat(&path) } else { None };
     let (bytes, size) = host.read_head(&path, MAX_FILE_HEAD)?;
     let truncated = size > bytes.len() as u64;
 
@@ -52,6 +59,9 @@ pub fn read_file_head(raw_path: &str) -> Result<FileHead, String> {
         path: path.to_string_lossy().into_owned(),
         text: as_text(&bytes, truncated),
         size,
+        modified_ms: before
+            .filter(|stat| stat.size == size && bytes.len() as u64 == size.min(MAX_FILE_HEAD))
+            .and_then(|stat| stat.modified_ms),
         truncated,
     })
 }
@@ -102,6 +112,7 @@ pub fn read_file_data(raw_path: &str) -> Result<FileData, String> {
         path: path.to_string_lossy().into_owned(),
         data,
         size,
+        modified_ms: stat.modified_ms.filter(|_| stat.size == size),
     })
 }
 

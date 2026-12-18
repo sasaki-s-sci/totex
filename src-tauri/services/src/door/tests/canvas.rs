@@ -1,5 +1,30 @@
 use super::{held, post, session};
 use serde_json::json;
+use std::collections::HashMap;
+
+#[test]
+fn canvas_reads_only_return_unseen_revisions_for_each_reader() {
+    let held = held();
+    let door = &held.door;
+    for id in ["one", "two"] {
+        door.open_canvas(id, "/tmp").unwrap();
+        door.draw(id, vec![], Some(0)).unwrap();
+    }
+    let mut known = HashMap::from([("one".to_string(), 1)]);
+    let unseen = door.changed_canvases(&known);
+    assert_eq!(unseen.len(), 1);
+    assert_eq!(unseen[0].id, "two");
+    known.insert("two".into(), 1);
+    assert!(door.changed_canvases(&known).is_empty());
+    door.draw("one", vec![], Some(1)).unwrap();
+    for _ in 0..2 {
+        let changed = door.changed_canvases(&known);
+        assert_eq!(changed.len(), 1);
+        assert_eq!(changed[0].id, "one");
+        assert_eq!(changed[0].revision, 2);
+    }
+    assert_eq!(door.canvases().len(), 2);
+}
 
 #[test]
 fn canvas_members_share_revisions_and_outlive_their_terminals() {

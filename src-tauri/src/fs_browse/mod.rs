@@ -32,7 +32,7 @@ pub use operate::{
 };
 pub(crate) use path::resolve;
 pub use path::{describe_folders, home_dir, resolve_folder};
-pub use read::{read_directory, read_file_data, read_file_head, stat_file, write_file};
+pub use read::{read_directory, read_file_data, read_file_head, read_head, stat_file, write_file};
 pub use roots::list_roots;
 
 /// A remote read or watcher teardown can block. Keep it off both the window

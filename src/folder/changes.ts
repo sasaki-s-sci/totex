@@ -65,13 +65,14 @@ export function refreshChanges(path?: string) {
   schedule();
 }
 
-export function useDirectoryChanges(path: string): Answer {
+export function useDirectoryChanges(path: string, enabled = true): Answer {
   const [answer, setAnswer] = useState<Answer>(() => changesIn(path));
 
   useEffect(() => {
+    if (!enabled) return;
     setAnswer(changesIn(path));
     return watchChanges(path, () => setAnswer(changesIn(path)));
-  }, [path]);
+  }, [path, enabled]);
 
   return answer;
 }

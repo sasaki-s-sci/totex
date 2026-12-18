@@ -126,6 +126,12 @@ fn real_endpoint_scopes_files_commands_canvas_writes_and_media() {
     assert_eq!(status, 200);
     assert_eq!(value.as_array().unwrap().len(), 1);
     assert_eq!(value[0]["id"], "shared-canvas");
+    let known = json!({"known":{"shared-canvas":initial.revision}});
+    assert_eq!(api("canvas_read", known.clone()), (200, json!([])));
+    assert_eq!(
+        api("canvas_read", json!({"known":{"other":initial.revision}})),
+        (200, value)
+    );
     assert_eq!(api("session", json!({})).1["canvas"], "shared-canvas");
     assert_eq!(api("read_file_head", json!({"path":document})).0, 200);
     assert_eq!(api("read_file_data", json!({"path":image})).0, 200);
@@ -230,6 +236,7 @@ fn real_endpoint_scopes_files_commands_canvas_writes_and_media() {
         crate::pty::pty_close(handle.clone(), id.into()).unwrap();
     }
     assert_eq!(api("canvas_read", json!({})).0, 400);
+    assert_eq!(api("canvas_read", known).0, 400);
     drop(app);
     drop(link);
     drop(serving);

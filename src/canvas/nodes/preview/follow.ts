@@ -38,8 +38,13 @@ export function useFollow(
     let stopped = false;
     let busy = false;
     let again = false;
-    // Revalidate the opening read too: the file may have changed before watching began.
-    let stamp: FileStamp | null = null;
+    // Revalidate the opening read after mounting. With no reliable timestamp
+    // (including older snapshots) we still have to compare the contents.
+    const opening = known.current;
+    let stamp: FileStamp | null =
+      opening.size !== null && opening.modifiedMs != null
+        ? { size: opening.size, modifiedMs: opening.modifiedMs }
+        : null;
     const step = async () => {
       await wait.current();
       let now: FileStamp;

@@ -3,6 +3,22 @@ import { installCanvasNative } from "./fixtures/canvas-native.mjs";
 
 const host = (page, id) => page.locator(`#cli-sidebar [data-terminal="${id}"]`);
 
+export async function verifyTerminalRestore(page, base = "http://127.0.0.1:18422") {
+  await installCanvasNative(page);
+  await page.goto(
+    `${base}/tests/fixtures/pages.html?canvas&grouped&onlyterminals&restore-sessions`,
+  );
+  await page.waitForFunction(
+    () =>
+      new Set(window.pageCalls.filter(({ cmd }) => cmd === "pty_attach").map(({ args }) => args.id))
+        .size === 3,
+  );
+  assert.equal(
+    await page.evaluate(() => window.pageCalls.some(({ cmd }) => cmd === "pty_open")),
+    false,
+  );
+}
+
 const afterPaint = (page) =>
   page.evaluate(
     () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
@@ -113,6 +129,11 @@ export async function verifyTerminalRendering(page, base = "http://127.0.0.1:184
     await emit(page, "terminal-one", 1, "FIRST", "240;30;50");
     await emit(page, "terminal-two", 1, "SECOND", "30;210;50");
     await emit(page, "terminal-other", 1, "THIRD", "30;50;240");
+    assert.deepEqual(
+      await page.evaluate(() => window.renderIdentities.map(({ element }) => element.style.top)),
+      ["", "", ""],
+      "A fitted grid needs no position updates as the cursor moves",
+    );
     const baselines = {};
     for (const [number, id, color] of [
       [1, "terminal-one", 0],

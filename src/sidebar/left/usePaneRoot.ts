@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { type Listing, readDirectory } from "../../folder/api";
-import { refreshChanges } from "../../folder/changes";
+import { refreshChanges, useDirectoryChanges } from "../../folder/changes";
+import { SidebarOpen } from "../Sidebar";
 import { watchDirectory } from "./watch";
 
 // Keep the header and file rows across folder/git switches; always revalidate on mount.
@@ -50,10 +51,13 @@ function sameListing(a: Listing, b: Listing) {
 }
 
 export function usePaneRoot(path: string) {
+  const open = useContext(SidebarOpen);
+  const answer = useDirectoryChanges(path, open);
   const [reading, setReading] = useState(() => ({ path, root: cachedRoot(path) }));
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    if (!open) return;
     let stale = false;
     let request = 0;
     setReading({ path, root: cachedRoot(path) });
@@ -87,7 +91,7 @@ export function usePaneRoot(path: string) {
       stale = true;
       stop();
     };
-  }, [path]);
+  }, [path, open]);
 
-  return { root: reading.path === path ? reading.root : cachedRoot(path), failed };
+  return { root: reading.path === path ? reading.root : cachedRoot(path), failed, answer };
 }

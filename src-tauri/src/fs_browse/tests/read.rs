@@ -72,7 +72,11 @@ fn file_heads_return_text_without_reading_past_the_preview_limit() {
     let text = "a".repeat(MAX_FILE_HEAD as usize + 19);
     fs::write(&path, &text).unwrap();
 
-    let head = read_file_head(&path.to_string_lossy()).expect("file head");
+    let head = super::super::read::read_head(&path.to_string_lossy(), true).expect("file head");
+    assert_eq!(
+        head.modified_ms,
+        stat_file(&path.to_string_lossy()).unwrap().modified_ms
+    );
     assert_eq!(head.name, "notes.txt");
     assert_eq!(head.size, text.len() as u64);
     assert_eq!(
@@ -191,6 +195,10 @@ fn a_picture_is_answered_with_the_whole_of_its_bytes() {
 
     let read = read_file_data(&path.to_string_lossy()).expect("the file");
     assert_eq!(read.name, "dot.png");
+    assert_eq!(
+        read.modified_ms,
+        stat_file(&path.to_string_lossy()).unwrap().modified_ms
+    );
     assert_eq!(read.size, 8);
     assert_eq!(read.data.as_deref(), Some("iVBORw0KGgo="));
 

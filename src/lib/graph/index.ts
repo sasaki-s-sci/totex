@@ -25,6 +25,8 @@ export type FilePreviewNodeData = {
   /** A data URL of the whole file, or null when not a picture or too large to read. */
   picture: string | null;
   size: number | null;
+  /** Opening revision, when the file could be stamped before reading it. */
+  modifiedMs?: number | null;
   truncated: boolean;
   htmlRevision?: number;
   state: "loading" | "ready" | "failed";

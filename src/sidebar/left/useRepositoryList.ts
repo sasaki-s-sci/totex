@@ -1,5 +1,5 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   type FoundRepository,
   listRepositories,
@@ -7,6 +7,7 @@ import {
   type RepositoryFound,
   stopListing,
 } from "../../folder/api";
+import { SidebarOpen } from "../Sidebar";
 import { byName, withFound } from "./repoOrder";
 import { cachedRoot, readRoot } from "./usePaneRoot";
 import { watchDirectory } from "./watch";
@@ -70,6 +71,7 @@ function initialRows(root: string): FoundRepository[] {
  * beside them is not.
  */
 export function useRepositoryList(root: string, onListed?: (paths: string[]) => void) {
+  const open = useContext(SidebarOpen);
   const [rows, setRows] = useState(() => initialRows(root));
   const [listing, setListing] = useState(rows.length === 0);
   const [failed, setFailed] = useState(false);
@@ -102,6 +104,7 @@ export function useRepositoryList(root: string, onListed?: (paths: string[]) => 
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: walk is the request to list again; onListed is read when the list lands
   useEffect(() => {
+    if (!open) return;
     const token = draw();
     let stale = false;
     // A known checkout keeps its row and files while the walk confirms it.
@@ -167,11 +170,11 @@ export function useRepositoryList(root: string, onListed?: (paths: string[]) => 
       walking.delete(token);
       void stopListing(token).catch(() => undefined);
     };
-  }, [root, walk]);
+  }, [root, walk, open]);
 
   // The root's own contents only: a repository made or removed straight under it. Deeper changes
   // are the rows' to notice.
-  useEffect(() => watchDirectory(root, noticed), [root, noticed]);
+  useEffect(() => (open ? watchDirectory(root, noticed) : undefined), [root, noticed, open]);
 
   return { rows, listing, failed, truncated };
 }

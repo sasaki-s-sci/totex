@@ -48,10 +48,15 @@ function merge(one: SettingsPatch, two: SettingsPatch): SettingsPatch {
   };
 }
 function accept(next: SettingsDocument) {
-  document = next;
-  settings = settingsFrom(merge(next.value, pending));
+  // Focus reloads and acknowledgements of optimistic edits usually change no settings.
+  const value = settingsFrom(merge(next.value, pending));
+  const changed = JSON.stringify(value) !== JSON.stringify(settings);
+  const sameDocument = document?.path === next.path && document.text === next.text;
+  if (!changed && sameDocument && error === null) return;
+  if (changed || !sameDocument) document = next;
+  if (changed) settings = value;
   error = null;
-  cacheBootTheme();
+  if (changed) cacheBootTheme();
   changes.notify();
 }
 /** Only the pre-paint HTML reads this cache; the JSON document is authoritative. */

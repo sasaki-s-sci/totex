@@ -71,6 +71,8 @@ export function useSessions() {
           (session) => !known.has(session.id) && !shellEnded(session.id),
         );
         if (!found.length) return;
+        // The service already owns these shells. Attach without preparing a new command.
+        resumeShells(found);
         setPaged((current) => [...new Set([...current, ...found.map((session) => session.id)])]);
         setSessions((current) => [
           ...found.filter((session) => !current.some((held) => held.id === session.id)),

@@ -99,6 +99,8 @@ pub struct FileHead {
     pub text: Option<String>,
     /// The whole file's size, which is what says the card shows part of it.
     pub size: u64,
+    /// Sampled before opening a followed preview, when requested.
+    pub modified_ms: Option<u64>,
     /// Set when the file runs past what was read. See [`super::MAX_FILE_HEAD`].
     pub truncated: bool,
 }
@@ -131,4 +133,5 @@ pub struct FileData {
     /// How long the whole file is, which is what the card says it is showing —
     /// and, when there is no `data`, what it is saying instead.
     pub size: u64,
+    pub modified_ms: Option<u64>,
 }

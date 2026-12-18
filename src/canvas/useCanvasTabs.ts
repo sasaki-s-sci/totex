@@ -16,16 +16,29 @@ export function useCanvasTabs(
   const [selected, select] = useFrontState<string | null>("canvas.active", null);
   const tabs = useMemo(() => {
     const tabs = [...held];
+    const known = new Set(held.map((tab) => tab.id));
     for (const session of sessions.sessions) {
       const id = canvasOf(session);
-      if (!tabs.some((tab) => tab.id === id)) tabs.push({ ...session, id, terminal: session.id });
+      if (known.has(id)) continue;
+      known.add(id);
+      tabs.push({ ...session, id, terminal: session.id });
     }
     return tabs;
   }, [held, sessions.sessions]);
+  // Selection changes often. The membership and order within a tab change only with sessions.
+  const members = useMemo(() => {
+    const groups = new Map<string, Session[]>();
+    for (const session of sessions.sessions) {
+      const id = canvasOf(session);
+      const group = groups.get(id);
+      if (group) group.push(session);
+      else groups.set(id, [session]);
+    }
+    return groups;
+  }, [sessions.sessions]);
   const terminals = useMemo(
-    () =>
-      tabs.flatMap((tab) => sessions.sessions.filter((session) => canvasOf(session) === tab.id)),
-    [tabs, sessions.sessions],
+    () => tabs.flatMap((tab) => members.get(tab.id) ?? []),
+    [tabs, members],
   );
   const activeSession = sessions.sessions.find((session) => session.id === sessions.active);
   const current =
@@ -43,25 +56,26 @@ export function useCanvasTabs(
     if (!activeSession || !sessions.selected) return;
     const id = canvasOf(activeSession);
     select(id);
-    setTabs((before) =>
-      before.map((tab) => (tab.id === id ? { ...tab, terminal: activeSession.id } : tab)),
-    );
+    setTabs((before) => {
+      const tab = before.find((tab) => tab.id === id);
+      if (!tab || tab.terminal === activeSession.id) return before;
+      return before.map((one) => (one === tab ? { ...one, terminal: activeSession.id } : one));
+    });
   }, [activeSession, sessions.selected]);
   const pick = useCallback(
     (id: string, terminal?: string) => {
       const tab = latest.current.tabs.find((tab) => tab.id === id);
       if (!tab) return;
       select(id);
-      const members = sessions.sessions.filter((session) => canvasOf(session) === id);
-      const next =
-        members.find((session) => session.id === (terminal ?? tab.terminal)) ?? members[0];
+      const group = members.get(id) ?? [];
+      const next = group.find((session) => session.id === (terminal ?? tab.terminal)) ?? group[0];
       if (next) sessions.dock(next);
       else {
         sessions.hide();
         sessions.select(null);
       }
     },
-    [sessions.sessions, sessions.dock, sessions.hide, sessions.select],
+    [members, sessions.dock, sessions.hide, sessions.select],
   );
   const openTab = useCallback(
     (session: Session) => {
@@ -135,5 +149,16 @@ export function useCanvasTabs(
     },
     [canvas.saveSession, canvas.close, sessions.endMatching, pick],
   );
-  return { tabs, terminals, current, pick, open, openTab, addTerminal, close, endMatching };
+  return {
+    tabs,
+    members,
+    terminals,
+    current,
+    pick,
+    open,
+    openTab,
+    addTerminal,
+    close,
+    endMatching,
+  };
 }

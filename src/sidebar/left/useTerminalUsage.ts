@@ -12,11 +12,10 @@ export type TerminalUsage = {
 
 const EVERY_MS = 2000;
 
-/** The terminals' usage, read every few seconds while `enabled`; empty until the first reading lands. */
-export function useTerminalUsage(enabled: boolean): TerminalUsage[] {
+/** Only the mounted usage panel subscribes to these readings. */
+export function useTerminalUsage(): TerminalUsage[] {
   const [usage, setUsage] = useState<TerminalUsage[]>([]);
   useEffect(() => {
-    if (!enabled) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const read = async () => {
@@ -33,6 +32,6 @@ export function useTerminalUsage(enabled: boolean): TerminalUsage[] {
       live = false;
       clearTimeout(timer);
     };
-  }, [enabled]);
+  }, []);
   return usage;
 }
