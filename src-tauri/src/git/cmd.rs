@@ -82,6 +82,32 @@ pub fn try_run(dir: &Path, args: &[&str]) -> Option<String> {
     run(dir, args).ok()
 }
 
+/// Check collapsed directory names in one trip through the remote shell.
+/// NUL framing preserves whitespace, quotes and newlines in either direction.
+pub(super) fn remote_ignored(dir: &Path, names: &[&str]) -> Option<String> {
+    let host = Host::of(dir);
+    let reach = host.reach()?;
+    let mut input = names.join("\0");
+    input.push('\0');
+    let output = crate::remote::exec_input(
+        &reach,
+        None,
+        &ENVIRONMENT,
+        &[
+            "git",
+            "-C",
+            &host.native(dir),
+            "check-ignore",
+            "--stdin",
+            "-z",
+        ],
+        input.as_bytes(),
+    )
+    .ok()?;
+    // Exit 1 means no name matched. Other failures fall back to single queries.
+    matches!(output.code, 0 | 1).then(|| output.text())
+}
+
 /// Diff against HEAD, or the empty tree before the first commit.
 pub(super) fn diff_head(dir: &Path, args: &[&str]) -> Option<String> {
     let mut argv = vec!["diff", "HEAD"];

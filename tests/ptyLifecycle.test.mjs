@@ -4,11 +4,62 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { createServer } from "vite";
 
 const server = await createServer({ configFile: false, server: { watch: null } });
-const { startShell, endShell, shellEnded, shellExited, attachShell, resizeShell } =
+const { startShell, endShell, shellEnded, shellExited, attachShell, resizeShell, watchShell } =
   await server.ssrLoadModule("/src/lib/pty.ts");
 after(() => server.close());
 afterEach(() => clearMocks());
 globalThis.window ??= {};
+
+test("one listener delivers output only to live views of the matching session", async () => {
+  window.crypto = globalThis.crypto;
+  const active = new Map();
+  const calls = [];
+  mockIPC((command, args) => {
+    if (command === "plugin:event|listen") {
+      calls.push(args.event);
+      active.set(args.handler, args.event);
+      return args.handler;
+    }
+    assert.equal(command, "plugin:event|unlisten");
+    active.delete(args.eventId);
+  });
+  const seen = [];
+  const open = (id, name) =>
+    watchShell(id, {
+      say: (output) => seen.push([name, output.seq, output.data]),
+      ended: () => seen.push([name, "exit"]),
+    });
+  const emit = (event, payload) => {
+    for (const [handler, kind] of active) {
+      if (kind === event) window.__TAURI_INTERNALS__.runCallback(handler, { payload });
+    }
+  };
+  const first = open("a", "first");
+  const copy = open("a", "copy");
+  const other = open("b", "other");
+  await Promise.all([first.ready, copy.ready, other.ready]);
+  assert.deepEqual(calls, ["pty:data", "pty:exit"]);
+  emit("pty:data", { id: "a", seq: 7, data: "hello" });
+  first.stop();
+  emit("pty:data", { id: "a", seq: 12, data: "!" });
+  emit("pty:exit", "b");
+  assert.deepEqual(seen, [
+    ["first", 7, "hello"],
+    ["copy", 7, "hello"],
+    ["copy", 12, "!"],
+    ["other", "exit"],
+  ]);
+  copy.stop();
+  other.stop();
+  // A new subscription can start before cleanup of the previous one has completed.
+  const last = open("a", "last");
+  emit("pty:data", { id: "a", seq: 13, data: "?" });
+  await last.ready;
+  assert.deepEqual(seen.slice(4), [["last", 13, "?"]]);
+  last.stop();
+  await new Promise(setImmediate);
+  assert.equal(active.size, 0);
+});
 
 test("deleting while terminal startup is pending closes after opening and prevents a late view restarting it", async () => {
   const calls = [];

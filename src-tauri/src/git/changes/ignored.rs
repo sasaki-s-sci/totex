@@ -1,6 +1,7 @@
 //! The other thing git has to say about a name in a listing: whether it was
 //! told to leave it alone.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use super::super::cmd;
@@ -26,7 +27,8 @@ pub(super) fn read_ignored(dir: &Path) -> (Vec<String>, bool) {
         return (Vec::new(), inside_ignored(dir));
     };
 
-    let mut names = Vec::new();
+    let mut rows = Vec::new();
+    let mut folders = Vec::new();
     for path in listing.split('\0').filter(|path| !path.is_empty()) {
         // A folder arrives with a trailing slash, and the directory git was
         // asked from arrives as itself.
@@ -40,12 +42,32 @@ pub(super) fn read_ignored(dir: &Path) -> (Vec<String>, bool) {
         if name.contains('/') {
             continue;
         }
-        if path.ends_with('/') && cmd::try_run(dir, &["check-ignore", "-q", "--", name]).is_none() {
-            continue;
+        let folder = path.ends_with('/');
+        if folder {
+            folders.push(name);
         }
-        names.push(name.to_string());
+        rows.push((name, folder));
     }
 
+    let batch = if folders.len() > 1 {
+        cmd::remote_ignored(dir, &folders)
+    } else {
+        None
+    };
+    let ignored = batch
+        .as_ref()
+        .map(|list| list.split_terminator('\0').collect::<HashSet<_>>());
+    let names = rows
+        .into_iter()
+        .filter_map(|(name, folder)| {
+            let include = !folder
+                || match &ignored {
+                    Some(set) => set.contains(name),
+                    None => cmd::try_run(dir, &["check-ignore", "-q", "--", name]).is_some(),
+                };
+            include.then(|| name.to_string())
+        })
+        .collect();
     (names, false)
 }
 

@@ -300,6 +300,15 @@ where
     R: Send,
     F: Fn(T) -> R + Sync,
 {
+    parallel_map_limited(items, 16, worker)
+}
+
+fn parallel_map_limited<T, R, F>(items: Vec<T>, limit: usize, worker: F) -> Vec<R>
+where
+    T: Send,
+    R: Send,
+    F: Fn(T) -> R + Sync,
+{
     if items.len() <= 1 {
         return items.into_iter().map(worker).collect();
     }
@@ -307,7 +316,7 @@ where
     let threads = std::thread::available_parallelism()
         .map(|count| count.get())
         .unwrap_or(4)
-        .clamp(2, 16)
+        .clamp(2, limit)
         .min(items.len());
 
     let cursor = AtomicUsize::new(0);

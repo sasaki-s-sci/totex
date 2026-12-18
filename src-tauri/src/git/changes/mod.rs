@@ -16,15 +16,17 @@ pub mod revert;
 mod tests;
 
 use std::collections::HashMap;
-use std::collections::hash_map::Entry;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use above::read_above;
 use ignored::read_ignored;
 
-use super::cmd;
+use super::{cmd, parallel_map_limited};
+
+// Leave two of the eight reusable remote shells free for interactive operations.
+// Both stages of a refresh use this budget, never one pool per open folder.
+const READERS: usize = 6;
 
 /// What became of a file, as far as a row can show it.
 ///
@@ -41,6 +43,12 @@ pub enum Change {
     Modified,
     /// The commit has it and the worktree does not.
     Deleted,
+}
+
+impl Change {
+    fn merge(self, other: Self) -> Self {
+        if self == other { self } else { Self::Modified }
+    }
 }
 
 /// What git has to say about the rows of one directory.
@@ -74,13 +82,31 @@ pub struct Answer {
 /// mostly folders that are not repositories, and none of them is an error.
 #[tauri::command(async)]
 pub fn directory_changes(paths: Vec<String>) -> HashMap<String, Answer> {
-    super::parallel_map(paths, |path| {
-        let answer = read_answer(Path::new(&path))?;
-        Some((path, answer))
-    })
-    .into_iter()
-    .flatten()
-    .collect()
+    enum Reading {
+        Inside(Answer),
+        Above(Vec<PathBuf>),
+    }
+    let mut answers = HashMap::new();
+    let mut parents = Vec::new();
+    let readings = parallel_map_limited(paths, READERS, |path| {
+        let dir = Path::new(&path);
+        let reading = match read_inside(dir) {
+            Some(answer) => Reading::Inside(answer),
+            None => Reading::Above(above::checkouts_under(dir)),
+        };
+        (path, reading)
+    });
+    for (path, reading) in readings {
+        match reading {
+            Reading::Inside(answer) => {
+                answers.insert(path, answer);
+            }
+            Reading::Above(checkouts) if !checkouts.is_empty() => parents.push((path, checkouts)),
+            Reading::Above(_) => {}
+        }
+    }
+    above::fill(parents, &mut answers);
+    answers
 }
 
 /// Reads one directory: what became of each name directly inside it, and which
@@ -94,21 +120,9 @@ pub fn directory_changes(paths: Vec<String>) -> HashMap<String, Answer> {
 /// folders down is answered for by the one folder in this listing that leads to
 /// it.
 ///
-/// A directory outside every repository is answered for by the checkouts
-/// under it instead, so a row leading down to one that has moved wears its
-/// colour; see [`above`]. `None` is a directory with neither — one git would
-/// not answer for — which the column draws in the colour of everything else.
-fn read_answer(dir: &Path) -> Option<Answer> {
-    // Asked first because it is the question that fails when this is not a
-    // repository at all.
-    let Some(untracked) = cmd::try_run(dir, &["ls-files", "--others", "--exclude-standard", "-z"])
-    else {
-        return read_above(dir).map(|changed| Answer {
-            changed,
-            ignored: Vec::new(),
-            all_ignored: false,
-        });
-    };
+/// A failed initial query leaves the directory for the parent pass in [`above`].
+fn read_inside(dir: &Path) -> Option<Answer> {
+    let untracked = cmd::try_run(dir, &["ls-files", "--others", "--exclude-standard", "-z"])?;
 
     let mut changed = HashMap::new();
     if let Some(listing) = cmd::diff_head(dir, &["--name-status", "-z", "--relative", "--"]) {
@@ -148,28 +162,22 @@ fn read_answer(dir: &Path) -> Option<Answer> {
     })
 }
 
-/// soon as two of them disagree.
 /// Files the row that `path` is drawn by with what became of it.
 ///
 /// The path is relative to the directory being read, so its first segment is
 /// the name of a row in that listing: the file itself, or the folder that leads
 /// to it. A folder keeps what everything under it agrees on and turns amber as
+/// soon as two of them disagree.
 fn note(changes: &mut HashMap<String, Change>, path: &str, change: Change) {
     // git answers in forward slashes wherever it ran, including on Windows.
     let Some(name) = path.split('/').next().filter(|name| !name.is_empty()) else {
         return;
     };
 
-    match changes.entry(name.to_string()) {
-        Entry::Occupied(mut held) => {
-            if *held.get() != change {
-                held.insert(Change::Modified);
-            }
-        }
-        Entry::Vacant(slot) => {
-            slot.insert(change);
-        }
-    }
+    changes
+        .entry(name.to_string())
+        .and_modify(|held| *held = held.merge(change))
+        .or_insert(change);
 }
 
 /// Walks `git diff --name-status -z`: what became of a file, and the path or

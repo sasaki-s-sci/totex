@@ -31,7 +31,7 @@ export async function verifyFolderColours(page, base = "http://127.0.0.1:18422")
       { name, expected: palette[token], part },
     );
 
-  await page.evaluate(() => {
+  const reads = await page.evaluate(() => {
     window.fsChanges = {
       "/files": {
         changed: { "alpha.txt": "added", "beta.txt": "modified", "folder.dir": "modified" },
@@ -40,8 +40,11 @@ export async function verifyFolderColours(page, base = "http://127.0.0.1:18422")
       },
       "/files/folder.dir": { changed: { "child.txt": "modified" }, ignored: [], allIgnored: false },
     };
+    const before = window.fsCalls.length;
     window.fsEmit("fs:changed", ["/files"]);
+    return window.fsCalls.slice(before).filter(({ cmd }) => cmd === "read_directory").length;
   });
+  assert.equal(reads, 1, "The header and directory rows share one read per notification");
   assert.equal(await page.getByRole("button", { name: "Switch to git", exact: true }).count(), 1);
   await row("folder.dir").click();
   for (const next of ["git", "folder", null]) {

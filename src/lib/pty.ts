@@ -1,10 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import type { IWindowsPty } from "@xterm/xterm";
 
 import { reserveSessionIds, type Session, sessionMeta } from "./session";
-
-export const DATA_EVENT = "pty:data";
-export const EXIT_EVENT = "pty:exit";
 
 export type Said = {
   id: string;
@@ -15,6 +13,47 @@ export type Said = {
    */
   seq: number;
 };
+
+type ShellView = { say: (output: Said) => void; ended: () => void };
+
+// One native subscription per event per frontend. A session may have both a
+// terminal and a viewer, but other sessions never need to handle its output.
+function connect() {
+  const views = new Map<string, Set<ShellView>>();
+  const data = listen<Said>("pty:data", ({ payload }) => {
+    for (const view of views.get(payload.id) ?? []) view.say(payload);
+  });
+  const exit = listen<string>("pty:exit", ({ payload }) => {
+    for (const view of views.get(payload) ?? []) view.ended();
+  });
+  return {
+    views,
+    ready: Promise.all([data, exit]),
+    close() {
+      void Promise.allSettled([data.then((stop) => stop()), exit.then((stop) => stop())]);
+    },
+  };
+}
+
+let connection: ReturnType<typeof connect> | undefined;
+
+export function watchShell(id: string, view: ShellView) {
+  connection ??= connect();
+  const stream = connection;
+  const group = stream.views.get(id) ?? new Set<ShellView>();
+  stream.views.set(id, group);
+  group.add(view);
+  return {
+    ready: stream.ready,
+    stop() {
+      if (!group.delete(view) || group.size) return;
+      stream.views.delete(id);
+      if (stream.views.size) return;
+      connection = undefined;
+      stream.close();
+    },
+  };
+}
 
 export type Running = {
   id: string;

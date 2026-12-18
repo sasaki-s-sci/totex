@@ -13,6 +13,7 @@ const SETTLE_MS = 200;
 
 // A module rather than a context: a level hears about its own directory and nothing else.
 const open = new Map<string, Set<() => void>>();
+const requested = new Set<string>();
 
 // Kept by identity; see `settle`.
 const held = new Map<string, Answer>();
@@ -22,7 +23,6 @@ const NOTHING: Answer = { changed: {}, ignored: [], allIgnored: false };
 let pending: ReturnType<typeof setTimeout> | null = null;
 let clock: ReturnType<typeof setInterval> | null = null;
 let reading = false;
-let again = false;
 
 export function changesIn(path: string): Answer {
   return held.get(path) ?? NOTHING;
@@ -34,7 +34,7 @@ export function watchChanges(path: string, onChange: () => void): () => void {
   if (!bucket) {
     bucket = new Set();
     open.set(path, bucket);
-    schedule();
+    request(path);
   }
   bucket.add(onChange);
   start();
@@ -45,6 +45,7 @@ export function watchChanges(path: string, onChange: () => void): () => void {
     holding.delete(onChange);
     if (holding.size > 0) return;
     open.delete(path);
+    requested.delete(path);
     // A mode switch mounts the replacement rows in the same turn.
     queueMicrotask(() => {
       if (!open.has(path)) held.delete(path);
@@ -53,8 +54,14 @@ export function watchChanges(path: string, onChange: () => void): () => void {
   };
 }
 
-/** Which directory moved is not passed on: one write can colour a folder elsewhere. */
-export function refreshChanges() {
+/** Recheck a watched level promptly. The regular pass also catches changes below closed rows. */
+export function refreshChanges(path?: string) {
+  if (path !== undefined) {
+    if (open.has(path) && !document.hidden) request(path);
+    return;
+  }
+  // Explicit saves and reverts can affect several open levels at once.
+  for (const level of open.keys()) requested.add(level);
   schedule();
 }
 
@@ -72,22 +79,36 @@ export function useDirectoryChanges(path: string): Answer {
 function start() {
   if (clock || open.size === 0) return;
   clock = setInterval(() => {
-    if (document.visibilityState === "visible" && document.hasFocus()) read();
+    if (!reading && document.visibilityState === "visible" && document.hasFocus()) readAll();
   }, EVERY_MS);
   // Coming back to the window is worth a reading of its own.
-  window.addEventListener("focus", read);
+  window.addEventListener("focus", readAll);
 }
 
 function stop() {
   if (open.size > 0 || !clock) return;
   clearInterval(clock);
   clock = null;
-  window.removeEventListener("focus", read);
+  if (pending !== null) clearTimeout(pending);
+  pending = null;
+  window.removeEventListener("focus", readAll);
+}
+
+function readAll() {
+  for (const path of open.keys()) requested.add(path);
+  if (pending !== null) clearTimeout(pending);
+  pending = null;
+  read();
+}
+
+function request(path: string) {
+  requested.add(path);
+  schedule();
 }
 
 // Deferred: levels mount one after another in one render, and a burst of writes is one answer.
 function schedule() {
-  if (pending) clearTimeout(pending);
+  if (pending !== null) clearTimeout(pending);
   pending = setTimeout(() => {
     pending = null;
     read();
@@ -95,23 +116,18 @@ function schedule() {
 }
 
 function read() {
-  // One reading at a time.
-  if (open.size === 0) return;
-  if (reading) {
-    again = true;
-    return;
-  }
+  if (reading || requested.size === 0) return;
+  const paths = [...requested];
+  requested.clear();
   reading = true;
-  directoryChanges([...open.keys()])
+  directoryChanges(paths)
     .then(settle)
     // A directory that would not answer keeps what it last said.
     .catch(() => undefined)
     .finally(() => {
       reading = false;
-      if (again) {
-        again = false;
-        read();
-      }
+      // Requests made during the read keep their own debounce deadline.
+      if (pending === null) read();
     });
 }
 

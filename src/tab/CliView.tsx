@@ -1,5 +1,4 @@
 import { Alert, Box, Button, Menu, MenuItem } from "@mui/material";
-import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { FitAddon } from "@xterm/addon-fit";
 import { ImageAddon } from "@xterm/addon-image";
@@ -13,12 +12,11 @@ import { openFile } from "../lib/openFile";
 import { openPage } from "../lib/openPage";
 import {
   attachShell,
-  DATA_EVENT,
-  EXIT_EVENT,
   type Held,
   resizeShell,
   type Said,
   startShell,
+  watchShell,
   writeShell,
 } from "../lib/pty";
 import type { Session } from "../lib/session";
@@ -46,8 +44,9 @@ const PAD = { x: 8, y: 4 };
 // Reserved beside the text as the overview ruler's width, which is what the fit addon takes
 // off whether or not a bar is drawn; the slider is dressed inside it by canvas/styles/terminal.css.
 const SCROLLBAR = 7;
-// The longest a hidden terminal's output waits for the window to be idle.
-const UNSEEN_WAIT = 500;
+// Batch small background updates, but keep large streams moving.
+const UNSEEN_WAIT = 100;
+const UNSEEN_LIMIT = 64 * 1024;
 
 type Props = {
   session: Session;
@@ -446,26 +445,28 @@ export function CliView({
       return true;
     });
 
-    // Output for a terminal nobody is looking at waits for an idle moment, so the one being typed
-    // at is never parsing behind it.
+    // An idle callback can fire on every frame. Hidden terminals only need
+    // to parse periodically, on a large burst, or just before becoming visible.
     let unseen = "";
-    let idle: number | null = null;
+    let flushTimer: ReturnType<typeof setTimeout> | undefined;
     const catchUp = () => {
-      if (idle !== null) cancelIdleCallback(idle);
-      idle = null;
       if (!unseen) return;
+      clearTimeout(flushTimer);
+      flushTimer = undefined;
       terminal.write(unseen);
       unseen = "";
     };
     catchUpNow.current = catchUp;
     const draw = (data: string) => {
+      if (!data) return;
       if (showing.current) {
         catchUp();
         terminal.write(data);
         return;
       }
       unseen += data;
-      idle ??= requestIdleCallback(catchUp, { timeout: UNSEEN_WAIT });
+      if (unseen.length >= UNSEEN_LIMIT) catchUp();
+      else flushTimer ??= setTimeout(catchUp, UNSEEN_WAIT);
     };
 
     // Data heard before the backlog arrives is held and replayed after it.
@@ -476,11 +477,9 @@ export function CliView({
       else if (said.seq >= reached) draw(said.data);
     };
 
-    const incoming = listen<Said>(DATA_EVENT, (event) => {
-      if (event.payload.id === session.id) say(event.payload);
-    });
-    const finished = listen<string>(EXIT_EVENT, (event) => {
-      if (event.payload === session.id && live) ended.current();
+    const stream = watchShell(session.id, {
+      say,
+      ended: () => ended.current(),
     });
 
     // Written at the default size, a backlog would be pushed up as the terminal shrinks to fit.
@@ -499,7 +498,7 @@ export function CliView({
     void readyAfter(
       (async () => {
         // Listen first: registering is itself an IPC round trip, and the backlog only covers the gap in this order.
-        await Promise.all([incoming, finished]);
+        await stream.ready;
         if (!live) return;
 
         let held: Held | null;
@@ -563,7 +562,7 @@ export function CliView({
     return () => {
       live = false;
       clearTimeout(resizeTimer);
-      if (idle !== null) cancelIdleCallback(idle);
+      clearTimeout(flushTimer);
       catchUpNow.current = null;
       drawn.current = null;
       settle.current = null;
@@ -575,8 +574,7 @@ export function CliView({
       element.removeEventListener("compositionupdate", placeComposition);
       compositionRendered.dispose();
       stopDrop();
-      void incoming.then((stop) => stop());
-      void finished.then((stop) => stop());
+      stream.stop();
       // The shell is left running; closing the session is what ends it.
       clipboard.dispose();
       scrollSpace.dispose();

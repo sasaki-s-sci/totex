@@ -28,7 +28,10 @@ fn repository(temp: &TempDir) -> PathBuf {
 }
 
 fn answer(dir: &Path) -> Answer {
-    read_answer(dir).expect("an answer")
+    let path = dir.display().to_string();
+    directory_changes(vec![path.clone()])
+        .remove(&path)
+        .expect("an answer")
 }
 
 fn changes(dir: &Path) -> HashMap<String, Change> {
@@ -189,7 +192,7 @@ fn a_folder_above_a_repository_wears_what_it_comes_to() {
 fn a_folder_with_no_repository_under_it_has_no_answer() {
     let temp = TempDir::new("changes-none");
     std::fs::create_dir_all(temp.path().join("plain/deeper")).expect("create dir");
-    assert!(read_answer(temp.path()).is_none());
+    assert!(directory_changes(vec![temp.path().display().to_string()]).is_empty());
 }
 
 #[test]
@@ -376,4 +379,91 @@ fn reverting_a_link_to_a_checkout_restores_the_link_itself() {
         std::fs::read_to_string(checkout.join("top.txt")).unwrap(),
         "keep"
     );
+}
+
+#[test]
+fn overlapping_levels_share_the_checkout_colour_and_clear_together() {
+    let temp = TempDir::new("shared-checkout");
+    let group = temp.path().join("group");
+    std::fs::create_dir(&group).unwrap();
+    let repo = group.join("repo");
+    std::fs::rename(repository(&temp), &repo).unwrap();
+    let outer = temp.path().display().to_string();
+    let inner = group.display().to_string();
+    let checkout = repo.display().to_string();
+    let read = || directory_changes(vec![outer.clone(), inner.clone(), checkout.clone()]);
+
+    git(&repo, &["mv", "top.txt", "new.txt"]);
+    let changed = read();
+    assert_eq!(changed[&outer].changed["group"], Change::Modified);
+    assert_eq!(changed[&inner].changed["repo"], Change::Modified);
+    assert_eq!(changed[&checkout].changed["top.txt"], Change::Deleted);
+    assert_eq!(changed[&checkout].changed["new.txt"], Change::Added);
+    git(&repo, &["mv", "new.txt", "top.txt"]);
+    let clean = read();
+    assert_eq!(clean.len(), 3);
+    assert!(clean.values().all(|answer| answer.changed.is_empty()));
+}
+
+/// A local stand-in for the remote shell counts real starts. Isolate its
+/// environment in a child test process so other tests keep their own SSH.
+#[cfg(unix)]
+#[test]
+fn remote_folder_scans_reuse_shells() {
+    use std::os::unix::fs::PermissionsExt;
+
+    const ROOT: &str = "TOTEX_TEST_FOLDER_SCAN";
+    if let Ok(root) = std::env::var(ROOT) {
+        let dir = format!("ssh://fake{root}");
+        let paths = [format!("{dir}/a"), format!("{dir}/b"), format!("{dir}/a/0")];
+        let count = || std::fs::metadata(format!("{root}/opens")).unwrap().len();
+        for _ in 0..2 {
+            let answers = directory_changes(paths.to_vec());
+            assert_eq!(answers[&paths[0]].changed.len(), 7);
+            assert_eq!(answers[&paths[1]].changed.len(), 7);
+            assert_eq!(answers[&paths[2]].ignored, ["ignored\ntwo", "ignored one"]);
+            assert!(count() <= READERS as u64, "exceeded the shared scan budget");
+        }
+        return;
+    }
+
+    let temp = TempDir::new("scan-budget");
+    let root = temp.path();
+    let ssh = root.join("ssh");
+    std::fs::write(
+        &ssh,
+        r#"#!/bin/sh
+printf . >> "$TOTEX_TEST_FOLDER_SCAN/opens"
+for word; do :; done
+exec sh -c "$word"
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    for group in ["a", "b"] {
+        for i in 0..7 {
+            let repo = root.join(group).join(i.to_string());
+            std::fs::create_dir_all(&repo).unwrap();
+            git(&repo, &["init", "-q", "-b", "main"]);
+            std::fs::write(repo.join(".gitignore"), "ignored*/\n*.log\n").unwrap();
+        }
+    }
+    for name in ["ignored one", "ignored\ntwo", "logs"] {
+        let folder = root.join("a/0").join(name);
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("file.log"), "").unwrap();
+    }
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "git::changes::tests::remote_folder_scans_reuse_shells",
+        ])
+        .env(ROOT, root)
+        .env("TOTEX_SSH", ssh)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert!(root.join("opens").is_file());
 }

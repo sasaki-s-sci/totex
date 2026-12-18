@@ -5,11 +5,10 @@ import {
   listRepositories,
   REPOSITORY_FOUND_EVENT,
   type RepositoryFound,
-  readDirectory,
   stopListing,
 } from "../../folder/api";
 import { byName, withFound } from "./repoOrder";
-import { cachedRoot } from "./usePaneRoot";
+import { cachedRoot, readRoot } from "./usePaneRoot";
 import { watchDirectory } from "./watch";
 
 // One token per walk asked: an event is answered to the walk that found it. Drawn at random
@@ -34,7 +33,7 @@ function attach(): Promise<unknown> {
 
 /** The root's own directories, as one string: what a change under the root is measured against. */
 function shapeOf(root: string): Promise<string> {
-  return readDirectory(root, true).then((listing) =>
+  return readRoot(root).then((listing) =>
     listing.entries
       .filter((entry) => entry.isDir)
       .map((entry) => entry.name)

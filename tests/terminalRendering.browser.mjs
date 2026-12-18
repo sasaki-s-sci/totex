@@ -144,7 +144,27 @@ export async function verifyTerminalRendering(page, base = "http://127.0.0.1:184
     // The buffer must advance without rebuilding rows that cannot be seen.
     const hiddenRows = host(page, "terminal-one").locator(".xterm-rows");
     const previousText = await hiddenRows.textContent();
-    await emit(page, "terminal-one", 2, "UPDATED WHILE HIDDEN", "30;210;50");
+    const burst = await page.evaluate(async () => {
+      const term = window.pageTerminals.get("terminal-one");
+      const original = term.write;
+      const writes = [];
+      term.write = function (data, callback) {
+        if (data) writes.push(data);
+        return original.call(this, data, callback);
+      };
+      try {
+        let seq = 2;
+        for (const data of ["ONE", "TWO", "THREE"]) {
+          window.pageEmit("pty:data", { id: "terminal-one", seq: seq++, data });
+        }
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return writes;
+      } finally {
+        term.write = original;
+      }
+    });
+    assert.deepEqual(burst, ["ONETWOTHREE"], "Hidden output is batched in order");
+    await emit(page, "terminal-one", 5, "UPDATED WHILE HIDDEN", "30;210;50");
     await afterPaint(page);
     assert.equal(await hiddenRows.textContent(), previousText, "Hidden output skips DOM rendering");
     assert.equal(
@@ -164,9 +184,9 @@ export async function verifyTerminalRendering(page, base = "http://127.0.0.1:184
     );
 
     await page.evaluate(() =>
-      window.pageEmit("pty:data", { id: "terminal-one", seq: 3, data: "\x1b[?1049h" }),
+      window.pageEmit("pty:data", { id: "terminal-one", seq: 6, data: "\x1b[?1049h" }),
     );
-    await emit(page, "terminal-one", 4, "CODEX ALTERNATE", "30;210;50");
+    await emit(page, "terminal-one", 7, "CODEX ALTERNATE", "30;210;50");
     assert.equal(
       await page.evaluate(() => window.pageTerminals.get("terminal-one").buffer.active.type),
       "alternate",
@@ -182,7 +202,7 @@ export async function verifyTerminalRendering(page, base = "http://127.0.0.1:184
     );
 
     await page.evaluate(() =>
-      window.pageEmit("pty:data", { id: "terminal-one", seq: 5, data: "\x1b[?1049l" }),
+      window.pageEmit("pty:data", { id: "terminal-one", seq: 8, data: "\x1b[?1049l" }),
     );
     await page.waitForFunction(
       () => window.pageTerminals.get("terminal-one").buffer.active.type === "normal",

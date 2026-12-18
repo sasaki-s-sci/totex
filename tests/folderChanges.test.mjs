@@ -9,7 +9,67 @@ const { watchChanges, refreshChanges, changesIn } =
 after(() => server.close());
 afterEach(() => clearMocks());
 globalThis.window = new EventTarget();
+globalThis.document = { visibilityState: "visible", hidden: false, hasFocus: () => true };
 const settled = () => new Promise(setImmediate);
+
+test("a burst refreshes only the affected folders before the next full poll", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const calls = [];
+  mockIPC((_, { paths }) => {
+    calls.push(paths);
+    return {};
+  });
+  t.after(watchChanges("/a", () => {}));
+  t.after(watchChanges("/b", () => {}));
+  const close = watchChanges("/c", () => {});
+  t.mock.timers.tick(200);
+  await settled();
+  assert.deepEqual(calls, [["/a", "/b", "/c"]]);
+
+  refreshChanges("/a");
+  refreshChanges("/c");
+  refreshChanges("/a");
+  close();
+  t.mock.timers.tick(200);
+  await settled();
+  assert.deepEqual(calls[1], ["/a"]);
+
+  t.mock.timers.tick(5600);
+  await settled();
+  assert.deepEqual(calls[2], ["/a", "/b"], "Unwatched descendants still get checked");
+  refreshChanges("/b");
+  window.dispatchEvent(new Event("focus"));
+  t.mock.timers.tick(200);
+  await settled();
+  assert.deepEqual(calls[3].sort(), ["/a", "/b"]);
+  assert.equal(calls.length, 4, "Focus absorbs a pending partial refresh");
+});
+
+test("a hidden window catches up on focus without polling on writes", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const calls = [];
+  mockIPC((_, { paths }) => {
+    calls.push(paths);
+    return {};
+  });
+  t.after(watchChanges("/repo", () => {}));
+  t.mock.timers.tick(200);
+  await settled();
+  try {
+    document.hidden = true;
+    document.visibilityState = "hidden";
+    refreshChanges("/repo");
+    t.mock.timers.tick(12000);
+    await settled();
+    assert.equal(calls.length, 1);
+  } finally {
+    document.hidden = false;
+    document.visibilityState = "visible";
+  }
+  window.dispatchEvent(new Event("focus"));
+  await settled();
+  assert.equal(calls.length, 2);
+});
 
 test("changes and newly opened folders during a read get another reading", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
