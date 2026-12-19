@@ -42,6 +42,7 @@ export function useCanvases() {
   const saves = useRef(new Map<string, () => Promise<boolean>>());
   const queue = useRef(Promise.resolve());
   const opened = useRef(new Map<string, Promise<void>>());
+  const closedDuringPoll = useRef(new Set<string>());
   const [error, setError] = useState<string | null>(null);
   useEffect(
     () =>
@@ -60,8 +61,9 @@ export function useCanvases() {
       if ((await saves.current.get(`${next.id}/${pane.id}`)?.()) === false)
         throw new Error("Save the edited file before replacing this pane.");
     }
-    // Another read/write may have finished while a file was saving.
-    if ((current.current[next.id]?.revision ?? -1) >= next.revision) return;
+    // A write or close may have finished while a file was saving. The next poll
+    // will retry any outstanding revision against the new set of panes.
+    if (current.current[next.id] !== was) return;
     const beforeIds = was?.panes.map((pane) => pane.id) ?? [];
     const afterIds = next.panes.map((pane) => pane.id);
     const removed = beforeIds.some((id) => !afterIds.includes(id));
@@ -86,16 +88,23 @@ export function useCanvases() {
       else delete updated[next.id];
       return updated;
     });
-    setError(null);
   }, []);
   useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
+        closedDuringPoll.current.clear();
         const all = await read();
         if (!live) return;
-        for (const next of all) await accept(next);
+        // A blocked save belongs to one canvas. Still apply the other revisions.
+        const updates = all.filter((next) => !closedDuringPoll.current.has(next.id));
+        if (updates.length) {
+          const results = await Promise.allSettled(updates.map(accept));
+          const failure = results.find((result) => result.status === "rejected");
+          if (failure) throw failure.reason;
+          if (live) setError(null);
+        }
       } catch (failure) {
         if (live) setError(String(failure));
       }
@@ -120,7 +129,8 @@ export function useCanvases() {
         .then(async () => {
           await opened.current.get(id);
           // A file can be opened before the first poll has restored the agent's canvas.
-          for (const next of await read()) await accept(next);
+          const pending = (await read()).find((next) => next.id === id);
+          if (pending) await accept(pending);
           const was = current.current[id] ?? { id, revision: 0, panes: [] };
           const panes = update(was.panes);
           const element = document.querySelector(`[data-session-canvas="${CSS.escape(id)}"]`);
@@ -212,6 +222,7 @@ export function useCanvases() {
       if (!(await saveSession(id)))
         throw new Error("Save the edited files before closing this canvas.");
       await invoke("canvas_close", { id });
+      closedDuringPoll.current.add(id);
       opened.current.delete(id);
       const remaining = { ...current.current };
       delete remaining[id];

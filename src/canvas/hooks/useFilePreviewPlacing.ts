@@ -1,6 +1,6 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef } from "react";
-import { readFileData, readFileHead, statFile } from "../../folder/api";
+import { type FileHead, readFileData, readFileHead, statFile } from "../../folder/api";
 import { baseName } from "../../folder/format";
 import {
   documentView,
@@ -12,7 +12,7 @@ import {
   pictureType,
   SETTINGS_REQUEST_ID,
 } from "../../lib/filePreview";
-import type { FilePreviewFlowNode, FilePreviewNodeData } from "../../lib/graph";
+import type { FilePreviewFlowNode } from "../../lib/graph";
 import { readyAfter } from "../../shell/bridge";
 import { frontValue } from "../../shell/state";
 import { FILE_PREVIEW_SIZE, fileNodeId, fileSize } from "./filePreviewBox";
@@ -130,45 +130,43 @@ export function useFilePreviewPlacing(
   }, [requests, setNodes, standing]);
 }
 
+type Preview = FileHead & { picture: string | null };
+
 export function readFilePreview(
   path: string,
   view: FilePreviewView,
-): Promise<Partial<FilePreviewNodeData>> {
-  if (view === "text" || view === "plain") return readFile(path);
+  withStamp = true,
+): Promise<Preview> {
+  if (view === "text" || view === "plain" || view === "diff") return readFile(path, withStamp);
   if (view === "video" || view === "audio") return readMedia(path);
-  return view === "picture" || documentView(path) ? drawnFile(path) : readFile(path);
+  return view === "picture" || documentView(path) ? drawnFile(path) : readFile(path, withStamp);
 }
 
-async function readMedia(path: string): Promise<Partial<FilePreviewNodeData>> {
+async function readMedia(path: string): Promise<Preview> {
   const local = await invoke<string | null>("media_file", { path });
   if (!local) return drawnFile(path);
   const stamp = await statFile(path);
   return {
     path,
     name: baseName(path),
+    text: null,
+    truncated: false,
     size: stamp.size,
     modifiedMs: stamp.modifiedMs,
     picture: `${convertFileSrc(local)}?v=${stamp.modifiedMs ?? 0}-${stamp.size}`,
   };
 }
 
-async function readFile(path: string, withStamp = true): Promise<Partial<FilePreviewNodeData>> {
-  const head = await readFileHead(path, withStamp);
-  return {
-    path: head.path,
-    name: head.name,
-    text: head.text,
-    size: head.size,
-    modifiedMs: head.modifiedMs,
-    truncated: head.truncated,
-  };
+async function readFile(path: string, withStamp: boolean): Promise<Preview> {
+  return { ...(await readFileHead(path, withStamp)), picture: null };
 }
 
 // Base64 goes straight into a data URL; the bytes are never decoded here.
-async function drawnFile(path: string): Promise<Partial<FilePreviewNodeData>> {
+async function drawnFile(path: string): Promise<Preview> {
   const read = await readFileData(path);
   const type = pictureType(read.path) ?? mediaType(read.path) ?? "application/octet-stream";
-  const source = type === "image/svg+xml" ? await readFile(path, false) : {};
+  const source =
+    type === "image/svg+xml" ? await readFile(path, false) : { text: null, truncated: false };
   return {
     path: read.path,
     name: read.name,

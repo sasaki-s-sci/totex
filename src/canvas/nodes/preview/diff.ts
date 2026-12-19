@@ -17,16 +17,18 @@ export function useFileDiff(path: string | null, reading: string | null): FileDi
     const folder = folderOf(path);
     if (!folder) return;
     const name = baseName(path);
-    let alive = true;
+    let revision = 0;
 
     const read = () => {
+      // Even a clean status supersedes a patch still being computed.
+      const request = ++revision;
       if (changesIn(folder).changed[name] === undefined) {
         setDiff(NOTHING);
         return;
       }
       void fileDiff(path)
         .then((answer) => {
-          if (alive) setDiff(answer);
+          if (request === revision) setDiff(answer);
         })
         .catch(() => undefined);
     };
@@ -35,7 +37,7 @@ export function useFileDiff(path: string | null, reading: string | null): FileDi
     ask.current = read;
     const stop = watchChanges(folder, read);
     return () => {
-      alive = false;
+      revision++;
       ask.current = null;
       stop();
     };

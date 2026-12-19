@@ -54,16 +54,19 @@ pub(super) fn read_ignored(dir: &Path) -> (Vec<String>, bool) {
     } else {
         None
     };
-    let ignored = batch
-        .as_ref()
-        .map(|list| list.split_terminator('\0').collect::<HashSet<_>>());
+    let ignored = batch.as_ref().map(|list| {
+        list.split_terminator('\0')
+            .map(|path| path.strip_prefix("./").unwrap_or(path))
+            .collect::<HashSet<_>>()
+    });
     let names = rows
         .into_iter()
         .filter_map(|(name, folder)| {
             let include = !folder
                 || match &ignored {
                     Some(set) => set.contains(name),
-                    None => cmd::try_run(dir, &["check-ignore", "-q", "--", name]).is_some(),
+                    None => cmd::try_run(dir, &["check-ignore", "-q", "--", &format!("./{name}")])
+                        .is_some(),
                 };
             include.then(|| name.to_string())
         })

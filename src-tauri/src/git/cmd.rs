@@ -84,10 +84,16 @@ pub fn try_run(dir: &Path, args: &[&str]) -> Option<String> {
 
 /// Check collapsed directory names in one Git process.
 /// NUL framing preserves whitespace, quotes and newlines in either direction.
+/// The returned paths include the leading `./` that prevents Git from treating
+/// a leading colon as pathspec magic, even with `--stdin`.
 pub(super) fn check_ignored(dir: &Path, names: &[&str]) -> Option<String> {
     let host = Host::of(dir);
-    let mut input = names.join("\0");
-    input.push('\0');
+    let mut input = String::new();
+    for name in names {
+        input.push_str("./");
+        input.push_str(name);
+        input.push('\0');
+    }
     let here = host.native(dir);
     let args = ["-C", &here, "check-ignore", "--stdin", "-z"];
     let (code, stdout) = if let Some(reach) = host.reach() {

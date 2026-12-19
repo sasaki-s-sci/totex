@@ -99,6 +99,7 @@ export function FilePage({
     refused,
     clash,
     gone,
+    savable,
     save,
     typing,
     onInput,
@@ -220,7 +221,7 @@ export function FilePage({
               data={data}
               actions={actions}
               gone={gone}
-              savable={editable || (data.text !== null && !data.truncated)}
+              savable={savable}
               save={() => void save("asked")}
             />
           )}
@@ -254,7 +255,7 @@ export function FilePage({
               data={data}
               actions={actions}
               gone={gone}
-              savable={editable || (data.text !== null && !data.truncated)}
+              savable={savable}
               save={() => void save("asked")}
             />
           )}

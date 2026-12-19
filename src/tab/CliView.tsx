@@ -29,6 +29,7 @@ import { useWheel, wheelFactor } from "../lib/wheel";
 import { zoomed, zoomKey } from "../lib/zoom";
 import { frontInactive, readyAfter } from "../shell/bridge";
 import { frontValue, readOnSnapshot } from "../shell/state";
+import { deferDuringSidebarResize } from "../sidebar/useResizeGrip";
 import { usePalette, useTerminalLook, withAlpha } from "../theme";
 
 import "@xterm/xterm/css/xterm.css";
@@ -221,7 +222,9 @@ export function CliView({
       if (!resizeAt.current) return;
       if (lastGrid?.rows === grid.rows && lastGrid.cols === grid.cols) return;
       lastGrid = grid;
-      void resizeShell(session.id, grid.rows, grid.cols).catch(() => undefined);
+      void resizeShell(session.id, grid.rows, grid.cols).catch(() => {
+        if (lastGrid === grid) lastGrid = null;
+      });
     };
 
     const measure = () => {
@@ -251,15 +254,18 @@ export function CliView({
     };
 
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
-    settle.current = () => {
+    const settleGrid = () => {
       clearTimeout(resizeTimer);
-      // Let a drag settle and queued output finish before changing both grids.
+      if (!live || deferDuringSidebarResize(element, settleGrid)) return;
+      // Queued output may finish after another drag has started.
       resizeTimer = setTimeout(() => {
         terminal.write("", () => {
-          if (live && element.clientWidth > 0 && element.clientHeight > 0) measure();
+          if (!live || deferDuringSidebarResize(element, settleGrid)) return;
+          if (element.clientWidth > 0 && element.clientHeight > 0) measure();
         });
       }, 100);
     };
+    settle.current = settleGrid;
     reclaimSize.current = () => {
       // Another view may have changed the PTY size since this view last owned it.
       lastGrid = null;

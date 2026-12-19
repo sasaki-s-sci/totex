@@ -92,7 +92,11 @@ export async function verifyTerminalResize(page, base = "http://127.0.0.1:18422"
   const box = await grip.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 - 32, box.y + box.height / 2, { steps: 12 });
+  await page.mouse.move(box.x + box.width / 2 - 16, box.y + box.height / 2, { steps: 6 });
+  // Pausing longer than the window resize debounce does not end a pointer drag.
+  await page.waitForTimeout(250);
+  assert.equal((await read()).cols, previousCols);
+  await page.mouse.move(box.x + box.width / 2 - 32, box.y + box.height / 2, { steps: 6 });
   await page.mouse.up();
   await page.waitForFunction((cols) => {
     const terminal = window.pageTerminals.get("terminal-one");
@@ -205,5 +209,28 @@ export async function verifyTerminalResize(page, base = "http://127.0.0.1:18422"
     "Resizing and switching preserve the original terminal and PTY attachment",
   );
   assert.deepEqual((await read()).lines.filter(Boolean), before.lines.filter(Boolean));
+
+  // A rejected IPC must not make this grid look delivered on the next measurement.
+  await page.evaluate(() => {
+    const native = window.__TAURI_INTERNALS__;
+    const invoke = native.invoke;
+    window.resizeAttempts = [];
+    native.invoke = async (cmd, args = {}) => {
+      if (cmd === "pty_resize" && args.id === "terminal-one") {
+        window.resizeAttempts.push([args.rows, args.cols]);
+        if (window.resizeAttempts.length === 1) throw new Error("Resize refused");
+      }
+      return invoke(cmd, args);
+    };
+  });
+  await grip.press("ArrowLeft");
+  await page.waitForFunction(() => window.resizeAttempts.length > 0);
+  // Change the observed screen box without changing the terminal's available space.
+  await host.locator(".xterm-screen").evaluate((screen) => {
+    screen.style.width = `${screen.clientWidth - 1}px`;
+  });
+  await page.waitForFunction(() => window.resizeAttempts.length >= 2);
+  const [first, retried] = await page.evaluate(() => window.resizeAttempts);
+  assert.deepEqual(retried, first);
   return "ConPTY row growth, sidebar resize, settled PTY grids, hidden startup and preserved scrollback";
 }

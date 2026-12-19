@@ -173,7 +173,25 @@ fn collapsed_folders_are_checked_together_without_losing_special_names() {
     // Both streams exceed a pipe buffer. An interleaved read and write must finish.
     let many = vec!["build output"; 12_000];
     let result = cmd::check_ignored(&repo, &many).unwrap();
-    assert_eq!(result, "build output\0".repeat(many.len()));
+    assert_eq!(result, "./build output\0".repeat(many.len()));
+}
+
+#[test]
+#[cfg(unix)]
+fn ignored_folders_starting_with_colons_are_literal_names() {
+    let temp = TempDir::new("changes-ignored-colons");
+    let repo = repository(&temp);
+    std::fs::write(repo.join(".gitignore"), ":build/\n:(exclude)logs/\n").unwrap();
+    let mut expected = Vec::new();
+    for name in [":build", ":(exclude)logs"] {
+        std::fs::create_dir(repo.join(name)).unwrap();
+        std::fs::write(repo.join(name).join("output"), "noise").unwrap();
+        expected.push(name);
+        expected.sort();
+        let mut ignored = answer(&repo).ignored;
+        ignored.sort();
+        assert_eq!(ignored, expected);
+    }
 }
 
 #[test]

@@ -11,6 +11,17 @@ import {
 } from "react";
 
 const KEY_STEP = 16;
+const drags = new Map<HTMLElement, AbortSignal>();
+
+/** A pause between pointer moves does not mean a sidebar's width is final. */
+export function deferDuringSidebarResize(element: HTMLElement, resume: () => void): boolean {
+  for (const [panel, drag] of drags) {
+    if (!panel.contains(element)) continue;
+    drag.addEventListener("abort", resume, { once: true });
+    return true;
+  }
+  return false;
+}
 
 type Options = {
   min: number;
@@ -105,6 +116,7 @@ export function useResizeGrip({ min, initial, side, storageKey, element }: Optio
       const options = { signal: listeners.signal };
 
       const finish = () => {
+        drags.delete(panel);
         listeners.abort();
         finishResize.current = null;
         if (source.hasPointerCapture(pointerId)) source.releasePointerCapture(pointerId);
@@ -123,6 +135,7 @@ export function useResizeGrip({ min, initial, side, storageKey, element }: Optio
 
       // Keep receiving the release over embedded pages and outside the panel.
       source.setPointerCapture(pointerId);
+      drags.set(panel, listeners.signal);
       finishResize.current = finish;
       source.addEventListener("lostpointercapture", onEnd, options);
       window.addEventListener("pointermove", onMove, options);

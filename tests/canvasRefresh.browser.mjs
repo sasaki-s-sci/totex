@@ -44,8 +44,21 @@ export async function verifyCanvasPolling(page, base = "http://127.0.0.1:18426")
     const canvas = window.canvasStates["terminal-one"];
     canvas.revision++;
     canvas.panes = [{ id: "replacement", kind: "code", text: "new content" }];
+    const other = window.canvasStates["terminal-two"];
+    other.revision++;
+    other.panes = [{ id: "independent", kind: "code", text: "other update" }];
   });
   await page.locator(".canvas-error").waitFor();
+  assert.equal(await note.innerText(), "unsaved draft");
+  // The rejected replacement must block neither polling nor editing another canvas.
+  const other = page.locator('[data-canvas-pane="independent"]');
+  await other.waitFor({ state: "attached" });
+  await page.getByRole("tab").nth(1).click();
+  await other.focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Remove pane", exact: true }).click();
+  await page.waitForFunction(() => window.canvasStates["terminal-two"].panes.length === 0);
+  await page.getByRole("tab").first().click();
   assert.equal(await note.innerText(), "unsaved draft");
   await page.evaluate(() => {
     window.pageWriteRefused = false;
@@ -56,6 +69,71 @@ export async function verifyCanvasPolling(page, base = "http://127.0.0.1:18426")
     window.pageCalls.some(
       ({ cmd, args }) => cmd === "canvas_read" && args.known?.["terminal-one"] === 2,
     ),
+  );
+}
+
+export async function verifyClosedCanvasPoll(page, base = "http://127.0.0.1:18426") {
+  await installCanvasNative(page);
+  await page.addInitScript(() => {
+    if (window.top !== window) return;
+    const native = window.__TAURI_INTERNALS__;
+    const invoke = native.invoke;
+    native.invoke = async (cmd, args = {}) => {
+      const result = await invoke(cmd, args);
+      if (cmd === "canvas_read" && args.known?.["terminal-two"] === 1 && !window.releasePoll) {
+        await new Promise((resolve) => {
+          window.releasePoll = resolve;
+        });
+        return [{ id: "terminal-two", revision: 2, panes: [] }];
+      }
+      return result;
+    };
+  });
+  await page.goto(`${base}/tests/fixtures/pages.html?canvas&onlyterminals&grouped`);
+  await page.waitForFunction(() => !!window.releasePoll);
+  await page.locator(".canvas-tab").nth(1).locator(".canvas-tab-close").dispatchEvent("click");
+  await page.waitForFunction(() => !window.canvasStates["terminal-two"]);
+  await page.locator('[data-session-canvas="terminal-two"]').waitFor({ state: "detached" });
+  await page.evaluate(() => window.releasePoll());
+  await page.waitForFunction(() => {
+    const closed = window.pageCalls.findIndex(({ cmd }) => cmd === "canvas_close");
+    return window.pageCalls.slice(closed + 1).some(({ cmd }) => cmd === "canvas_read");
+  });
+  const snapshot = await page.evaluate(() => window.pageSnapshot());
+  assert.equal(snapshot.values["canvas.terminals"]["terminal-two"], undefined);
+}
+
+export async function verifyPreviewRecovery(page, base = "http://127.0.0.1:18426") {
+  await installCanvasNative(page);
+  await page.addInitScript(() => {
+    if (window.top !== window) return;
+    window.canvasStates["terminal-one"].panes = [
+      { id: "picture", kind: "file", path: "/tmp/logo.png" },
+    ];
+    window.tooLarge = true;
+    const native = window.__TAURI_INTERNALS__;
+    const invoke = native.invoke;
+    native.invoke = async (cmd, args = {}) => {
+      const result = await invoke(cmd, args);
+      if (
+        window.tooLarge &&
+        args.path === "/tmp/logo.png" &&
+        (cmd === "stat_file" || cmd === "read_file_data")
+      )
+        return { ...result, data: null, size: 200_000_000, modifiedMs: 1 };
+      return result;
+    };
+  });
+  await page.goto(`${base}/tests/fixtures/pages.html?canvas&onlyterminals`);
+  await page.waitForFunction(() =>
+    window.pageCalls.some(({ cmd, args }) => cmd === "stat_file" && args.path === "/tmp/logo.png"),
+  );
+  await page.evaluate(() => {
+    window.tooLarge = false;
+    window.pageEmit("fs:changed", ["/tmp"]);
+  });
+  await page.waitForFunction(
+    () => document.querySelector('[data-canvas-pane="picture"] img')?.naturalWidth > 0,
   );
 }
 

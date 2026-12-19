@@ -109,11 +109,15 @@ export function useDraft(
   const left = useRef<string | null>(null);
   const history = useRef<History>(newHistory());
   // Followed whatever the page draws; the draft is the only thing here that can clash with it.
-  const { gone, look } = useFollow(data, refreshFilePreview, () =>
-    Promise.resolve(writing.current),
+  const { gone, blocked, look } = useFollow(
+    data,
+    refreshFilePreview,
+    () => Promise.resolve(writing.current),
+    dirty,
   );
-  const missing = useRef(gone);
-  missing.current = gone;
+  // An autosave may have been scheduled before the file was replaced.
+  const fileState = useRef({ gone, blocked });
+  fileState.current = { gone, blocked };
   const [clash, setClash] = useState(false);
   const { undoDepth } = useAppSettings();
   const depth = useRef(undoDepth);
@@ -181,11 +185,13 @@ export function useDraft(
     async (mode: SaveMode = "quiet") => {
       cancelSave();
       if (writing.current && !(await writing.current)) return false;
-      const held = mode !== "asked" && (clashed.current || missing.current);
+      if (fileState.current.blocked) return false;
+      const create = fileState.current.gone;
+      const held = mode !== "asked" && (clashed.current || create);
       if (held) return mode === "quiet";
       // A drawing of a deleted file has no paper; what it was read from is written back.
       if (!paper || !editable) {
-        if (!missing.current || data.text === null || data.truncated) return true;
+        if (!create || data.text === null || data.truncated) return true;
         const went = await saveFilePreview(data.requestId, data.text, undefined, true);
         if (went) look();
         return went;
@@ -194,7 +200,6 @@ export function useDraft(
       const draft = draftOf(paper);
       setInspectedText(draft);
       move(0, 0);
-      const create = missing.current;
       if (draft === kept.current && !create) {
         dirty.current = false;
         setUnsaved(false);
@@ -216,8 +221,8 @@ export function useDraft(
       dirty.current = !went || draftOf(paper) !== draft;
       setUnsaved(dirty.current);
       setRefused(!went);
-      // Refused because the file moved or went since it was read: look now rather than wait.
-      look();
+      // A byte comparison can refuse a write even when size and timestamp still match.
+      look(!went);
       return went && !dirty.current;
     },
     [
@@ -427,8 +432,9 @@ export function useDraft(
     lines,
     fileLines: lines - Number(inspectedText.endsWith("\n")),
     unsaved,
-    refused,
-    clash,
+    refused: refused || blocked,
+    clash: clash || blocked,
+    savable: !blocked && data.text !== null && !data.truncated,
     gone,
     save,
     typing,
