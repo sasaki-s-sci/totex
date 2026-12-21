@@ -9,7 +9,6 @@ import type {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppSettings } from "../lib/appSettings";
-import { PageHeaderSlot } from "./PageWorkspace";
 import "./page.css";
 
 export type PageKind = "file-preview" | "settings-page" | "cli-page";
@@ -112,7 +111,6 @@ export function Page({
         >
           {placement === "sidebar" && <span className="page__window-drag" data-tauri-drag-region />}
           {tools}
-          {placement === "sidebar" && pageId && <PageHeaderSlot id={pageId} />}
         </PageHeader>
       )}
 

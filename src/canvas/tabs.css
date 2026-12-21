@@ -1,7 +1,8 @@
 .canvas-header {
   container: canvas-header / inline-size;
   position: relative;
-  z-index: 1;
+  /* Let tabs take pointer input over the top ends of the sidebar grips. */
+  z-index: 4;
   display: flex;
   flex: none;
   font: var(--mui-font-body2, inherit);
@@ -157,30 +158,14 @@
 }
 .canvas-header-space {
   flex: 1;
-  min-width: 64px;
+  min-width: clamp(0px, 100% - var(--tabs-min), var(--drag-min));
   cursor: grab;
 }
 
-@container canvas-header (width < 138px) {
-  .canvas-header-space {
-    min-width: 0;
-  }
-  .canvas-add-tab {
-    min-width: 0;
-    flex-shrink: 1;
-    overflow: clip;
-  }
-}
-
-/* Leave the folder toggle reachable beside the terminal toggle when the terminal fills the window. */
+/* The WebView can briefly shrink below the native minimum while minimising. */
 @container canvas-header (width < 41px) {
   .canvas-tabs,
   .canvas-add-tab {
     display: none;
-  }
-  .canvas-sidebar-reopen {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: 32px;
   }
 }

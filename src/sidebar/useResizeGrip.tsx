@@ -24,6 +24,7 @@ export function deferDuringSidebarResize(element: HTMLElement, resume: () => voi
 }
 
 type Options = {
+  open: boolean;
   min: number;
   initial: number;
   /**
@@ -52,7 +53,7 @@ function followWindow(panel: HTMLElement, width: number) {
  * The width is written straight to the element during the drag and handed to React at rest: a
  * pointer reports far more often than a layout is worth.
  */
-export function useResizeGrip({ min, initial, side, storageKey, element }: Options) {
+export function useResizeGrip({ min, initial, open, side, storageKey, element }: Options) {
   const [width, setWidth] = useState(() => Math.max(min, stored(storageKey, initial)));
   const finishResize = useRef<(() => void) | null>(null);
 
@@ -70,19 +71,30 @@ export function useResizeGrip({ min, initial, side, storageKey, element }: Optio
     [min, storageKey],
   );
 
+  useLayoutEffect(() => {
+    const panel = element.current;
+    if (panel) followWindow(panel, Number.parseFloat(panel.style.width));
+  }, [element]);
+
   // Keep the actual border-box sizes so expanding the window gives the extra space to the canvas.
   useLayoutEffect(() => {
     const panel = element.current;
-    if (!panel) return;
-    followWindow(panel, Number.parseFloat(panel.style.width));
+    const workspace = panel?.parentElement;
+    if (!panel || !workspace) return;
+    const property = side === "end" ? "--folder-width" : "--terminal-width";
     const observer = new ResizeObserver(([entry]) => {
       const requested = Number.parseFloat(panel.style.width);
       const actual = entry.borderBoxSize[0].inlineSize;
+      // Collapsed terminals still have a grid but take up no space in the title bar.
+      if (open) workspace.style.setProperty(property, `${actual}px`);
       if (actual > 0 && actual < requested - 0.02) remember(actual);
     });
     observer.observe(panel, { box: "border-box" });
-    return () => observer.disconnect();
-  }, [element, remember]);
+    return () => {
+      observer.disconnect();
+      workspace.style.removeProperty(property);
+    };
+  }, [element, open, remember, side]);
 
   // The canvas is the only flexible space a manual resize can take from the other columns.
   const resizeTo = useCallback(

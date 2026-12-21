@@ -5,7 +5,7 @@ import { PageHeader, PageTool } from "../page/Page";
 import { PageView } from "../page/PageView";
 import { PagePortal, PageSlot, usePageWorkspace } from "../page/PageWorkspace";
 import { terminalPageId } from "../page/placement";
-import { HEADER_HEIGHT, HEADER_MARKS } from "../window/WindowControls";
+import { HEADER_HEIGHT } from "../window/WindowControls";
 import { Sidebar } from "./Sidebar";
 import { SidebarReopen } from "./SidebarReopen";
 import "./sessions.css";
@@ -43,7 +43,6 @@ export function RightSidebar({
             <div className="page--sidebar session-empty-header">
               <PageHeader name="" heading={heading}>
                 <span className="page__window-drag" data-tauri-drag-region />
-                <span className="page__window-controls" aria-hidden="true" />
               </PageHeader>
             </div>
           )
@@ -58,7 +57,6 @@ export function RightSidebar({
             pointerEvents: "none",
           }),
           "--page-header-height": `${HEADER_HEIGHT}px`,
-          "--session-header-reserve": `${HEADER_MARKS}px`,
         }}
       >
         <div className="session-terminal-area">

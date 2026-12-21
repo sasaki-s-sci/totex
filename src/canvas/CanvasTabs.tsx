@@ -1,6 +1,6 @@
 import { Box, ClickAwayListener, Menu, MenuItem, MenuList, Paper, Popper } from "@mui/material";
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cardGroups } from "../cards/groups";
 import { displayPath, folderLabels } from "../folder/format";
@@ -51,16 +51,23 @@ export function CanvasTabs({
   const strip = useRef<HTMLDivElement>(null);
   const activeCanvas = tabs.current?.id;
   const labels = useMemo(() => folderLabels(tabs.tabs.map((tab) => tab.cwd)), [tabs.tabs]);
-  useEffect(() => {
-    if (!activeCanvas) return;
-    const tab = strip.current?.querySelector<HTMLElement>(".canvas-tab[data-active]");
-    (activeTerminal
-      ? tab?.querySelector<HTMLElement>('[aria-pressed="true"]')
-      : tab
-    )?.scrollIntoView({
-      block: "nearest",
-      inline: "nearest",
+  useLayoutEffect(() => {
+    const row = strip.current;
+    if (!row || !activeCanvas) return;
+    // Keep the whole tab visible when possible, prioritising the selected terminal in long tabs.
+    const observer = new ResizeObserver(() => {
+      const tab = row.querySelector<HTMLElement>(".canvas-tab[data-active]");
+      if (!tab || !row.clientWidth) return;
+      const target =
+        tab.offsetWidth <= row.clientWidth
+          ? tab
+          : tab.querySelector<HTMLElement>(
+              activeTerminal ? '[aria-pressed="true"]' : '[role="tab"]',
+            );
+      target?.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
+    observer.observe(row);
+    return () => observer.disconnect();
   }, [activeCanvas, activeTerminal]);
   const choices = useMemo(() => {
     const cards = cardGroups(workspace.repositories, folders, sessions).flatMap(

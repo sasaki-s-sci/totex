@@ -11,3 +11,41 @@
   background-color: var(--mui-palette-action-selected);
   color: var(--workspace-ink, var(--mui-palette-text-primary));
 }
+
+.workspace-window {
+  --folder-width: 0px;
+  --terminal-width: 0px;
+  /* Reserve a scrollable tab, the add button and a window drag target even when the panels meet. */
+  --tabs-min: calc(160px + var(--folder-reopen));
+  --drag-min: 64px;
+  --sidebar-room: calc(100vw - var(--tabs-min) - var(--drag-min));
+  --folder-min: min(var(--folder-width), var(--folder-controls));
+  /* Follow the columns, reclaiming space from the folder header first. */
+  --terminal-header: clamp(
+    var(--terminal-controls),
+    var(--terminal-width),
+    var(--sidebar-room) -
+    var(--folder-min)
+  );
+  --folder-header: clamp(
+    var(--folder-min),
+    var(--folder-width),
+    var(--sidebar-room) -
+    var(--terminal-header)
+  );
+}
+
+#folder-sidebar > .sidebar-band {
+  width: var(--folder-header);
+}
+
+.workspace-window .canvas-header {
+  margin-left: calc(var(--folder-header) - var(--folder-width));
+  margin-right: calc(var(--terminal-header) - var(--terminal-width));
+}
+
+#cli-sidebar .page__header {
+  box-sizing: border-box;
+  width: min(100%, var(--terminal-header));
+  margin-left: auto;
+}

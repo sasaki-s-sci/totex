@@ -26,6 +26,7 @@ export function Sidebar({ side, open, band, children, sx, ...box }: Props) {
   const sizing = SIZING[side];
   const { width, grip } = useResizeGrip({
     ...sizing,
+    open,
     side: side === "left" ? "end" : "start",
     element,
   });

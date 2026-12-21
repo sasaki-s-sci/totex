@@ -39,7 +39,7 @@ import { useFolderRoots } from "./useFolderRoots";
 import { useSwitchMotion } from "./useSwitchMotion";
 import { useWindowBoot } from "./useWindowBoot";
 import { useWindowMenus } from "./useWindowMenus";
-import { WindowControls } from "./WindowControls";
+import { HEADER_INSET, HEADER_MARKS, HEADER_TOGGLE, WindowControls } from "./WindowControls";
 
 /** LeftSidebar | Canvas | RightSidebar, and the menus drawn over them. */
 export function Window() {
@@ -183,10 +183,15 @@ export function Window() {
   return (
     <PageWorkspace sessions={{ ...sessions, sessions: tabs.terminals, open: tabs.open }}>
       <Box
+        className="workspace-window"
         sx={{
-          position: "relative",
+          position: "fixed",
+          inset: 0,
+          overflow: "clip",
           display: "flex",
-          height: "100vh",
+          "--folder-controls": `${HEADER_MARKS + HEADER_INSET}px`,
+          "--terminal-controls": `${HEADER_MARKS + HEADER_TOGGLE}px`,
+          "--folder-reopen": `${leftOpen ? 0 : HEADER_TOGGLE}px`,
           // No ground: the body paints it, so the wave can sit between the two.
         }}
       >

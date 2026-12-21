@@ -1,10 +1,8 @@
 import { Box, Stack } from "@mui/material";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useMemo } from "react";
-import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { CloseMark, MARK_BUTTON, MarkButton, MaximiseMark, MinimiseMark } from "../marks";
-import { usePageHeaderHost } from "../page/PageWorkspace";
 import { useWindowFill } from "./useWindowFill";
 import "./header.css";
 
@@ -18,24 +16,20 @@ export const HEADER_HEIGHT = MARK_BUTTON + 2 * HEADER_PAD_Y;
 
 const MARK_GAP = 2;
 
-/** Read by the right sidebar, whose band ends where these marks begin. */
+/** Three window buttons with their gaps and the outer inset. */
 export const HEADER_MARKS = MARK_BUTTON * 3 + MARK_GAP * 2 + HEADER_INSET;
+export const HEADER_TOGGLE = MARK_BUTTON + 2 * HEADER_INSET;
 
 export function WindowControls() {
   const { t } = useTranslation();
-  const header = usePageHeaderHost();
   const appWindow = useMemo(() => getCurrentWindow(), []);
   // Maximise cannot be taken at the system's word; see the hook.
   const { filling, toggle } = useWindowFill();
 
-  const controls = (
+  return (
     <Box
       className="window-controls"
-      sx={
-        header
-          ? { display: "flex" }
-          : { position: "absolute", top: HEADER_PAD_Y, right: HEADER_INSET, zIndex: 1200 }
-      }
+      sx={{ position: "absolute", top: HEADER_PAD_Y, right: HEADER_INSET, zIndex: 1200 }}
     >
       <Box
         data-tauri-drag-region
@@ -75,5 +69,4 @@ export function WindowControls() {
       </Stack>
     </Box>
   );
-  return header ? createPortal(controls, header) : controls;
 }

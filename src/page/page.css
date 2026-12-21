@@ -177,11 +177,6 @@
   z-index: 1;
 }
 
-.page__window-controls {
-  display: flex;
-  flex: none;
-}
-
 .page--tools-side {
   flex-direction: row;
   border: 0;

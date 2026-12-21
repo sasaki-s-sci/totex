@@ -1,6 +1,79 @@
 import assert from "node:assert/strict";
 import { installCanvasNative } from "./fixtures/canvas-native.mjs";
 
+/** Exercise the title bar in the same frame that owns the desktop workspace. */
+export async function verifyWindowHeaderResize(page, base = "http://127.0.0.1:18422") {
+  await installCanvasNative(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base}/?grouped`);
+  const front = page.frameLocator('iframe[title="totex"]');
+  const button = (name) => front.getByRole("button", { name, exact: true });
+  await button("Terminal 3").click();
+  await front.locator('[data-terminal="terminal-other"][data-terminal-shown="true"]').waitFor();
+
+  const check = async (width, height) => {
+    await page.setViewportSize({ width, height });
+    const state = await front.locator(".canvas-header").evaluate(async (header) => {
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const rect = header.getBoundingClientRect();
+      const root = document.documentElement;
+      const controls = document.querySelectorAll(".window-controls button");
+      const active = header.querySelector('[aria-pressed="true"]');
+      const buttons = document.querySelectorAll(
+        '.window-controls button, .canvas-add-tab, .canvas-tab [aria-pressed="true"], ' +
+          '#folder-sidebar .sidebar-band button, #cli-sidebar[aria-hidden="false"] .page__tool, [data-sidebar-reopen] button',
+      );
+      const missed = [];
+      for (const button of buttons) {
+        if (button.closest("#folder-sidebar")?.clientWidth === 0) continue;
+        const box = button.getBoundingClientRect();
+        const target = document.elementFromPoint(box.left + box.width / 2, 14);
+        if (box.left < 0 || box.right > innerWidth || box.height !== 24 || !button.contains(target))
+          missed.push(button.getAttribute("aria-label"));
+      }
+      return {
+        size: [root.scrollWidth, root.scrollHeight],
+        band: [rect.top, rect.height],
+        controls: controls.length,
+        inset: innerWidth - controls[2].getBoundingClientRect().right,
+        active: active.textContent,
+        missed,
+      };
+    });
+    assert.deepEqual(state, {
+      size: [width, height],
+      band: [0, 28],
+      controls: 3,
+      inset: 8,
+      active: "3",
+      missed: [],
+    });
+  };
+
+  await check(640, 360);
+  await check(460, 180);
+  await check(350, 180);
+  assert.ok(
+    await front
+      .locator("#cli-sidebar .session-terminal:not([hidden]) .page__body")
+      .evaluate((body) => {
+        body.scrollLeft = body.scrollWidth;
+        const terminal = body.querySelector("[data-terminal]").getBoundingClientRect();
+        return body.scrollLeft > 0 && Math.abs(terminal.right - innerWidth) < 1;
+      }),
+    "Below the window minimum, the last terminal column stays reachable inside the panel",
+  );
+  await check(350, 180);
+  await button("Hide page sidebar").click();
+  await check(460, 180);
+  await button("Collapse root folders").click();
+  await check(460, 180);
+  await button("Show page sidebar").click();
+  await check(460, 180);
+  await button("Expand root folders").click();
+  await check(1440, 900);
+}
+
 /** Real sidebars, editor, terminal and iframe; only native IPC is replaced. */
 export async function verifySidebarResize(page, base = "http://127.0.0.1:18422") {
   await installCanvasNative(page);
