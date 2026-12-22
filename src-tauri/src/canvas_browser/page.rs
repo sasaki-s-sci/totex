@@ -53,6 +53,13 @@ thread_local! {
     static CLEAR: Cell<bool> = const { Cell::new(false) };
 }
 
+#[cfg(windows)]
+pub fn prepare(window: &WebviewWindow) -> tauri::Result<()> {
+    // Dropping a canvas child in Wry 0.55 removes the parent's WM_SIZE handler.
+    // Enable Tauri's own resize tracking while the shell still fills the client area.
+    window.as_ref().set_auto_resize(true)
+}
+
 #[cfg(target_os = "linux")]
 pub fn prepare(window: &WebviewWindow) -> tauri::Result<()> {
     use gtk::prelude::*;

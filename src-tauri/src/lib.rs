@@ -23,6 +23,8 @@ mod windows_drop;
 #[cfg(windows)]
 mod windows_shortcut;
 
+#[cfg(any(target_os = "linux", windows))]
+pub use canvas_browser::page::prepare as prepare_canvas;
 pub use mcp::{mcp_stdio, opencode_bind};
 
 /// The machine, as the app knows it.
@@ -243,8 +245,8 @@ pub fn run() {
             #[cfg(windows)]
             let window = window.disable_drag_drop_handler();
             let _window = window.build()?;
-            #[cfg(target_os = "linux")]
-            canvas_browser::page::prepare(&_window)?;
+            #[cfg(any(target_os = "linux", windows))]
+            prepare_canvas(&_window)?;
             #[cfg(windows)]
             {
                 windows_drop::listen(&_window)?;

@@ -36,3 +36,7 @@ fn main() {
     }
     totex_lib::run()
 }
+
+// Only the binary links the Windows Common Controls manifest needed by WebView2 tests.
+#[cfg(all(test, windows))]
+mod tests;
