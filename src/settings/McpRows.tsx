@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { updateSettings, useAppSettings } from "../lib/appSettings";
 import { copyText } from "../lib/clipboard";
 import { type McpSetup, prepareMcp } from "../lib/mcp";
-import { Row, ROW_HEIGHT, TICK_SX } from "./Row";
+import { ROW_HEIGHT, Row, TICK_SX } from "./Row";
 
 export function McpRows({ cwd }: { cwd?: string }) {
   const { t } = useTranslation();

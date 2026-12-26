@@ -65,9 +65,11 @@ own nor on blur, close, move or pin. **Save over** writes it over the file;
 **Open beside** opens the file as it now stands in a second page to compare against.
 The conflict clears once the page and the file agree.
 
-When the file is deleted, the header shows **Deleted**. **Save** writes the page
-back to the same path (pages holding only bytes, such as PDF, cannot), and
-**Close** closes it without writing. Nothing is saved on its own meanwhile.
+When the file is deleted, its page closes. A file replaced by deleting and writing
+it again keeps its page, as does one on a WSL or SSH host that stops answering.
+Only a page with unsaved edits stays open and shows **Deleted**: **Save** writes it
+back to the same path, and **Discard edits and close** closes it without writing.
+Nothing is saved on its own meanwhile.
 `tests/fileFollow.browser.mjs` drives these against the real Window with IPC mocked.
 
 ## Tables

@@ -187,6 +187,11 @@ export function useDraft(
       if (writing.current && !(await writing.current)) return false;
       if (fileState.current.blocked) return false;
       const create = fileState.current.gone;
+      // Nothing typed is lost with a deleted file, so its page can always be closed.
+      if (mode === "close" && create) {
+        const edited = paper && editable ? draftOf(paper) !== kept.current : dirty.current;
+        if (!edited) return true;
+      }
       const held = mode !== "asked" && (clashed.current || create);
       if (held) return mode === "quiet";
       // A drawing of a deleted file has no paper; what it was read from is written back.

@@ -187,6 +187,8 @@ export async function verifyFileFollow(page, base = "http://127.0.0.1:18422") {
             value: args.initial,
           };
         if (cmd === "stat_file") {
+          if (window.unreachable) throw "no-such-file";
+          if (args.path === "/tmp") throw "is-a-directory";
           if (args.path !== "/tmp/note.txt") return { size: 1, modifiedMs: 1 };
           if (window.firstStat && location.search.includes("changed-before-stat")) {
             file.text = "updated before watching\n";
@@ -331,45 +333,54 @@ export async function verifyFileFollow(page, base = "http://127.0.0.1:18422") {
       ?.textContent.endsWith("mine\n"),
   );
 
-  // 3. Deleted: said in both, saved back from the first.
-  await page.evaluate(() => window.changeFile(null));
-  await page.locator(".file-standing").first().getByText("Deleted").waitFor();
-  assert.equal(await page.locator(".file-standing").count(), 2);
-  await page
-    .locator(".file-standing")
-    .first()
-    .getByRole("button", { name: "Save" })
-    .dispatchEvent("click");
-  await page.waitForFunction(() => window.file.exists && window.file.text.endsWith("mine\n"));
-  await page.waitForFunction(() => document.querySelectorAll(".file-standing").length === 0);
-
-  // Deleted again, then closed without writing.
-  await page.evaluate(() => window.changeFile(null));
-  await page.waitForFunction(() => document.querySelectorAll(".file-standing").length === 2);
-  const before = await page.evaluate(
-    () => window.calls.filter((cmd) => cmd === "write_file" || cmd === "fs_create_entry").length,
-  );
-  await page
-    .locator(".file-standing")
-    .first()
-    .getByRole("button", { name: "Discard edits and close", exact: true })
-    .dispatchEvent("click");
-  await page.waitForFunction(
-    () => document.querySelectorAll('[role="textbox"][aria-label="note.txt"]').length === 1,
-  );
-  await page
-    .locator(".file-standing")
-    .getByRole("button", { name: "Discard edits and close", exact: true })
-    .dispatchEvent("click");
-  await page.waitForFunction(
-    () => document.querySelectorAll('[role="textbox"][aria-label="note.txt"]').length === 0,
-  );
-  assert.equal(
-    await page.evaluate(
+  const writes = () =>
+    page.evaluate(
       () => window.calls.filter((cmd) => cmd === "write_file" || cmd === "fs_create_entry").length,
-    ),
-    before,
-  );
+    );
+  const shown = (count) =>
+    page.waitForFunction(
+      (count) =>
+        document.querySelectorAll('[role="textbox"][aria-label="note.txt"]').length === count,
+      count,
+    );
+
+  // 3. Replaced by a delete and a write, or on a host that stopped answering: both pages stay.
+  await page.evaluate(() => {
+    const { text } = window.file;
+    window.changeFile(null);
+    setTimeout(() => window.changeFile(text), 100);
+  });
+  await page.waitForTimeout(900);
+  await shown(2);
+  await page.evaluate(() => {
+    window.unreachable = true;
+    window.changeFile(window.file.text);
+  });
+  await page.waitForTimeout(900);
+  await shown(2);
+  assert.equal(await standing.count(), 0);
+  await page.evaluate(() => {
+    window.unreachable = false;
+    window.changeFile(window.file.text);
+  });
+
+  // Deleted: the edited page stays and can be saved back, the one beside it closes.
+  await note.press("Control+End");
+  await page.keyboard.type("unsaved");
+  await page.evaluate(() => window.changeFile(null));
+  await standing.getByText("Deleted").waitFor();
+  await shown(1);
+  await standing.getByRole("button", { name: "Save" }).dispatchEvent("click");
+  await page.waitForFunction(() => window.file.exists && window.file.text.includes("unsaved"));
+  await standing.waitFor({ state: "detached" });
+
+  // Deleted with nothing unsaved: closed on its own, without writing or an error.
+  const before = await writes();
+  await page.evaluate(() => window.changeFile(null));
+  await shown(0);
+  assert.equal(await standing.count(), 0);
+  assert.equal(await page.locator(".canvas-error").count(), 0);
+  assert.equal(await writes(), before);
   assert.equal(await page.evaluate(() => window.file.exists), false);
 
   // 4. A failed reread does not mark unseen bytes as read: returning focus retries it.
@@ -444,7 +455,7 @@ export async function verifyFileFollow(page, base = "http://127.0.0.1:18422") {
   );
   const stamp = await page.evaluate(() => window.file.time);
   await page.evaluate(() => window.changeFile(null));
-  await standing.getByText("Deleted").waitFor();
+  await page.waitForTimeout(100);
   await page.evaluate((time) => {
     window.file.time = time - 1;
     window.changeFile("RESTORE before watching\n");

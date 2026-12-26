@@ -10,6 +10,28 @@ function same(one: FileStamp | null, other: FileStamp): boolean {
   return one?.modifiedMs != null && one.size === other.size && one.modifiedMs === other.modifiedMs;
 }
 
+/** A writer may replace a file by deleting it first; one back within this was never gone. */
+const REPLACE_MS = 400;
+
+async function answers(path: string, expected: string): Promise<boolean> {
+  return statFile(path).then(
+    () => false,
+    (error) => String(error).includes(expected),
+  );
+}
+
+/**
+ * An unreachable WSL or SSH host also answers `no-such-file`. The file is only taken as deleted
+ * when a folder above it still answers, and the file is still missing after that.
+ */
+async function deleted(path: string): Promise<boolean> {
+  await new Promise((resolve) => setTimeout(resolve, REPLACE_MS));
+  if (!(await answers(path, "no-such-file"))) return false;
+  for (let folder = folderOf(path); folder; folder = folderOf(folder))
+    if (await answers(folder, "is-a-directory")) return answers(path, "no-such-file");
+  return false;
+}
+
 /**
  * A matching size and reliable timestamp usually spare a reread on directory changes.
  * A rejected write invalidates that check. Wait for pending writes before reading.
@@ -59,7 +81,8 @@ export function useFollow(
       } catch (error) {
         if (!stopped && String(error).includes("no-such-file")) {
           stamp = null;
-          setGone(true);
+          const lost = await deleted(followed);
+          if (!stopped && lost) setGone(true);
         }
         return;
       }

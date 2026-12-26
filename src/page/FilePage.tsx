@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useReadingSize } from "../canvas/hooks/useReadingSize";
 import {
@@ -104,6 +104,16 @@ export function FilePage({
     typing,
     onInput,
   } = useDraft(data, view, actions);
+  // A deleted file takes its page with it; only text typed and not saved keeps the page open.
+  const leaving = gone && !unsaved && data.view !== "settings";
+  const standing = clash || (gone && !leaving);
+  const leave = useRef(async () => {});
+  leave.current = async () => {
+    if (await save("close")) actions.closeFilePreview(data.requestId);
+  };
+  useEffect(() => {
+    if (leaving) void leave.current();
+  }, [leaving]);
   const registerClose = workspace?.registerClose;
   useEffect(() => registerSave?.(() => save("close")), [registerSave, save]);
   useEffect(
@@ -216,7 +226,7 @@ export function FilePage({
               })}
             />
           )}
-          {(gone || clash) && (
+          {standing && (
             <FileStanding
               data={data}
               actions={actions}
@@ -243,14 +253,14 @@ export function FilePage({
         </>
       }
     >
-      {bare && (unsaved || gone || clash) && (
+      {bare && (unsaved || standing) && (
         <div className="canvas-file-status" role="status">
           {unsaved && (
             <span>
               {t(refused ? "filePreview.unwritable" : "filePreview.unsaved", { name: data.name })}
             </span>
           )}
-          {(gone || clash) && (
+          {standing && (
             <FileStanding
               data={data}
               actions={actions}
