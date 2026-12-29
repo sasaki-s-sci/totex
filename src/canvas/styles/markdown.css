@@ -2,7 +2,7 @@
   container-type: inline-size;
   font-size: calc(var(--reading-size, 11px) * 1.23);
   font-stretch: 100%;
-  line-height: 1.48;
+  line-height: 1.65;
   overflow-wrap: anywhere;
   user-select: text;
 }
@@ -52,10 +52,41 @@
 .markdown p,
 .markdown ul,
 .markdown ol,
+.markdown dl,
+.markdown figure,
+.markdown-toc,
+.markdown-table,
+.markdown-code,
 .markdown blockquote,
-.markdown table,
 .markdown pre {
-  margin: 0 0 0.62em;
+  margin: 0 0 0.85em;
+}
+
+.markdown :is(ul, ol) :is(ul, ol),
+.markdown :is(blockquote, li, details) > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown dt {
+  font-weight: 600;
+}
+
+.markdown dd {
+  margin-inline-start: 1.4em;
+}
+
+.markdown-toc a {
+  display: block;
+  width: fit-content;
+}
+
+.markdown :is(a, button, summary):focus-visible {
+  outline: 2px solid var(--mui-palette-primary-main);
+  outline-offset: 1px;
+}
+
+.markdown :is([id], a[name]) {
+  scroll-margin-block-start: 0.7em;
 }
 
 .markdown ul,
@@ -92,20 +123,82 @@
   font-feature-settings: normal;
 }
 
+.markdown :not(pre) > code {
+  padding: 0.1em 0.32em;
+  border-radius: 3px;
+  background: var(--mui-palette-action-hover);
+}
+
 .markdown pre {
-  padding: 0.4em 0.8em;
+  padding: 0.8em 1em;
+  border-radius: 4px;
+  background: var(--mui-palette-action-hover);
+  overflow-x: auto;
   font: 0.88em / 1.45 var(--totex-mono, monospace);
   font-feature-settings: normal;
   tab-size: 2;
-  white-space: pre-wrap;
+  white-space: pre;
 }
 
 .markdown pre code {
   font: inherit;
 }
 
+.markdown-code {
+  position: relative;
+}
+
+.markdown-code pre {
+  margin: 0;
+}
+
+.markdown-code > button {
+  position: absolute;
+  inset: 0.35em 0.35em auto auto;
+  max-width: 80%;
+  padding: 0.25em 0.55em;
+  border: 1px solid var(--mui-palette-divider);
+  border-radius: 4px;
+  background: var(--mui-palette-background-paper);
+  color: var(--mui-palette-text-secondary);
+  font: inherit;
+  font-size: 0.85em;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.markdown-code:hover > button,
+.markdown-code > button:is(:focus-visible, :disabled) {
+  opacity: 1;
+}
+
+.markdown-code > button:hover {
+  color: var(--mui-palette-text-primary);
+}
+
+.markdown .katex-display,
+.markdown-table {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.markdown .katex-display {
+  padding-block: 0.2em;
+}
+
+.markdown .mermaid:has(> .markdown-diagram) {
+  padding: 0;
+  background: none;
+  text-align: center;
+}
+
+.markdown-diagram {
+  display: block;
+  margin-inline: auto;
+}
+
 .markdown blockquote {
-  padding-left: 0.8em;
+  padding: 0.12em 0.8em;
   border-left: 3px solid var(--mui-palette-divider);
   color: var(--mui-palette-text-secondary);
 }
@@ -120,13 +213,15 @@
 .markdown table {
   width: 100%;
   border-collapse: collapse;
+  overflow-wrap: normal;
   font-size: 0.95em;
   line-height: 1.38;
 }
 
 .markdown th,
 .markdown td {
-  padding: 0.3em 0.6em;
+  padding: 0.48em 0.7em;
+  border-bottom: 1px solid var(--mui-palette-divider);
   vertical-align: top;
 }
 
@@ -137,12 +232,8 @@
 }
 
 .markdown th {
-  color: var(--mui-palette-text-secondary);
+  background: var(--mui-palette-action-hover);
   font-weight: 600;
-}
-
-.markdown :is(th, td):first-child {
-  padding-inline-start: 0;
 }
 
 /* Give short code keys room to stay on one line, even as the pane narrows. */
@@ -150,9 +241,29 @@
   min-inline-size: min(9ch, 27cqi);
 }
 
-.markdown img {
+.markdown :is(img, video, audio, iframe, svg) {
   max-width: 100%;
+}
+
+.markdown :is(img, video) {
   height: auto;
+}
+
+.markdown iframe {
+  border: none;
+}
+
+.markdown :is(iframe, video):not([width]) {
+  width: 100%;
+}
+
+.markdown iframe:not([height]) {
+  aspect-ratio: 16 / 9;
+}
+
+.markdown figcaption {
+  font-size: 0.9em;
+  color: var(--mui-palette-text-secondary);
 }
 
 .markdown li:has(> input[type="checkbox"]) {
@@ -161,6 +272,7 @@
 
 .markdown li > input[type="checkbox"] {
   margin-left: -1.3em;
+  accent-color: var(--mui-palette-primary-main);
 }
 
 .markdown kbd {
@@ -178,6 +290,11 @@
 
 .markdown summary {
   cursor: pointer;
+  font-weight: 560;
+}
+
+.markdown details[open] > summary {
+  margin-bottom: 0.4em;
 }
 
 .markdown .sr-only {

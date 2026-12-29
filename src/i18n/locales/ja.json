@@ -250,6 +250,8 @@
     "notPicture": "画像として表示できません",
     "mediaFailed": "再生できません。この端末が対応していないコーデックか、ファイルが破損しています。",
     "htmlPreview": "HTMLプレビュー",
+    "copyCode": "コードをコピー",
+    "codeCopied": "コピーしました",
     "tableHeader": "先頭行を見出しにする",
     "tableFilter": "行を検索",
     "tableLimited": "一部のみ表示しています。検索・並べ替えは読み込んだ行が対象です。大きな表やセルは省略されます。",

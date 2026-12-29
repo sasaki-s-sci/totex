@@ -72,7 +72,8 @@ fn file_heads_return_text_without_reading_past_the_preview_limit() {
     let text = "a".repeat(MAX_FILE_HEAD as usize + 19);
     fs::write(&path, &text).unwrap();
 
-    let head = super::super::read::read_head(&path.to_string_lossy(), true).expect("file head");
+    let head =
+        super::super::read::read_head(&path.to_string_lossy(), true, false).expect("file head");
     assert_eq!(
         head.modified_ms,
         stat_file(&path.to_string_lossy()).unwrap().modified_ms
@@ -86,6 +87,36 @@ fn file_heads_return_text_without_reading_past_the_preview_limit() {
     assert!(head.truncated);
 
     fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn only_markdown_previews_can_read_a_whole_long_document() {
+    let dir = temp_dir("markdown-head");
+    let text = format!("{}\n\n# 末尾", "a".repeat(MAX_FILE_HEAD as usize));
+    for name in ["notes.MD", "notes.markdown", "notes.mdx", "notes.txt"] {
+        let path = dir.join(name);
+        let path = path.to_str().unwrap();
+        fs::write(path, &text).unwrap();
+        assert!(read_file_head(path).unwrap().truncated);
+        let preview = super::super::read::read_head(path, true, true).unwrap();
+        assert_eq!(preview.truncated, name == "notes.txt");
+        if !preview.truncated {
+            assert_eq!(preview.text.as_deref(), Some(text.as_str()));
+            assert_eq!(preview.modified_ms, stat_file(path).unwrap().modified_ms);
+        }
+        assert_eq!(write_file(path, "short", &text), Err("too-long".into()));
+    }
+    let path = dir.join("large.md");
+    fs::File::create(&path)
+        .unwrap()
+        .set_len(MAX_FILE_DATA + 1)
+        .unwrap();
+    assert!(
+        super::super::read::read_head(path.to_str().unwrap(), true, true)
+            .unwrap()
+            .truncated
+    );
+    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

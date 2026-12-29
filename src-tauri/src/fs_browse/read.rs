@@ -43,15 +43,43 @@ pub fn read_directory(raw_path: &str, show_hidden: bool) -> Result<Listing, Stri
 /// Reads the top of `raw_path`, for a card on the canvas. A directory is a
 /// failure here rather than an empty file: the two are different things.
 pub fn read_file_head(raw_path: &str) -> Result<FileHead, String> {
-    read_head(raw_path, false)
+    read_head(raw_path, false, false)
 }
 
-pub fn read_head(raw_path: &str, with_stamp: bool) -> Result<FileHead, String> {
+pub(crate) fn is_markdown(path: &str) -> bool {
+    path.rsplit_once('.').is_some_and(|(_, extension)| {
+        matches!(
+            extension.to_ascii_lowercase().as_str(),
+            "md" | "markdown" | "mdx"
+        )
+    })
+}
+
+pub fn read_head(
+    raw_path: &str,
+    with_stamp: bool,
+    markdown_preview: bool,
+) -> Result<FileHead, String> {
     let (host, path) = resolve(raw_path)?;
     // A timestamp taken after reading could mask a concurrent edit. Only the
     // opening read needs one. Subsequent reads already follow a stat.
     let before = if with_stamp { host.stat(&path) } else { None };
-    let (bytes, size) = host.read_head(&path, MAX_FILE_HEAD)?;
+    // Only rendered Markdown gets the document budget. The editor and the
+    // write precondition must continue to agree about the smaller head.
+    let limit = if markdown_preview
+        && is_markdown(raw_path)
+        && before
+            .as_ref()
+            .is_none_or(|stat| stat.size <= MAX_FILE_DATA)
+    {
+        MAX_FILE_DATA
+    } else {
+        MAX_FILE_HEAD
+    };
+    let (mut bytes, size) = host.read_head(&path, limit)?;
+    if size > MAX_FILE_DATA {
+        bytes.truncate(MAX_FILE_HEAD as usize);
+    }
     let truncated = size > bytes.len() as u64;
 
     Ok(FileHead {
@@ -60,7 +88,7 @@ pub fn read_head(raw_path: &str, with_stamp: bool) -> Result<FileHead, String> {
         text: as_text(&bytes, truncated),
         size,
         modified_ms: before
-            .filter(|stat| stat.size == size && bytes.len() as u64 == size.min(MAX_FILE_HEAD))
+            .filter(|stat| stat.size == size && bytes.len() as u64 == size.min(limit))
             .and_then(|stat| stat.modified_ms),
         truncated,
     })

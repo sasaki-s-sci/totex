@@ -24,7 +24,7 @@ redo and save commands as ordinary typing.
 | --- | --- |
 | PNG/APNG, JPEG/JFIF, GIF, WebP, BMP, ICO, AVIF | Webview image decoder |
 | SVG | Image preview beside editable source |
-| Markdown (`md`, `markdown`, `mdx`) | Sanitized Markdown; MDX components are not executed |
+| Markdown (`md`, `markdown`, `mdx`) | GitHub Flavored Markdown, HTML, math, Mermaid diagrams and media |
 | PDF | Continuous scrolling with selectable text, previous/next buttons and zoom |
 | DXF | dxf-viewer |
 | MP4/M4V, MOV, WebM | Native video controls |
@@ -38,15 +38,38 @@ Media playback depends on the codecs available in the operating system/webview.
 Recognizing a container does not guarantee that every codec within it can play.
 Playback never starts automatically and stops when its preview unmounts.
 
-Binary previews are limited to 16 MiB per file. Larger files are refused rather
-than streamed. Reads remain bounded if a file grows while opening. Text previews
-use the first 64 KiB and show a truncation notice when incomplete.
+Binary previews loaded into memory are limited to 16 MiB per file. Reads remain
+bounded if a file grows while opening. Text views show the first 64 KiB and a
+truncation notice when incomplete. Rendered Markdown can read up to 16 MiB.
+Larger Markdown files fall back to the first 64 KiB with the same notice.
 
 Local HTML opens on its own loopback origin. The WebView runs the document's
 scripts and handles drag and drop inside the page. Relative script, CSS, font and
 media URLs resolve beneath the document's directory. The local preview serves
 up to 16 MiB per file. A web application with its own HTTP endpoints can open
 directly by URL. Browser-origin rules and the site's embedding policy still apply.
+
+## Markdown
+
+Use **Ctrl/Cmd+Shift+V** to switch a file between source and preview. A truncated
+source stays read-only. Markdown supplied directly to the canvas uses the same
+renderer. Relative paths start at the document's folder or the terminal's working
+directory for inline Markdown.
+
+- Tables, task lists, strikethrough, footnotes, GitHub alerts and YAML front
+  matter are supported. Put `[TOC]` on its own between blank lines to insert
+  a linked outline. Links to another Markdown file open in preview.
+- Use `$…$` or `\(…\)` for inline math. Use `$$…$$`, `\[…\]` or a code fence
+  marked `math`, `tex` or `latex` for display math. A `mermaid` fence renders
+  a diagram. If rendering fails, the source stays visible.
+- Hover over a code block or tab to its **Copy code** button to copy the code.
+  Wide tables and code blocks scroll horizontally within the document.
+- HTML can include inline styles, style blocks, SVG, expandable details, pictures,
+  audio, video and sandboxed frames. A pane's CSS and IDs stay inside that pane.
+  Separate HTTP(S) pages and local HTML files can run scripts in isolated frames.
+  Inline scripts, JavaScript event attributes, form submission and MDX components
+  are disabled. Embedded sites may refuse framing. The external browser canvas
+  can only read authorized files and requires a local HTML page to be on the canvas.
 
 ## Following the file
 

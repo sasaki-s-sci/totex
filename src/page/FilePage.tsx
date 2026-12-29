@@ -145,6 +145,7 @@ export function FilePage({
     isMedia ||
     data.view === "picture" ||
     data.view === "plain" ||
+    data.view === "markdown" ||
     data.view === "html" ||
     data.view === "table" ||
     data.view === "model" ||
@@ -371,11 +372,12 @@ export function FilePage({
       )}
 
       {ready && data.view === "markdown" && (
-        <div className="file-preview__markdown" ref={sheet}>
+        <div className="file-preview__markdown">
           {Markdown ? (
             <Markdown
               text={reading ?? ""}
               path={data.path}
+              active={active}
               onOpenFile={(path) => actions.openLinkedFile(data.requestId, path)}
             />
           ) : (

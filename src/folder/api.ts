@@ -80,8 +80,12 @@ export function readDirectory(path: string, showHidden: boolean): Promise<Listin
   return invoke<Listing>("read_directory", { path, showHidden });
 }
 
-export function readFileHead(path: string, withStamp = false): Promise<FileHead> {
-  return invoke<FileHead>("read_file_head", { path, withStamp });
+export function readFileHead(
+  path: string,
+  withStamp = false,
+  markdownPreview = false,
+): Promise<FileHead> {
+  return invoke<FileHead>("read_file_head", { path, withStamp, markdownPreview });
 }
 
 export interface FileStamp {

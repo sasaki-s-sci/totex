@@ -137,6 +137,7 @@ export function readFilePreview(
   view: FilePreviewView,
   withStamp = true,
 ): Promise<Preview> {
+  if (view === "markdown") return readFile(path, withStamp, true);
   if (view === "text" || view === "plain" || view === "diff") return readFile(path, withStamp);
   if (view === "video" || view === "audio") return readMedia(path);
   return view === "picture" || documentView(path) ? drawnFile(path) : readFile(path, withStamp);
@@ -157,8 +158,12 @@ async function readMedia(path: string): Promise<Preview> {
   };
 }
 
-async function readFile(path: string, withStamp: boolean): Promise<Preview> {
-  return { ...(await readFileHead(path, withStamp)), picture: null };
+async function readFile(
+  path: string,
+  withStamp: boolean,
+  markdownPreview = false,
+): Promise<Preview> {
+  return { ...(await readFileHead(path, withStamp, markdownPreview)), picture: null };
 }
 
 // Base64 goes straight into a data URL; the bytes are never decoded here.

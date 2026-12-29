@@ -68,6 +68,10 @@ test("pictures on the web and in data are drawn as they are; other schemes are n
 });
 
 test("links go to an anchor, the web, mail, or another file", () => {
+  assert.deepEqual(linkTarget("./README.md#%E4%BE%8B", "/d/README.md"), {
+    kind: "anchor",
+    name: "例",
+  });
   assert.deepEqual(linkTarget("#Install%20it", "/d/README.md"), {
     kind: "anchor",
     name: "Install it",

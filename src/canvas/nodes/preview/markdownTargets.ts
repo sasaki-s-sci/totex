@@ -16,6 +16,8 @@ export function linkTarget(href: string, from: string): Target | null {
   if (web) return { kind: "web", url: web };
   if (/^mailto:/i.test(ref)) return { kind: "web", url: ref };
   const path = filePath(ref, from);
+  const hash = ref.indexOf("#");
+  if (hash >= 0 && path === from) return { kind: "anchor", name: decoded(ref.slice(hash + 1)) };
   return path === null ? null : { kind: "file", path };
 }
 

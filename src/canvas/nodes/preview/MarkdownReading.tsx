@@ -1,157 +1,181 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import DOMPurify from "dompurify";
-import hljs from "highlight.js/lib/common";
-import { Marked } from "marked";
-import markedFootnote from "marked-footnote";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { readFileData } from "../../../folder/api";
-import { pictureType } from "../../../lib/filePreview";
+import { useTranslation } from "react-i18next";
 import { openPage } from "../../../lib/openPage";
-import { linkTarget, pictureTarget, slugOf } from "./markdownTargets";
-
-// The sanitiser drops scripts and handlers itself; these are the rest: forms, frames, and overlays.
-const FORBID_TAGS = ["form", "iframe", "object", "embed", "style", "link", "base"];
-const FORBID_ATTR = ["style", "autofocus"];
+import { useHalf } from "../../../theme";
+import styles from "../../styles/markdown.css?inline";
+import { drawDiagrams, formatCode } from "./markdownCode";
+import { parseMarkdown } from "./markdownParser";
+import { loadMarkdownResources } from "./markdownResources";
+import { linkTarget, slugOf } from "./markdownTargets";
 
 const ALERTS = ["note", "tip", "important", "warning", "caution"];
-
-const marked = new Marked({ async: false, gfm: true }, markedFootnote({ footnoteDivider: true }));
 
 export function MarkdownReading({
   text,
   path,
+  active = true,
   onOpenFile,
 }: {
   text: string;
-  /** The file the text is read from: relative links and pictures are found beside it. */
+  /** Relative links and resources are resolved on the document's host. */
   path: string;
+  active?: boolean;
   onOpenFile?: (path: string) => void;
 }) {
-  const page = useRef<HTMLDivElement>(null);
+  const mount = useRef<HTMLDivElement>(null);
+  const resources = useRef(new Map<string, Promise<string | null>>());
   const open = useRef(onOpenFile);
   open.current = onOpenFile;
-  // Pictures on disk, held so that a redraw while typing does not flicker them.
-  const pictures = useRef(new Map<string, string | null>());
+  const { t } = useTranslation();
+  const half = useHalf();
 
-  // Written to the element: the sanitised DOM must never go back through React as markup.
   useLayoutEffect(() => {
-    const host = page.current;
+    const host = mount.current;
     if (!host) return;
-    const drawing = draw(text, path);
-    host.replaceChildren(drawing.page);
-    let live = true;
-    for (const { image, path: file } of drawing.files) {
-      const held = pictures.current.get(file);
-      if (held !== undefined) {
-        if (held) image.src = held;
-        continue;
-      }
-      const type = pictureType(file);
-      if (!type) continue;
-      readFileData(file)
-        .then((read) => (read.data === null ? null : `data:${type};base64,${read.data}`))
-        .catch(() => null)
-        .then((source) => {
-          pictures.current.set(file, source);
-          if (live && source) image.src = source;
-        });
+    // Keep document styles, SVG references and heading IDs local to this pane.
+    const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
+    const style = document.createElement("style");
+    style.textContent = styles;
+    // A detached document cannot request author-supplied relative URLs before
+    // resources have been resolved on the right host and frames sandboxed.
+    const page = document.implementation.createHTMLDocument().createElement("div");
+    page.className = "markdown";
+    try {
+      draw(page, text);
+    } catch {
+      // A parser failure must leave the document readable and the canvas usable.
+      const fallback = document.createElement("pre");
+      fallback.textContent = text;
+      page.replaceChildren(fallback);
     }
+    const release = loadMarkdownResources(page, path, resources.current);
+    const navigate = navigation(page, path, (file) => open.current?.(file));
+    page.addEventListener("click", (event) => {
+      // Finishing a text selection on a link should not follow it.
+      if (event.button === 0 && (window.getSelection()?.isCollapsed ?? true)) navigate(event);
+    });
+    page.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") navigate(event);
+    });
+    formatCode(page, root, t);
+    root.replaceChildren(style, page);
     return () => {
-      live = false;
+      release();
+      page.remove();
     };
-  }, [text, path]);
+  }, [text, path, t]);
+
+  // Redraw diagrams on theme changes without resetting scroll, details or media.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: text, path and language replace the page.
+  useEffect(() => {
+    const page = mount.current?.shadowRoot?.querySelector<HTMLElement>(".markdown");
+    if (page) return drawDiagrams(page, half);
+  }, [text, path, t, half]);
 
   useEffect(() => {
-    const host = page.current;
-    if (!host) return;
-    const follow = (link: Element) => {
-      const target = linkTarget(link.getAttribute("data-href") ?? "", path);
-      if (!target) return;
-      if (target.kind === "anchor") {
-        const name = target.name;
-        const found = Array.from(host.querySelectorAll("[data-anchor]")).find(
-          (element) => element.getAttribute("data-anchor") === name,
-        );
-        found?.scrollIntoView({ block: "start" });
-      } else if (target.kind === "web") {
-        if (/^https?:/i.test(target.url))
-          openPage(
-            target.url,
-            host.closest<HTMLElement>("[data-session-canvas]")?.dataset.sessionCanvas,
-          );
-        else void openUrl(target.url).catch((error) => console.error("Could not open link", error));
-      } else {
-        open.current?.(target.path);
-      }
-    };
-    const click = (event: MouseEvent) => {
-      if (event.button !== 0) return;
-      const link = (event.target as Element | null)?.closest?.("a[data-href]");
-      if (!link || !host.contains(link)) return;
-      // The end of a selection dragged across a link is not a press on it.
-      if (!(window.getSelection()?.isCollapsed ?? true)) return;
-      event.preventDefault();
-      follow(link);
-    };
-    const key = (event: KeyboardEvent) => {
-      if (event.key !== "Enter") return;
-      const link = (event.target as Element | null)?.closest?.("a[data-href]");
-      if (!link || !host.contains(link)) return;
-      event.preventDefault();
-      follow(link);
-    };
-    host.addEventListener("click", click);
-    host.addEventListener("keydown", key);
-    return () => {
-      host.removeEventListener("click", click);
-      host.removeEventListener("keydown", key);
-    };
-  }, [path]);
+    if (active) return;
+    for (const player of mount.current?.shadowRoot?.querySelectorAll<HTMLMediaElement>(
+      "video, audio",
+    ) ?? []) {
+      player.pause();
+    }
+  }, [active]);
 
-  return <div className="markdown" ref={page} />;
+  return (
+    <div className="markdown-boundary">
+      <div ref={mount} />
+    </div>
+  );
 }
 
-type Drawing = {
-  page: DocumentFragment;
-  /** Pictures on disk, still to be read through the host. */
-  files: { image: HTMLImageElement; path: string }[];
-};
+function draw(page: HTMLElement, text: string) {
+  const { front, html } = parseMarkdown(text);
+  page.append(
+    DOMPurify.sanitize(html, {
+      // Force a leading <style> into the fragment. Styles only mount inside the shadow tree.
+      FORCE_BODY: true,
+      ADD_TAGS: ["iframe"],
+      ADD_ATTR: ["srcdoc"],
+      FORBID_TAGS: ["form", "object", "embed", "link", "base", "area", "meta"],
+      FORBID_ATTR: [
+        "autofocus",
+        "autoplay",
+        "allow",
+        "allowfullscreen",
+        "contenteditable",
+        "form",
+        "formaction",
+        "target",
+        "download",
+        "ping",
+        "data-href",
+        "popover",
+        "popovertarget",
+      ],
+      RETURN_DOM_FRAGMENT: true,
+    }),
+  );
 
-function draw(text: string, path: string): Drawing {
-  const { front, body } = frontMatter(text);
-  const page = DOMPurify.sanitize(marked.parse(body) as string, {
-    FORBID_TAGS,
-    FORBID_ATTR,
-    RETURN_DOM_FRAGMENT: true,
-  });
-
-  if (front !== null) {
+  if (front !== undefined) {
     const block = document.createElement("pre");
     block.className = "markdown__front";
     const code = document.createElement("code");
+    code.className = "language-yaml";
     code.textContent = front;
     block.append(code);
     page.prepend(block);
   }
 
-  // Ids would clash between cards on the one document; anchors are looked up within the page.
-  for (const element of Array.from(page.querySelectorAll("[id]"))) {
-    element.setAttribute("data-anchor", element.id);
-    element.removeAttribute("id");
+  for (const quote of page.querySelectorAll("blockquote")) alert(quote);
+  for (const table of page.querySelectorAll("table")) {
+    const scroll = document.createElement("div");
+    scroll.className = "markdown-table";
+    table.replaceWith(scroll);
+    scroll.append(table);
+  }
+}
+
+/** Register anchors and keep all navigation inside Totex. */
+function navigation(page: HTMLElement, path: string, open: (path: string) => void) {
+  const anchors = new Map<string, Element>();
+  for (const element of page.querySelectorAll("[id], a[name]")) {
+    const name = element.id || element.getAttribute("name");
+    if (name && !anchors.has(name)) anchors.set(name, element);
   }
   const slugs = new Map<string, number>();
-  for (const heading of Array.from(page.querySelectorAll("h1, h2, h3, h4, h5, h6"))) {
+  const headings = page.querySelectorAll("h1, h2, h3, h4, h5, h6");
+  for (const heading of headings) {
+    if (heading.id) continue;
     const slug = slugOf(heading.textContent ?? "");
-    const seen = slugs.get(slug) ?? 0;
-    slugs.set(slug, seen + 1);
-    if (!heading.hasAttribute("data-anchor"))
-      heading.setAttribute("data-anchor", seen ? `${slug}-${seen}` : slug);
+    let index = slugs.get(slug) ?? 0;
+    let name = slug;
+    while (anchors.has(name)) name = `${slug}-${++index}`;
+    slugs.set(slug, index);
+    heading.id = name;
+    anchors.set(name, heading);
   }
 
-  // A link never navigates the window; it is followed by the page's own click.
-  for (const link of Array.from(page.querySelectorAll("a[href]"))) {
-    const href = link.getAttribute("href") ?? "";
+  for (const marker of page.querySelectorAll("p")) {
+    if (marker.childElementCount || !/^\[toc\]$/i.test(marker.textContent.trim())) continue;
+    const contents = document.createElement("nav");
+    contents.className = "markdown-toc";
+    for (const heading of headings) {
+      if (!heading.id || heading.closest(".footnotes")) continue;
+      const entry = document.createElement("a");
+      entry.textContent = heading.textContent;
+      entry.setAttribute("href", `#${encodeURIComponent(heading.id)}`);
+      entry.style.paddingInlineStart = `${Number(heading.tagName[1]) - 1}em`;
+      contents.append(entry);
+    }
+    if (contents.childElementCount) marker.replaceWith(contents);
+  }
+
+  for (const link of page.querySelectorAll("a")) {
+    const href = link.getAttribute("href") ?? link.getAttribute("xlink:href") ?? "";
     link.removeAttribute("href");
+    link.removeAttribute("xlink:href");
     if (!linkTarget(href, path)) continue;
     link.setAttribute("data-href", href);
     link.setAttribute("role", "link");
@@ -159,47 +183,37 @@ function draw(text: string, path: string): Drawing {
     if (!link.getAttribute("title") && !href.startsWith("#")) link.setAttribute("title", href);
   }
 
-  // A <picture> source is only kept when it can be drawn as it is; the <img> inside is the rest.
-  for (const source of Array.from(page.querySelectorAll("source[srcset]"))) {
-    if (!webOnly(source.getAttribute("srcset") ?? "", path)) source.remove();
-  }
-  const files: Drawing["files"] = [];
-  for (const image of Array.from(page.querySelectorAll("img"))) {
-    image.setAttribute("referrerpolicy", "no-referrer");
-    if (image.hasAttribute("srcset") && !webOnly(image.getAttribute("srcset") ?? "", path))
-      image.removeAttribute("srcset");
-    const target = pictureTarget(image.getAttribute("src") ?? "", path);
-    if (target?.kind === "web") {
-      image.setAttribute("src", target.url);
+  return (event: MouseEvent | KeyboardEvent) => {
+    const link = (event.target as Element | null)?.closest?.("a[data-href]");
+    const href = link?.getAttribute("data-href");
+    if (!href) return;
+    event.preventDefault();
+    const target = linkTarget(href, path);
+    if (!target) return;
+    if (target.kind === "anchor") {
+      const fragment = href.slice(href.indexOf("#") + 1);
+      // Footnote labels may already be percent-encoded in the target id.
+      const name = target.name;
+      const found = name
+        ? (anchors.get(name) ?? anchors.get(fragment) ?? anchors.get(slugOf(name)))
+        : page;
+      if (!found) return;
+      for (let node = found.parentElement; node; node = node.parentElement) {
+        if (node instanceof HTMLDetailsElement) node.open = true;
+      }
+      found.scrollIntoView({ block: "start" });
+    } else if (target.kind === "web") {
+      if (/^https?:/i.test(target.url)) {
+        const mount = (page.getRootNode() as ShadowRoot).host;
+        openPage(
+          target.url,
+          mount.closest<HTMLElement>("[data-session-canvas]")?.dataset.sessionCanvas,
+        );
+      } else void openUrl(target.url).catch((error) => console.error("Could not open link", error));
     } else {
-      image.removeAttribute("src");
-      if (target?.kind === "file") files.push({ image, path: target.path });
+      open(target.path);
     }
-  }
-
-  for (const quote of Array.from(page.querySelectorAll("blockquote"))) alert(quote);
-
-  for (const code of Array.from(page.querySelectorAll("pre > code[class*='language-']"))) {
-    const language = code.className.match(/language-(\S+)/)?.[1];
-    if (!language || !hljs.getLanguage(language)) continue;
-    // Highlighted from the text alone: what comes back is hljs's own escaped markup.
-    code.innerHTML = hljs.highlight(code.textContent ?? "", { language }).value;
-    code.classList.add("hljs");
-  }
-
-  return { page, files };
-}
-
-/** Every candidate in a srcset is on the web. */
-function webOnly(srcset: string, path: string): boolean {
-  const candidates = srcset
-    .split(",")
-    .map((candidate) => candidate.trim().split(/\s+/)[0])
-    .filter(Boolean);
-  return (
-    candidates.length > 0 &&
-    candidates.every((candidate) => pictureTarget(candidate, path)?.kind === "web")
-  );
+  };
 }
 
 /** `> [!NOTE]` and its kin, drawn as GitHub draws them. */
@@ -212,17 +226,10 @@ function alert(quote: Element): void {
   const kind = marker?.[1].toLowerCase();
   if (!marker || !kind || !ALERTS.includes(kind)) return;
   lead.textContent = (lead.textContent ?? "").slice(marker[0].length);
-  if (!first.textContent?.trim()) first.remove();
+  if (!first.textContent?.trim() && !first.childElementCount) first.remove();
   const title = document.createElement("p");
   title.className = "markdown-alert__title";
   title.textContent = kind[0].toUpperCase() + kind.slice(1);
   quote.prepend(title);
   quote.classList.add("markdown-alert", `markdown-alert--${kind}`);
-}
-
-/** YAML front matter, held apart so it is not read as a rule and a heading. */
-function frontMatter(text: string): { front: string | null; body: string } {
-  const found = text.match(/^---\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/);
-  if (!found) return { front: null, body: text };
-  return { front: found[1], body: text.slice(found[0].length) };
 }

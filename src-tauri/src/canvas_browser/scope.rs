@@ -153,13 +153,10 @@ fn references(path: &str) -> Vec<String> {
             })
             .collect();
     }
-    if ![".md", ".markdown", ".mdx"]
-        .iter()
-        .any(|extension| lower.ends_with(extension))
-    {
+    if !fs_browse::is_markdown(path) {
         return vec![];
     }
-    fs_browse::read_file_head(path)
+    fs_browse::read_head(path, true, true)
         .ok()
         .and_then(|file| file.text)
         .map(|text| markdown_references(&text))
@@ -172,6 +169,7 @@ fn markdown_references(text: &str) -> Vec<String> {
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TASKLISTS
         | Options::ENABLE_FOOTNOTES
+        | Options::ENABLE_MATH
         | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS;
     let events: Vec<_> = Parser::new_ext(text, options).collect();
     let footnotes: std::collections::HashSet<_> = events
@@ -213,7 +211,7 @@ fn markdown_references(text: &str) -> Vec<String> {
     // attributes. Comment/code/raw-text contents cannot become resource grants.
     let document = dom_query::Document::from(html);
     document.select("script,style,iframe,template,textarea,title,noscript,noembed,noframes,xmp,plaintext,foreignObject,annotation-xml").remove();
-    document
+    let mut references: Vec<_> = document
         .select("a[href],img[src]")
         .nodes()
         .iter()
@@ -221,7 +219,42 @@ fn markdown_references(text: &str) -> Vec<String> {
             node.attr(if node.is("a") { "href" } else { "src" })
                 .map(|path| path.to_string())
         })
-        .collect()
+        .collect();
+    // Only real media elements and their direct source children can request
+    // playback. A source in an example or unrelated container grants nothing.
+    for node in document
+        .select("video, audio, video > source, audio > source")
+        .nodes()
+    {
+        if let Some(src) = node.attr("src")
+            && let Some(file) = markdown_reference("canvas.md", &src)
+            && fs_browse::supported_media(std::path::Path::new(&file))
+        {
+            references.push(src.to_string());
+        }
+        if node.is("video")
+            && let Some(poster) = node.attr("poster")
+            && let Some(file) = markdown_reference("canvas.md", &poster)
+            && let Some((_, extension)) = file.rsplit_once('.')
+            && matches!(
+                extension.to_ascii_lowercase().as_str(),
+                "png"
+                    | "apng"
+                    | "jpg"
+                    | "jpeg"
+                    | "jfif"
+                    | "gif"
+                    | "webp"
+                    | "bmp"
+                    | "ico"
+                    | "avif"
+                    | "svg"
+            )
+        {
+            references.push(poster.to_string());
+        }
+    }
+    references
 }
 
 fn decoded(raw: &str) -> Option<String> {
@@ -550,6 +583,28 @@ title: "[metadata](metadata.txt)"
                 "html&image.png",
                 "html-link.txt"
             ]
+        );
+    }
+
+    #[test]
+    fn markdown_media_references_are_scoped_to_rendered_media() {
+        let references = markdown_references(
+            r#"
+<video src="demo.mp4#t=10" poster="cover.png"><source src="other.webm"></video>
+<audio controls><source src="talk%20one.OGG"></audio>
+<source src="unused.mp4">
+<video src="text.txt" poster="secret.conf"></video>
+<script>const s = '<audio src="script.mp3">';</script>
+<iframe src="page.html"><audio src="frame.wav"></audio></iframe>
+
+`<video src="example.mp4">`
+
+$[hidden](formula.txt)$
+"#,
+        );
+        assert_eq!(
+            references,
+            vec!["demo.mp4#t=10", "cover.png", "other.webm", "talk%20one.OGG"]
         );
     }
 

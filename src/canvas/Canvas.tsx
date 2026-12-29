@@ -312,6 +312,7 @@ export const SessionCanvas = memo(function SessionCanvas({
   const open = useCallback(
     (path: string, context: FileDropContext) => {
       const file: CanvasPane = { id: crypto.randomUUID(), kind: "file", path };
+      if (context.view === "markdown") file.view = "preview";
       void change(
         id,
         (panes) =>
@@ -533,7 +534,9 @@ export const SessionCanvas = memo(function SessionCanvas({
               held={held}
               cell={layout.cells[index]}
               select={() => select(pane.id)}
-              open={(path, context) => open(path, context ?? { paneId: pane.id })}
+              open={(path, context) =>
+                open(path, context ?? { paneId: pane.id, view: previewView(path) })
+              }
               reload={(reloads[pane.id] ?? 0) + refresh}
               remove={() => remove(pane.id)}
               rangeAnchor={range?.paneId === pane.id ? range : null}
@@ -952,7 +955,9 @@ function Pane({
     </pre>
   ) : pane.kind === "markdown" ? (
     <div className="canvas-document file-preview__markdown">
-      {Markdown && <Markdown text={pane.text} path={`${cwd}/canvas.md`} onOpenFile={open} />}
+      {Markdown && (
+        <Markdown text={pane.text} path={`${cwd}/canvas.md`} active={shown} onOpenFile={open} />
+      )}
     </div>
   ) : (
     <div className="canvas-empty" />

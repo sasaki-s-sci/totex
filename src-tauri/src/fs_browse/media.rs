@@ -6,7 +6,7 @@ use tauri::scope::fs::Scope;
 use super::path::resolve;
 use crate::host::Host;
 
-fn supported(path: &Path) -> bool {
+pub(crate) fn supported(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| {

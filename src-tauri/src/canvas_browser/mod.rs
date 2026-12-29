@@ -248,6 +248,7 @@ fn invoke<R: Runtime>(app: &AppHandle<R>, grant: &mut Grant, call: Call) -> Resu
                 "read_file_head" => encode(crate::fs_browse::read_head(
                     path,
                     args["withStamp"] == true,
+                    args["markdownPreview"] == true,
                 )?),
                 "read_file_data" => encode(crate::fs_browse::read_file_data(path)?),
                 "stat_file" => encode(crate::fs_browse::stat_file(path)?),

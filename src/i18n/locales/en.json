@@ -250,6 +250,8 @@
     "notPicture": "Not drawable as a picture",
     "mediaFailed": "This media could not be played. Its codec may not be supported on this device, or the file may be damaged.",
     "htmlPreview": "HTML preview",
+    "copyCode": "Copy code",
+    "codeCopied": "Copied",
     "tableHeader": "First row is a header",
     "tableFilter": "Filter rows",
     "tableLimited": "Partial preview. Filtering and sorting apply only to loaded rows; large tables and cells are shortened.",
