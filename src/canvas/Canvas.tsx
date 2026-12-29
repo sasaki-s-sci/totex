@@ -37,9 +37,9 @@ import {
   previewView,
   readFileDrag,
 } from "../lib/filePreview";
-import { closeCanvasKey } from "../lib/keys";
+import { closeCanvasKey, tabKey } from "../lib/keys";
 import { OPEN_PAGE, type PageRequest } from "../lib/openPage";
-import { ZOOM_EVENT, type ZoomStep, zoomed, zoomKey } from "../lib/zoom";
+import { paneResizeKey, ZOOM_EVENT, type ZoomStep, zoomed, zoomKey } from "../lib/zoom";
 import { CloseMark } from "../marks";
 import { markdownPart, mediaPart } from "../parts";
 import { keepFrontValue } from "../shell/state";
@@ -59,6 +59,7 @@ import {
 } from "./model";
 import { PictureReading } from "./nodes/preview/PictureReading";
 import { PreviewToolsHost } from "./nodes/preview/PreviewTools";
+import { PaneDrag } from "./PaneDrag";
 import type { useCanvases } from "./useCanvases";
 import { useCanvasResize } from "./useCanvasResize";
 import { type CanvasTab, canvasOf } from "./useCanvasTabs";
@@ -159,6 +160,7 @@ export function Canvas({
           shown={session.id === current?.id}
           panes={state.canvases[session.id]?.panes ?? emptyPanes}
           tree={state.layouts[session.id]}
+          arrange={state.arrange}
           change={state.change}
           registerSave={state.registerSave}
           saveSession={state.saveSession}
@@ -184,6 +186,7 @@ type BoardProps = {
   shown: boolean;
   panes: CanvasPane[];
   tree?: CanvasSplit;
+  arrange: ReturnType<typeof useCanvases>["arrange"];
   change: ReturnType<typeof useCanvases>["change"];
   registerSave: ReturnType<typeof useCanvases>["registerSave"];
   saveSession: ReturnType<typeof useCanvases>["saveSession"];
@@ -199,6 +202,7 @@ export const SessionCanvas = memo(function SessionCanvas({
   shown,
   panes,
   tree,
+  arrange,
   change,
   registerSave,
   saveSession,
@@ -232,7 +236,9 @@ export const SessionCanvas = memo(function SessionCanvas({
     error: string | null;
   } | null>(null);
   const popupOpen = useRef(false);
-  popupOpen.current = menu !== null || range !== null || urlForm !== null;
+  const popup = menu !== null || range !== null || urlForm !== null;
+  popupOpen.current = popup;
+  const arranging = held && shown && !popup && expanded === null && panes.length > 1;
   useLayoutEffect(() => {
     if (!held || !shown || popupOpen.current) return;
     const target = active ? selectedPane(host.current) : host.current;
@@ -244,8 +250,6 @@ export const SessionCanvas = memo(function SessionCanvas({
     panes.map((pane) => pane.id),
     aspect,
   );
-  const latest = useRef({ panes, at, aspect, layout });
-  latest.current = { panes, at, aspect, layout };
   // Reorder grid positions while keeping live pages and editors mounted.
   const drawOrder = useRef<string[]>([]);
   drawOrder.current = [
@@ -260,6 +264,8 @@ export const SessionCanvas = memo(function SessionCanvas({
     columnLabel: t("canvas.resizeColumns"),
     rowLabel: t("canvas.resizeRows"),
   });
+  const latest = useRef({ panes, at, aspect, layout, resizePane: resize.resizePane });
+  latest.current = { panes, at, aspect, layout, resizePane: resize.resizePane };
   usePaneReflow(host, id, shown && expanded === null);
   const previousPanes = useRef(panes);
   useEffect(() => {
@@ -345,10 +351,10 @@ export const SessionCanvas = memo(function SessionCanvas({
       expand(null);
       return;
     }
-    let holding = false;
+    let holding: "select" | "resize" | null = null;
     const release = () => {
       if (!holding) return;
-      holding = false;
+      holding = null;
       setHeld(false);
       if (popupOpen.current) return;
       const terminal = document.querySelector<HTMLElement>(
@@ -364,8 +370,8 @@ export const SessionCanvas = memo(function SessionCanvas({
         paneId: element?.dataset.canvasPane,
       });
     };
-    const begin = () => {
-      holding = true;
+    const begin = (mode: "select" | "resize") => {
+      holding = mode;
       expand(null);
       setHeld(true);
     };
@@ -376,12 +382,12 @@ export const SessionCanvas = memo(function SessionCanvas({
       select(pane.dataset.canvasPane);
       const action = (event as CustomEvent).detail;
       if (action === "menu") showMenu(pane);
-      if (action === "select") begin();
+      if (action === "select" || action === "resize") begin(action);
     };
     const key = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
       if (popupOpen.current) {
-        if (holding && event.key === "Tab") {
+        if (holding && tabKey(event)) {
           event.preventDefault();
           event.stopImmediatePropagation();
         }
@@ -396,13 +402,7 @@ export const SessionCanvas = memo(function SessionCanvas({
         showMenu(selectedPane(host.current) ?? host.current);
         return;
       }
-      if (
-        event.ctrlKey &&
-        !event.shiftKey &&
-        !event.altKey &&
-        !event.metaKey &&
-        event.key === "Tab"
-      ) {
+      if (event.ctrlKey && !event.altKey && !event.metaKey && tabKey(event)) {
         if (
           event.target instanceof Element &&
           event.target.closest('[role="menu"], [role="dialog"]:not(.canvas-expanded)')
@@ -411,15 +411,40 @@ export const SessionCanvas = memo(function SessionCanvas({
         event.preventDefault();
         event.stopImmediatePropagation();
         if (holding || event.repeat) return;
-        begin();
+        // Shift pressed after Tab can still be part of typing a literal '+'.
+        begin(event.shiftKey ? "resize" : "select");
+        return;
+      }
+      if (!holding) {
+        // The tab strip and split grips can hold focus instead of the content.
+        const step = zoomKey(event);
+        if (step === null || !(event.target instanceof Element)) return;
+        const terminalButton = event.target.matches('.canvas-tab-terminals [aria-pressed="true"]');
+        if (
+          !terminalButton &&
+          !event.target.matches(
+            "body, main, .session-canvas, .canvas-resize-grip, .canvas-tab [role=tab]",
+          )
+        )
+          return;
+        const target =
+          (terminalButton ? null : selectedPane(host.current)) ??
+          document.querySelector('#cli-sidebar [data-terminal-shown="true"]');
+        if (!target) return;
+        event.preventDefault();
+        target.dispatchEvent(new CustomEvent(ZOOM_EVENT, { detail: step }));
         return;
       }
       // CanvasTabs owns the whole-canvas shortcut even while selecting a pane.
-      if (!holding || closeCanvasKey(event)) return;
-      const step = zoomKey(event);
+      if (closeCanvasKey(event)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (event.key === "Escape") return release();
+      if (holding === "resize") {
+        const direction = paneResizeKey(event);
+        if (direction) return latest.current.resizePane(latest.current.at, direction);
+      }
+      const step = zoomKey(event);
       if (step !== null) {
         selectedPane(host.current)?.dispatchEvent(new CustomEvent(ZOOM_EVENT, { detail: step }));
         return;
@@ -434,14 +459,14 @@ export const SessionCanvas = memo(function SessionCanvas({
       else if (event.ctrlKey && event.key.toLowerCase() === "a") add();
     };
     const up = (event: KeyboardEvent) => {
-      if (holding && event.key === "Tab") {
+      if (holding && tabKey(event)) {
         event.preventDefault();
         event.stopImmediatePropagation();
       }
-      if (event.key === "Tab" || !event.ctrlKey) release();
+      if (tabKey(event) || !event.ctrlKey) release();
     };
     const blur = () => {
-      holding = false;
+      holding = null;
       setHeld(false);
     };
     window.addEventListener(PAGE_CONTROL, pageControl);
@@ -496,6 +521,7 @@ export const SessionCanvas = memo(function SessionCanvas({
         className="session-canvas"
         data-session-canvas={id}
         data-selecting={held || undefined}
+        data-arranging={arranging || undefined}
         hidden={!shown}
         inert={!shown}
         tabIndex={-1}
@@ -552,6 +578,7 @@ export const SessionCanvas = memo(function SessionCanvas({
           );
         })}
         {resize.grips}
+        {arranging && <PaneDrag host={host} id={id} panes={panes} tree={tree} arrange={arrange} />}
       </section>
       <Menu
         open={menu !== null}

@@ -26,7 +26,7 @@ import { openTerminalLink } from "../lib/terminalLinks";
 import { registerTerminalScroll } from "../lib/terminalScroll";
 import { type TerminalTarget, terminalTarget, terminalTextAt } from "../lib/terminalTargets";
 import { useWheel, wheelFactor } from "../lib/wheel";
-import { zoomed, zoomKey } from "../lib/zoom";
+import { ZOOM_EVENT, zoomed, zoomKey } from "../lib/zoom";
 import { frontInactive, readyAfter } from "../shell/bridge";
 import { frontValue, readOnSnapshot } from "../shell/state";
 import { deferDuringSidebarResize } from "../sidebar/useResizeGrip";
@@ -353,6 +353,11 @@ export function CliView({
     };
     element.addEventListener("paste", onPaste, true);
 
+    const onZoom = (event: Event) => {
+      const step = (event as CustomEvent).detail;
+      if (step === -1 || step === 0 || step === 1) setZoom((before) => zoomed(before, step));
+    };
+    element.addEventListener(ZOOM_EVENT, onZoom);
     terminal.attachCustomKeyEventHandler((event) => {
       const zoomStep = zoomKey(event);
       if (zoomStep !== null) {
@@ -575,6 +580,7 @@ export function CliView({
       reclaimSize.current = null;
       resize.disconnect();
       stopSizing();
+      element.removeEventListener(ZOOM_EVENT, onZoom);
       element.removeEventListener("paste", onPaste, true);
       element.removeEventListener("contextmenu", contextMenu, true);
       element.removeEventListener("compositionupdate", placeComposition);

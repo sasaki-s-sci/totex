@@ -104,7 +104,10 @@
       )
         return;
       const step =
-        event.key === "+" || event.key === "=" || event.code === "NumpadAdd"
+        event.key === "+" ||
+        event.key === "=" ||
+        (event.ctrlKey && event.key === ";" && event.code === "Semicolon") ||
+        event.code === "NumpadAdd"
           ? 1
           : event.key === "-" || event.code === "NumpadSubtract"
             ? -1

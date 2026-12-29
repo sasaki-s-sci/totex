@@ -47,6 +47,8 @@ function boundsOf(element: HTMLElement): Bounds | null {
   const expanded = document.querySelector("dialog.canvas-expanded[open]");
   if (
     !canvas?.parentElement ||
+    // Let the selection covers receive drags anywhere inside a native page.
+    canvas.hasAttribute("data-arranging") ||
     frontInactive() ||
     element.closest("[hidden], [inert], [aria-hidden=true]") ||
     (expanded && !expanded.contains(element)) ||
@@ -102,9 +104,17 @@ export function attachPage(
 ) {
   const token = crypto.randomUUID();
   views.set(element, token);
+  const preview = element.querySelector("img");
+  const arranging = () => element.closest(".session-canvas[data-arranging]");
+  const clearPreview = () => {
+    if (!preview?.hasAttribute("src")) return;
+    URL.revokeObjectURL(preview.src);
+    preview.removeAttribute("src");
+  };
   let last = "";
   let disposed = false;
   let sending = false;
+  let visible: Bounds | null = null;
   let next: Page | null | undefined;
   // Keep the latest measurement during a resize. A close always follows an in-flight create.
   const send = async (state: Page | null) => {
@@ -115,7 +125,31 @@ export function attachPage(
       const page = next;
       next = undefined;
       try {
+        // Capture the current scroll position before hiding the native surface.
+        // A release or close while the capture is pending supersedes this hide.
+        if (visible && page && !page.bounds && preview && arranging()) {
+          const box = element.getBoundingClientRect();
+          const bytes = await invoke<ArrayBuffer>("canvas_webpage_snapshot", { token }).catch(
+            () => null,
+          );
+          if (disposed || next !== undefined || boundsOf(element)) continue;
+          if (bytes?.byteLength && arranging()) {
+            // Keep the native insets so the snapshot does not stretch over the grips.
+            const { x, y, width, height } = visible;
+            preview.style.padding = [
+              y - box.top,
+              box.right - x - width,
+              box.bottom - y - height,
+              x - box.left,
+            ]
+              .map((inset) => `${Math.max(0, Math.round(inset))}px`)
+              .join(" ");
+            preview.src = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+          }
+        }
         await invoke("canvas_webpage", { token, page });
+        visible = page?.bounds ?? null;
+        if (!disposed && visible) clearPreview();
       } catch (error) {
         if (!disposed) fail(String(error));
       }
@@ -129,6 +163,8 @@ export function attachPage(
   const measure = () => {
     frame = 0;
     const bounds = boundsOf(element);
+    // A tab switch or popup can end placement while bounds stay null.
+    if (!bounds && !arranging()) clearPreview();
     if (!bounds && !last) return;
     const zoom = Number(element.dataset.zoom);
     const reload = Number(element.dataset.reload);
@@ -167,7 +203,12 @@ export function attachPage(
       element.dispatchEvent(
         new CustomEvent("totex:frame-file-hover", { bubbles: true, detail: payload === "drag" }),
       );
-    } else if (payload === "focus" || payload === "menu" || payload === "select") {
+    } else if (
+      payload === "focus" ||
+      payload === "menu" ||
+      payload === "select" ||
+      payload === "resize"
+    ) {
       element.dispatchEvent(new CustomEvent(PAGE_CONTROL, { bubbles: true, detail: payload }));
     } else if (payload === "larger" || payload === "smaller" || payload === "reset") {
       const step = payload === "larger" ? 1 : payload === "smaller" ? -1 : 0;
@@ -177,6 +218,7 @@ export function attachPage(
   schedule();
   return () => {
     disposed = true;
+    clearPreview();
     views.delete(element);
     cancelAnimationFrame(frame);
     changes.disconnect();

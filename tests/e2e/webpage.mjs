@@ -18,6 +18,10 @@ export async function webpage(browser, step, display, file) {
     const { width, height } = await element.getSize();
     return [x + width / 2, y + height / 2];
   };
+  const chord = (type, keys) =>
+    browser.performActions([
+      { type: "key", id: "terminal-keyboard", actions: keys.map((value) => ({ type, value })) },
+    ]);
   let version = 1;
   const loads = [];
   let dropped;
@@ -55,6 +59,7 @@ export async function webpage(browser, step, display, file) {
         window.addEventListener("dragover", event => event.preventDefault());
         window.addEventListener("drop", event => {
           event.preventDefault();
+          document.body.style.backgroundColor = "#d3f2ec";
           const file = event.dataTransfer.files[0];
           report("/dropped", { name: file.name, type: file.type, size: file.size });
         });
@@ -125,6 +130,73 @@ export async function webpage(browser, step, display, file) {
       await waitFor(() => width > narrow + 30, "native page grew with the canvas");
       await browser.$('[aria-label="Show page sidebar"]').click();
       await waitFor(() => Math.abs(width - narrow) <= 1, "native page shrank with the canvas");
+      assert.equal(loads.length, before);
+    });
+    await step("Ctrl+Tab を押したまま Web ページとエディターをドラッグで入れ替える", async () => {
+      const before = loads.length;
+      const host = await browser.$(".canvas-webpage");
+      const editor = await browser.$('.canvas-pane:has([role="textbox"])');
+      const target = await center(editor);
+      await browser.$('#cli-sidebar [data-terminal-shown="true"] .xterm-screen').click();
+      await chord("keyDown", ["\uE009", "\uE004"]);
+      try {
+        const preview = await browser.$("[data-arranging] .canvas-webpage img[src]");
+        await preview.waitForDisplayed();
+        // The live page changed color after its last navigation. The preview
+        // must contain that change, even when the site forbids framing.
+        const pixel = await browser.execute((image) => {
+          const context = document.createElement("canvas").getContext("2d");
+          context.drawImage(
+            image,
+            -Math.floor(image.naturalWidth / 2),
+            -Math.floor(image.naturalHeight / 2),
+          );
+          return [...context.getImageData(0, 0, 1, 1).data];
+        }, preview);
+        assert.deepEqual(pixel, [211, 242, 236, 255]);
+        pointer(...(await center(host)), ...target);
+        await browser.waitUntil(async () => {
+          const position = await center(host);
+          return position.every((value, axis) => Math.abs(value - target[axis]) < 2);
+        });
+      } finally {
+        await chord("keyUp", ["\uE004", "\uE009"]);
+      }
+      await browser.$(".canvas-webpage img[src]").waitForExist({ reverse: true });
+      const size = await host.getSize();
+      await waitFor(() => Math.abs(width - size.width) <= 9, "native page moved to its new slot");
+      assert.equal(loads.length, before);
+    });
+    await step("Ctrl+Shift+Tab と ＋／－ で選択中の Web ページの枠を伸縮する", async () => {
+      const before = loads.length;
+      const narrow = width;
+      await browser.$('[aria-label="Hide page sidebar"]').click();
+      await waitFor(() => width > narrow + 30, "space for resizing the selected page");
+      const host = await browser.$(".canvas-webpage");
+      await host.waitForStable();
+      pointer(...(await center(host)));
+      await browser.$("[data-selected] .canvas-webpage").waitForExist();
+      const original = (await host.getSize()).width;
+      await browser.execute(() => document.querySelector(".session-canvas:not([hidden])").focus());
+      await chord("keyDown", ["\uE009", "\uE008", "\uE004"]);
+      try {
+        await browser.$("[data-arranging] .canvas-webpage img[src]").waitForDisplayed();
+        // On this small display the neighboring image already occupies the minimum width.
+        await chord("keyDown", ["-"]);
+        await chord("keyUp", ["-"]);
+        await browser.waitUntil(async () => (await host.getSize()).width < original - 14);
+        await chord("keyDown", ["="]);
+        await chord("keyUp", ["="]);
+        await browser.waitUntil(async () => Math.abs((await host.getSize()).width - original) <= 1);
+        assert.equal(
+          await browser.$("[data-selected] .canvas-pane-zoom").getAttribute("data-zoom"),
+          "1",
+        );
+      } finally {
+        await chord("keyUp", ["\uE004", "\uE008", "\uE009"]);
+      }
+      await browser.$('[aria-label="Show page sidebar"]').click();
+      await waitFor(() => Math.abs(width - narrow) <= 1, "the original page width was restored");
       assert.equal(loads.length, before);
     });
   } finally {

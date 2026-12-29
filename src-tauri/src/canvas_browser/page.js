@@ -14,10 +14,16 @@
       if (!event.isTrusted || event.isComposing || event.altKey) return;
       let action;
       if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) action = "menu";
-      else if (event.ctrlKey && !event.shiftKey && !event.metaKey && event.key === "Tab")
-        action = "select";
+      else if (event.ctrlKey && !event.metaKey && (event.key === "Tab" || event.code === "Tab"))
+        action = event.shiftKey ? "resize" : "select";
       else if (event.ctrlKey || event.metaKey) {
-        if (event.key === "+" || event.key === "=" || event.code === "NumpadAdd") action = "larger";
+        if (
+          event.key === "+" ||
+          event.key === "=" ||
+          (event.ctrlKey && event.key === ";" && event.code === "Semicolon") ||
+          event.code === "NumpadAdd"
+        )
+          action = "larger";
         if (event.key === "-" || event.code === "NumpadSubtract") action = "smaller";
         if (event.key === "0") action = "reset";
       }

@@ -58,15 +58,24 @@ rustls = { version = "0.23.43", default-features = false, features = ["ring"] }
 tauri-plugin-opener = "2"
 tauri-plugin-clipboard-manager = "2"
 percent-encoding = "2"
-tokio = { version = "1", features = ["net", "sync"] }
+tokio = { version = "1", features = ["net", "sync", "time"] }
 # Canvas pages share the platform engine with Tauri, without its command bridge.
 wry = { version = "0.55.1", default-features = false, features = ["os-webview"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+cairo-rs = { version = "0.18.5", features = ["png"] }
 gtk = "0.18.2"
+webkit2gtk = "2.0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6.2"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSImage", "NSImageRep", "NSBitmapImageRep"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSDictionary", "NSError", "NSData"] }
+objc2-web-kit = { version = "0.3.2", default-features = false, features = ["WKSnapshotConfiguration", "WKWebView", "block2"] }
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.38.2"
+windows = { version = "0.61.3", features = ["Win32_System_Com", "Win32_UI_Shell"] }
 windows-core = "0.61.2"
 windows-sys = { version = "0.61.2", features = [
   "Wdk_System_SystemServices",

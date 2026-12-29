@@ -44,6 +44,88 @@ async function switchTerminal(page, number, id) {
   await page.locator(`[data-session-canvas="${id}"]`).waitFor({ state: "visible" });
 }
 
+export async function verifySelectedPaneResize(page, base = "http://127.0.0.1:18422") {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await installCanvasNative(page);
+  await page.addInitScript(() => {
+    if (window.top !== window) return;
+    window.canvasStates["terminal-one"].panes = ["left", "right", "middle", "side", "wide"].map(
+      (id) => ({ id, kind: "code", text: id }),
+    );
+  });
+  await page.goto(`${base}/tests/fixtures/pages.html?canvas&grouped&onlyterminals&terminal-resize`);
+  const canvas = page.locator('[data-session-canvas="terminal-one"]');
+  const terminal = page.locator('[data-terminal-shown="true"] .xterm-helper-textarea');
+  const pane = (id) => canvas.locator(`[data-canvas-pane="${id}"]`);
+  await pane("right").click();
+  await page.keyboard.press("Control+=");
+  await pane("right").locator('[data-zoom="1.25"]').waitFor();
+  await terminal.focus();
+  const before = await pane("right").boundingBox();
+  const initial = await page.evaluate(
+    () => window.pageTerminals.get("terminal-one").options.fontSize,
+  );
+  await page.keyboard.down("Control");
+  await page.keyboard.down("Shift");
+  await page.getByRole("menu", { name: "New canvas" }).waitFor();
+  await page.keyboard.down("Tab");
+  await canvas.locator('[data-canvas-pane="right"][data-selected]:focus').waitFor();
+  assert.equal(await page.getByRole("menu").count(), 0);
+  await page.keyboard.press("Equal");
+  const larger = await pane("right").boundingBox();
+  near(larger.width, before.width + 16, "The selected right pane grows to the left");
+  near(larger.height, before.height + 16, "The selected top row grows down");
+  await page.keyboard.press("Minus");
+  const restored = await pane("right").boundingBox();
+  near(restored.width, before.width, "Shifted minus restores the width");
+  near(restored.height, before.height, "Shifted minus restores the height");
+  await page.keyboard.press("ArrowDown");
+  await canvas.locator('[data-canvas-pane="side"][data-selected]').waitFor();
+  const middle = await pane("side").boundingBox();
+  await page.keyboard.press("NumpadAdd");
+  const taller = await pane("side").boundingBox();
+  near(taller.y, middle.y - 8, "A middle pane takes equal space from both sides");
+  near(taller.height, middle.height + 16, "Both edges move");
+  await page.keyboard.press("NumpadSubtract");
+  await page.keyboard.press("ArrowDown");
+  await canvas.locator('[data-canvas-pane="wide"][data-selected]').waitFor();
+  const wide = await pane("wide").boundingBox();
+  const widths = await tracks(canvas, "columns");
+  await page.keyboard.press("Equal");
+  const saved = await pane("wide").boundingBox();
+  near(saved.height, wide.height + 16, "The bottom row grows up");
+  assert.deepEqual(await tracks(canvas, "columns"), widths, "Spanning panes keep interior tracks");
+  await page.keyboard.up("Tab");
+  await page.keyboard.up("Shift");
+  await page.keyboard.up("Control");
+  await page.waitForFunction(() => document.activeElement?.matches(".xterm-helper-textarea"));
+  assert.equal(await pane("right").locator(".canvas-pane-zoom").getAttribute("data-zoom"), "1.25");
+  assert.equal(
+    await page.evaluate(() => window.pageTerminals.get("terminal-one").options.fontSize),
+    initial,
+  );
+  assert.equal(
+    await page.evaluate(() =>
+      window.pageCalls.some(({ cmd }) => ["pty_write", "canvas_write"].includes(cmd)),
+    ),
+    false,
+  );
+  await switchTerminal(page, 2, "terminal-two");
+  await switchTerminal(page, 1, "terminal-one");
+  near(
+    (await pane("wide").boundingBox()).height,
+    saved.height,
+    "Switching tabs retains the change",
+  );
+  await page.reload();
+  await pane("wide").waitFor();
+  near(
+    (await pane("wide").boundingBox()).height,
+    saved.height,
+    "Reload restores the new pane size",
+  );
+}
+
 /** Real grid tracks and pointer capture, with native persistence replaced by the standard fixture. */
 export async function verifyCanvasResize(page, base = "http://127.0.0.1:18422") {
   const errors = [];

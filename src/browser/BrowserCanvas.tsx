@@ -23,6 +23,7 @@ function BrowserCanvas({ session }: { session: Session }) {
         shown
         panes={state.canvases[id]?.panes ?? []}
         tree={state.layouts[id]}
+        arrange={state.arrange}
         change={state.change}
         registerSave={state.registerSave}
         saveSession={state.saveSession}

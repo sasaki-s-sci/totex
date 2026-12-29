@@ -175,6 +175,11 @@ export function useCanvases() {
     },
     [accept, read],
   );
+  const arrange = useCallback((id: string, panes: CanvasPane[], tree: CanvasSplit) => {
+    // A newer revision may have replaced the panes since the drag began.
+    if (current.current[id]?.panes !== panes) return;
+    setLayouts((before) => ({ ...before, [id]: tree }));
+  }, []);
   const registerSave = useCallback((key: string, save: () => Promise<boolean>) => {
     saves.current.set(key, save);
     return () => {
@@ -243,6 +248,7 @@ export function useCanvases() {
     refreshes,
     refresh,
     layouts,
+    arrange,
     change,
     registerSave,
     saveSession,

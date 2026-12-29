@@ -6,6 +6,7 @@ export type Rectangle = { left: number; top: number; width: number; height: numb
 export type CanvasSplit =
   | string
   | { axis: Axis; ratio: number; first: CanvasSplit; second: CanvasSplit };
+export type PaneDrop = { target: string; edge?: Edge } | { edge: Edge; target?: undefined };
 
 export function readLayouts(value: unknown): Record<string, CanvasSplit> {
   const valid = (node: unknown, ids: Set<string>, depth = 0): node is CanvasSplit => {
@@ -142,6 +143,25 @@ export function fitSplit(tree: CanvasSplit, rects: Record<string, Rectangle>): C
   return visit(tree).tree;
 }
 
+/** A center drop trades slots. An edge drop closes the old split before opening the new one. */
+export function moveSplit(
+  tree: CanvasSplit,
+  source: string,
+  { target, edge }: PaneDrop,
+): CanvasSplit {
+  const rects = splitRects(tree);
+  if (
+    !Object.hasOwn(rects, source) ||
+    target === source ||
+    (target !== undefined && !Object.hasOwn(rects, target))
+  )
+    return tree;
+  if (!edge)
+    return mapSplit(tree, (id) => (id === source ? target : id === target ? source : id)) ?? tree;
+  const rest = mapSplit(tree, (id) => (id === source ? null : id));
+  return rest ? insertSplit(rest, source, edge, target) : tree;
+}
+
 /** Add new content at an edge without removing any existing pane. */
 export function insertSplit(
   tree: CanvasSplit | null,
@@ -178,6 +198,31 @@ export function dropEdge(
   ];
   distances.sort((a, b) => a[1] - b[1]);
   return distances[0][1] <= 1 ? distances[0][0] : null;
+}
+
+/** Hit-test the original slots even when the dragged pane covers the destination. */
+export function paneDropAt(
+  rects: Record<string, Rectangle>,
+  source: string,
+  { left, top, width, height }: Rectangle,
+  { clientX, clientY }: { clientX: number; clientY: number },
+): PaneDrop | null {
+  const x = clientX - left;
+  const y = clientY - top;
+  if (x < 0 || x >= width || y < 0 || y >= height) return null;
+  for (const [target, rect] of Object.entries(rects)) {
+    const dx = x - rect.left * width;
+    const dy = y - rect.top * height;
+    const w = rect.width * width;
+    const h = rect.height * height;
+    if (dx < 0 || dx > w || dy < 0 || dy > h) continue;
+    // Leave room for both a local split and a swap even in a narrow pane.
+    const outer = dropEdge(x, y, width, height, Math.min(24, w / 8, h / 8));
+    if (outer) return { edge: outer };
+    if (target === source) return null;
+    return { target, edge: dropEdge(dx, dy, w, h, 96) ?? undefined };
+  }
+  return null;
 }
 
 export function paneGrid(

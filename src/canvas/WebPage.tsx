@@ -90,6 +90,7 @@ export function WebPage({
   if (ready)
     return desktop ? (
       <div className="canvas-webpage" ref={host} data-zoom={zoom} data-reload={reload}>
+        <img alt="" draggable={false} />
         <span>{address.host}</span>
       </div>
     ) : (

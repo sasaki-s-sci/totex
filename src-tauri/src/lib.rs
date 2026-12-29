@@ -378,6 +378,7 @@ pub fn run() {
             mcp::canvas_write,
             canvas_browser::canvas_browser_open,
             canvas_browser::page::canvas_webpage,
+            canvas_browser::page::canvas_webpage_snapshot,
             canvas_browser::page::canvas_webpage_drop,
             canvas_browser::html::html_preview_open,
             canvas_browser::html::html_preview_close,

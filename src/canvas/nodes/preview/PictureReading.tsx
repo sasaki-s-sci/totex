@@ -60,14 +60,7 @@ export function PictureReading({
       // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users focus the image viewport to zoom and scroll it.
       tabIndex={0}
       onKeyDown={(event) => {
-        const step = zoomKey({
-          isComposing: event.nativeEvent.isComposing,
-          key: event.key,
-          code: event.code,
-          ctrlKey: true,
-          metaKey: event.metaKey,
-          altKey: event.altKey,
-        });
+        const step = zoomKey(event.nativeEvent, true);
         if (step === null) return;
         event.preventDefault();
         event.stopPropagation();

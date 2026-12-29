@@ -9,6 +9,8 @@ use tauri::{Emitter, Manager, Url, WebviewWindow};
 use totex_services::door::canvas::web_url;
 use wry::{PageLoadEvent, WebContext, WebView, WebViewBuilder};
 
+mod snapshot;
+
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 struct Bounds {
     x: i32,
@@ -260,7 +262,7 @@ impl Desktop {
                 };
                 match action {
                     "focus" | "larger" | "smaller" | "reset" | "drag" | "leave" => {}
-                    "menu" | "select" => {
+                    "menu" | "select" | "resize" => {
                         let _ = shell.as_ref().set_focus();
                     }
                     _ => return,
@@ -334,6 +336,30 @@ pub async fn canvas_webpage(
         desktop.update(shell, token, page)
     })
     .await
+}
+
+/// Capture just the visible child document. Release the desktop lock before
+/// waiting so all visible panes can capture their previews concurrently.
+#[tauri::command]
+pub async fn canvas_webpage_snapshot(
+    window: WebviewWindow,
+    token: String,
+) -> Result<tauri::ipc::Response, String> {
+    let (send, receive) = tokio::sync::oneshot::channel();
+    on_desktop(window, token, move |desktop, _, token| {
+        let child = desktop.children.get(&token).ok_or("Page closed")?;
+        child.page.bounds.ok_or("Page hidden")?;
+        snapshot::capture(&child.view, send);
+        Ok(())
+    })
+    .await?;
+    // An unresponsive document must not block placement or a pending close.
+    let bytes = tokio::time::timeout(std::time::Duration::from_millis(300), receive)
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or_default();
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[derive(Deserialize)]

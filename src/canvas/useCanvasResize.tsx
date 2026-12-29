@@ -23,6 +23,7 @@ type Options = {
 };
 
 const MIN_SIZE = 96;
+const KEY_STEP = 16;
 const property = { columns: "gridTemplateColumns", rows: "gridTemplateRows" } as const;
 
 function shares(value: unknown, count: number): number[] {
@@ -88,10 +89,15 @@ export function useCanvasResize({ id, host, layout, enabled, columnLabel, rowLab
       ? values
       : null;
   };
-  const remember = (axis: Axis, values: number[]) => {
-    const weights = shares(values, values.length);
-    if (host.current) host.current.style[property[axis]] = template(weights, least);
-    setSizing({ columns, rows, [axis]: weights, layout: layout.key });
+  const remember = (changes: Partial<Record<Axis, number[]>>) => {
+    const next = { columns, rows, layout: layout.key };
+    for (const axis of ["columns", "rows"] as const) {
+      const values = changes[axis];
+      if (!values) continue;
+      next[axis] = shares(values, values.length);
+      if (host.current) host.current.style[property[axis]] = template(next[axis], least);
+    }
+    setSizing(next);
   };
   const adjust = (values: number[], boundary: number, delta: number) => {
     const total = values[boundary - 1] + values[boundary];
@@ -104,6 +110,28 @@ export function useCanvasResize({ id, host, layout, enabled, columnLabel, rowLab
   const apply = (axis: Axis, values: number[]) => {
     if (host.current)
       host.current.style[property[axis]] = values.map((size) => `${size}px`).join(" ");
+  };
+
+  const resizePane = (index: number, direction: -1 | 1) => {
+    const cell = layout.cells[index];
+    if (!enabled || !cell || finishResize.current || host.current?.querySelector("[data-moving]"))
+      return;
+    const changes: Partial<Record<Axis, number[]>> = {};
+    for (const axis of ["columns", "rows"] as const) {
+      const start = axis === "columns" ? cell.column : cell.row;
+      const end = start + (axis === "columns" ? cell.span : cell.rowSpan);
+      const before = start > 0;
+      const after = end < layout[axis];
+      if (!before && !after) continue;
+      let values = sizes(axis);
+      if (!values) continue;
+      // Move only the pane's outside dividers. A middle pane grows on both sides.
+      const delta = (direction * KEY_STEP) / (before && after ? 2 : 1);
+      if (before) values = adjust(values, start, -delta);
+      if (after) values = adjust(values, end, delta);
+      changes[axis] = values;
+    }
+    if (changes.columns || changes.rows) remember(changes);
   };
 
   const startResize = (event: PointerEvent<HTMLHRElement>, axis: Axis, boundary: number) => {
@@ -128,7 +156,7 @@ export function useCanvasResize({ id, host, layout, enabled, columnLabel, rowLab
       delete element.dataset.canvasResizing;
       delete source.dataset.active;
       if (source.hasPointerCapture(pointerId)) source.releasePointerCapture(pointerId);
-      if (keep && current.current.enabled) remember(axis, latest);
+      if (keep && current.current.enabled) remember({ [axis]: latest });
       else {
         element.style.gridTemplateColumns = String(current.current.style.gridTemplateColumns);
         element.style.gridTemplateRows = String(current.current.style.gridTemplateRows);
@@ -195,7 +223,7 @@ export function useCanvasResize({ id, host, layout, enabled, columnLabel, rowLab
     finishResize.current?.(false);
     const values = sizes(axis);
     if (!values) return;
-    const step = event.shiftKey ? 48 : 16;
+    const step = event.shiftKey ? KEY_STEP * 3 : KEY_STEP;
     const delta =
       event.key === "Home"
         ? -Infinity
@@ -204,9 +232,7 @@ export function useCanvasResize({ id, host, layout, enabled, columnLabel, rowLab
           : event.key === before
             ? -step
             : step;
-    const next = adjust(values, boundary, delta);
-    apply(axis, next);
-    remember(axis, next);
+    remember({ [axis]: adjust(values, boundary, delta) });
   };
 
   const grip = ({ axis, boundary, start, end }: ReturnType<typeof gridBoundaries>[number]) => {
@@ -243,5 +269,5 @@ export function useCanvasResize({ id, host, layout, enabled, columnLabel, rowLab
     );
   };
   const grips = enabled ? gridBoundaries(layout).map(grip) : [];
-  return { style, grips };
+  return { style, grips, resizePane };
 }

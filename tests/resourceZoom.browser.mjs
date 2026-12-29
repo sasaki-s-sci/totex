@@ -43,6 +43,18 @@ export async function verifyResourceZoom(page, base = "http://127.0.0.1:18426") 
   await page.goto(`${base}/tests/fixtures/pages.html?canvas&grouped&onlyterminals&terminal-resize`);
   await page.locator('[data-canvas-pane="file"]').getByRole("textbox").waitFor();
   const viewport = await page.evaluate(() => [innerWidth, innerHeight, visualViewport.scale]);
+  const tab = page.locator('.canvas-tab[data-active] [role="tab"]');
+  const markdown = page.locator('[data-canvas-pane="markdown"]');
+  await markdown.locator("h1").click();
+  await tab.click();
+  await page.keyboard.press("Control+Shift+Equal");
+  await markdown.locator('.canvas-pane-zoom[data-zoom="1.25"]').waitFor();
+  await page.keyboard.press("Control+-");
+  await markdown.locator('.canvas-pane-zoom[data-zoom="1"]').waitFor();
+  await page.keyboard.press("Control+Semicolon");
+  await markdown.locator('.canvas-pane-zoom[data-zoom="1.25"]').waitFor();
+  await page.keyboard.press("Control+0");
+  await markdown.locator('.canvas-pane-zoom[data-zoom="1"]').waitFor();
   for (const id of ["code", "markdown", "file", "movie"]) {
     const pane = page.locator(`[data-canvas-pane="${id}"]`);
     const target = id === "file" ? pane.getByRole("textbox") : pane;
@@ -96,7 +108,20 @@ export async function verifyResourceZoom(page, base = "http://127.0.0.1:18426") 
   const writes = await page.evaluate(
     () => window.pageCalls.filter(({ cmd }) => cmd === "pty_write").length,
   );
+  await page.locator('.canvas-tab[data-active] [aria-pressed="true"]').click();
   await page.keyboard.press("Control+=");
+  await page.waitForFunction(
+    (font) => window.pageTerminals.get("terminal-one").options.fontSize > font,
+    font,
+  );
+  assert.equal(await framed.locator(".canvas-pane-zoom").getAttribute("data-zoom"), "1");
+  await page.keyboard.press("Control+0");
+  await page.waitForFunction(
+    (font) => window.pageTerminals.get("terminal-one").options.fontSize === font,
+    font,
+  );
+  await terminal.locator(".xterm-helper-textarea").focus();
+  await page.keyboard.press("Control+Semicolon");
   await page.waitForFunction(
     (font) => window.pageTerminals.get("terminal-one").options.fontSize > font,
     font,

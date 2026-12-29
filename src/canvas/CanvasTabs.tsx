@@ -6,7 +6,7 @@ import { cardGroups } from "../cards/groups";
 import { displayPath, folderLabels } from "../folder/format";
 import type { Folder } from "../hooks/useWorkspace";
 import type { Graphed } from "../lib/graphed";
-import { closeCanvasKey, terminal, typing } from "../lib/keys";
+import { closeCanvasKey, tabKey, terminal, typing } from "../lib/keys";
 import { type Session, shellSession } from "../lib/session";
 import { worktreeBranch } from "../lib/worktrees";
 import { AddMark, CanvasButton, CloseMark, MarkButton, SidebarMark } from "../marks";
@@ -213,7 +213,10 @@ export function CanvasTabs({
           }
           return;
         }
-        if (event.key === "Tab") return;
+        if (tabKey(event)) {
+          closeOffer(false);
+          return;
+        }
         const button =
           event.target instanceof Element && offerList.current?.contains(event.target)
             ? event.target.closest<HTMLButtonElement>("button")

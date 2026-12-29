@@ -34,6 +34,14 @@ Drag a boundary between canvas panes to change their relative widths or heights.
 The proportions are retained per terminal. Focus a boundary and use arrow keys
 for keyboard resizing; Escape cancels a drag.
 
+Hold Ctrl+Tab and drag a pane onto another pane's center to swap their positions.
+Drop on a pane edge to split it, or on the outer canvas edge to span that side.
+The pane follows the pointer and an outline shows the final position. Release
+the mouse button to apply the layout. Release either key first or press Escape
+to cancel. The layout is saved locally for the canvas. During placement each
+native web page shows a screenshot of its current viewport. Releasing the keys
+discards the screenshots and restores the same webviews without reloading.
+
 Panes hidden in an earlier version are visible in the main canvas after updating.
 
 Removing a pane preserves the current splits and resized divider proportions.
@@ -68,12 +76,19 @@ headers intact. **Open in browser** is available as an explicit action.
 | Close the current canvas and all its terminals | Ctrl+Shift+X |
 | Focus the selected canvas pane and move between panes | Hold Ctrl+Tab and use the arrows |
 | Zoom the selected canvas pane in, out or back to its original size | Hold Ctrl+Tab and press +, − or 0 |
-| Zoom the terminal while typing in it | Ctrl and +, − or 0 |
+| Zoom the focused terminal or pane, or reset its zoom | Ctrl and +, − or 0 |
+| Grow or shrink the selected pane in the current tab | Hold Ctrl+Shift, then hold Tab and press + or − |
 | Add an empty pane | Ctrl+A while holding Ctrl+Tab |
 | Remove the selected pane | Ctrl+X while holding Ctrl+Tab |
 | Open the selected pane's menu | Shift+F10 or the Context Menu key |
 | Resume typing in the terminal | Release Tab or Ctrl |
 | Toggle a focused text file's raw/preview view | Ctrl+Shift+V |
+
+For zoom, Ctrl+= on a US keyboard and Ctrl+; on a JIS keyboard also work.
+To resize a pane, press Shift before Tab. Each press of + or − changes the
+width and height by up to 16 pixels wherever the pane has a neighboring
+divider. The tab remembers the new divider positions. Use the arrow keys
+to select a different pane while holding the shortcut.
 
 Ctrl+Tab immediately focuses and highlights the selected canvas pane, even
 when starting in a terminal. An empty canvas receives the highlight itself.
@@ -289,7 +304,8 @@ Local HTML file previews retain their separate loopback origin and sandbox.
 Their frame bridge forwards unhandled context menus from visible frames.
 `tests/e2e/webpage.mjs` exercises a real desktop page with both frame
 restrictions, verifies top-level isolation, follows a link with native input,
-reloads the latest version and drops a file on the page.
+reloads the latest version and drops a file on the page. It also verifies the
+resulting page color in the drag preview and swaps panes without reloading.
 
 `tests/pages.browser.mjs` exports `verifyPages(page, base)` for a Playwright Page
 against Vite, defaulting to `http://127.0.0.1:18422`. It uses real React, xterm,
@@ -333,7 +349,8 @@ and that old URL lists are omitted when restoring and saving the workspace.
 `tests/canvasHidden.browser.mjs` checks that previously hidden panes are accessible on restart.
 `tests/canvasOwnership.browser.mjs` covers native page creation, zoom, reload, resizing,
 expansion, cleanup, terminal attribution, legacy cards and retained browser frames.
-`tests/canvasLayoutActions.browser.mjs` covers stable split removal, resized tracks,
+`tests/canvasLayoutActions.browser.mjs` covers drag previews, swaps, edge placement,
+cancellation, retained webviews and drafts, stable split removal, resized tracks,
 sibling groups, animation and reduced motion.
 `tests/navigationMotion.browser.mjs` checks direction, interrupted transitions and reduced motion.
 The right sidebar tests cover collapsing the terminal, retaining its input and reopening it.

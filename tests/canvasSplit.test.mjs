@@ -5,6 +5,8 @@ import {
   fitSplit,
   gridBoundaries,
   insertSplit,
+  moveSplit,
+  paneDropAt,
   paneGrid,
   readLayouts,
   reconcileSplit,
@@ -28,6 +30,56 @@ test("new files split the canvas or a target on every edge without replacing con
     assert.equal(insertSplit(initial, "a", edge), initial);
     coversCanvas(insertSplit(initial, "new", edge, "removed"), [...ids, "new"]);
   }
+});
+
+test("moving a pane trades slots or splits a target after freeing the original slot", () => {
+  const resized = { ...initial, ratio: 0.625, first: { ...initial.first, ratio: 0.75 } };
+  const before = splitRects(resized);
+  const swapped = moveSplit(resized, "a", { target: "d" });
+  coversCanvas(swapped);
+  assert.deepEqual(splitRects(swapped), { ...before, a: before.d, d: before.a });
+  for (const edge of ["left", "right", "top", "bottom"]) {
+    const outer = moveSplit(resized, "a", { edge });
+    coversCanvas(outer);
+    const rect = splitRects(outer).a;
+    assert.equal(rect.width * rect.height, 0.5);
+    const nested = moveSplit(resized, "c", { target: "d", edge });
+    coversCanvas(nested);
+    const { a, b, c, d } = splitRects(nested);
+    assert.deepEqual(a, before.a);
+    assert.deepEqual(b, before.b);
+    if (edge === "left" || edge === "right") {
+      assert.equal(c.left < d.left, edge === "left");
+      assert.equal(c.top, d.top);
+    } else {
+      assert.equal(c.top < d.top, edge === "top");
+      assert.equal(c.left, d.left);
+    }
+  }
+  assert.deepEqual(splitRects(resized), before);
+});
+
+test("drops never duplicate a missing source or dock against a removed or identical target", () => {
+  assert.equal(moveSplit(initial, "a", { target: "a" }), initial);
+  assert.equal(moveSplit(initial, "a", { target: "a", edge: "top" }), initial);
+  assert.equal(moveSplit(initial, "a", { target: "gone", edge: "left" }), initial);
+  assert.equal(moveSplit(initial, "gone", { target: "b" }), initial);
+  assert.equal(moveSplit(initial, "gone", { edge: "bottom" }), initial);
+  assert.equal(moveSplit("a", "a", { edge: "bottom" }), "a");
+});
+
+test("pane drags hit the stationary slots and keep narrow centers usable", () => {
+  const slots = splitRects(initial);
+  const bounds = { left: 100, top: 20, width: 600, height: 400 };
+  const drop = (clientX, clientY) => paneDropAt(slots, "a", bounds, { clientX, clientY });
+  assert.equal(drop(90, 200), null);
+  assert.equal(drop(160, 120), null);
+  assert.deepEqual(drop(590, 26), { edge: "top" });
+  assert.deepEqual(drop(406, 120), { target: "b", edge: "left" });
+  assert.deepEqual(drop(525, 120), { target: "b", edge: undefined });
+  bounds.width = 80;
+  assert.deepEqual(drop(160, 120), { target: "b", edge: undefined });
+  assert.deepEqual(drop(172, 120), { target: "b", edge: "right" });
 });
 
 function coversCanvas(tree, expected = ids) {
