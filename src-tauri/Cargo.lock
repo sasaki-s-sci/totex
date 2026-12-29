@@ -4625,7 +4625,7 @@ checksum = "7d56353a2a665ad0f41a421187180aab746c8c325620617ad883a99a1cbe66d2"
 
 [[package]]
 name = "totex"
-version = "0.58.22"
+version = "0.58.23"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -4674,7 +4674,7 @@ dependencies = [
 
 [[package]]
 name = "totex-persistent"
-version = "0.58.22"
+version = "0.58.23"
 dependencies = [
  "libc",
  "portable-pty",
