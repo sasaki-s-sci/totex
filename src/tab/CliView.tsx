@@ -23,7 +23,7 @@ import type { Session } from "../lib/session";
 import { registerTerminalClipboard } from "../lib/terminalClipboard";
 import { registerTerminalDrop, terminalPaths } from "../lib/terminalDrop";
 import { openTerminalLink } from "../lib/terminalLinks";
-import { registerTerminalScroll } from "../lib/terminalScroll";
+import { registerTerminalScroll, resizeKeepingHistory } from "../lib/terminalScroll";
 import { type TerminalTarget, terminalTarget, terminalTextAt } from "../lib/terminalTargets";
 import { useWheel, wheelFactor } from "../lib/wheel";
 import { ZOOM_EVENT, zoomed, zoomKey } from "../lib/zoom";
@@ -161,6 +161,8 @@ export function CliView({
       allowTransparency: look.seeThrough,
       cursorBlink: true,
       theme: colours,
+      // Leave room for a narrower grid to wrap existing history onto more rows.
+      scrollback: 5000,
       scrollSensitivity: wheelFactor("cli"),
       overviewRuler: { width: SCROLLBAR },
       linkHandler: { activate: activateLink, ...linkHover, allowNonHttpProtocols: true },
@@ -227,7 +229,7 @@ export function CliView({
       });
     };
 
-    const measure = () => {
+    const fitGrid = () => {
       const face = (FONT * drawnAt.current * textAt.current) / 100;
       if (terminal.options.fontSize !== face) terminal.options.fontSize = face;
       if (compactAt.current) {
@@ -249,6 +251,9 @@ export function CliView({
           wrapper.style.setProperty("--compact-height", `${height}px`);
         }
       } else fit.fit();
+    };
+    const measure = () => {
+      resizeKeepingHistory(terminal, fitGrid);
       const { rows, cols } = terminal;
       tell({ rows, cols });
     };

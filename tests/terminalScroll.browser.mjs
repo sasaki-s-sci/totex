@@ -4,6 +4,10 @@ import { installCanvasNative } from "./fixtures/canvas-native.mjs";
 /** The sidebar owns the terminal's extra scroll space; it never changes the PTY grid. */
 export async function verifyTerminalScroll(page, base = "http://127.0.0.1:18422") {
   await installCanvasNative(page);
+  // Exercise xterm's Windows scrollbar behavior even on a Linux test host.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Windows NT 10.0)" });
+  });
   await page.setViewportSize({ width: 1200, height: 800 });
   await page.goto(
     `${base}/tests/fixtures/pages.html?canvas&grouped&onlyterminals&terminal-rendering`,
@@ -87,5 +91,84 @@ export async function verifyTerminalScroll(page, base = "http://127.0.0.1:18422"
     sizes.rows,
     "Scroll space does not resize the shell",
   );
-  return "half-screen scroll space, output, reverse scrolling, alternate screen, unchanged shell size";
+  await output(6, "\x1b[?1003h\x1b[?1006h");
+  await page.waitForFunction(
+    () => window.pageTerminals.get("terminal-one").modes.mouseTrackingMode === "any",
+  );
+  const mouseReports = () =>
+    page.evaluate(
+      () =>
+        window.pageCalls.filter(
+          ({ cmd, args }) =>
+            cmd === "pty_write" && args.id === "terminal-one" && args.data.startsWith("\x1b[<35;"),
+        ).length,
+    );
+  const position = () =>
+    page.evaluate(() => window.pageTerminals.get("terminal-one").buffer.active.viewportY);
+  const drag = async () => {
+    await host.hover();
+    const bar = host.locator(".scrollbar.vertical");
+    const track = await bar.boundingBox();
+    const thumb = await bar.locator(".slider").boundingBox();
+    const x = thumb.x + thumb.width / 2;
+    const y = track.y + thumb.height / 2 + 55;
+    await page.mouse.move(x, thumb.y + thumb.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, y, { steps: 6 });
+    return { x, y };
+  };
+  const live = await position();
+  const point = await drag();
+  const held = await position();
+  assert.ok(held > 0 && held < live, "Drag into scrollback");
+  const sent = await mouseReports();
+  assert.ok(sent > 0, "Mouse tracking works in the live terminal");
+  await page.mouse.up();
+  await page.mouse.move(point.x - 40, point.y + 12);
+  assert.equal(
+    await position(),
+    held,
+    "Passive mouse tracking after release does not return to the prompt",
+  );
+  assert.equal(await mouseReports(), sent, "Hovering over history sends no input to the shell");
+  await page.evaluate(() => window.pageTerminals.get("terminal-one").scrollToBottom());
+  const again = await drag();
+  const reading = await position();
+  await page.mouse.move(again.x - 175, again.y);
+  await page.mouse.up();
+  assert.equal(
+    await position(),
+    reading,
+    "Leaving the narrow rail sideways keeps the dragged position",
+  );
+  await page.mouse.move(again.x - 150, again.y + 20);
+  await output(7, "still reading\r\n");
+  await page.waitForFunction(
+    (live) => window.pageTerminals.get("terminal-one").buffer.active.baseY > live,
+    live,
+  );
+  assert.equal(await position(), reading);
+  await page.evaluate(() => window.pageTerminals.get("terminal-one").scrollToTop());
+  const first = rows.locator(":scope > div").first();
+  await first.getByText("Retained terminal", { exact: true }).waitFor();
+  await output(8, Array.from({ length: 1100 }, (_, i) => `log ${i}\r\n`).join(""));
+  await page.waitForFunction(() => {
+    const buffer = window.pageTerminals.get("terminal-one").buffer.active;
+    return (
+      buffer.getLine(buffer.baseY + buffer.cursorY - 1)?.translateToString(true) === "log 1099"
+    );
+  });
+  assert.equal(
+    await first.textContent(),
+    "Retained terminal",
+    "Streaming preserves the oldest visible line",
+  );
+  await host.locator(".xterm-helper-textarea").focus();
+  await page.keyboard.press("a");
+  await output(9, "following again\r\n");
+  await rows.getByText("following again", { exact: true }).waitFor();
+  const beforeHover = await mouseReports();
+  await host.hover();
+  assert.ok((await mouseReports()) > beforeHover, "Mouse tracking resumes at the prompt");
+  return "half-screen scroll space, alternate screen, reading history and following live output";
 }

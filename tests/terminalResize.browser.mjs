@@ -232,5 +232,71 @@ export async function verifyTerminalResize(page, base = "http://127.0.0.1:18422"
   await page.waitForFunction(() => window.resizeAttempts.length >= 2);
   const [first, retried] = await page.evaluate(() => window.resizeAttempts);
   assert.deepEqual(retried, first);
+  await verifyHistoryResize(page, host, grip);
   return "ConPTY row growth, sidebar resize, settled PTY grids, hidden startup and preserved scrollback";
+}
+
+async function verifyHistoryResize(page, host, grip) {
+  await page.setViewportSize({ width: 1200, height: 700 });
+  await page.waitForFunction(() => window.pageTerminals.get("terminal-one").rows > 30);
+  const cols = await page.evaluate(() => window.pageTerminals.get("terminal-one").cols);
+  const lines = Array.from({ length: 160 }, (_, i) => `history ${i} `.padEnd(cols + 12, "a"));
+  const narrow = lines[72].slice(0, cols - 1);
+  const continuation = "日本語の続き";
+  lines[72] = narrow + continuation;
+  await page.evaluate(async (lines) => {
+    const terminal = window.pageTerminals.get("terminal-one");
+    window.pageEmit("pty:data", {
+      id: "terminal-one",
+      seq: 3,
+      data: `\r\n${lines.join("\r\n")}\r\n`,
+    });
+    await new Promise((resolve) => terminal.write("", resolve));
+    const buffer = terminal.buffer.active;
+    terminal.scrollToLine(buffer.baseY + buffer.cursorY - 2 * (lines.length - 72));
+  }, lines);
+  const first = host.locator(".xterm-rows > div").first();
+  await first.getByText(narrow, { exact: true }).waitFor();
+  await page.evaluate(() => window.pageTerminals.get("terminal-one").scrollLines(1));
+  await first.getByText(continuation, { exact: true }).waitFor();
+  const drag = async (dx) => {
+    const box = await grip.boundingBox();
+    await page.mouse.move(box.x + 3, box.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 3 + dx, box.y + 40);
+    await page.mouse.up();
+    await page.waitForFunction(
+      ({ cols, wider }) => {
+        const terminal = window.pageTerminals.get("terminal-one");
+        return wider ? terminal.cols >= cols + 12 : terminal.cols === cols;
+      },
+      { cols, wider: dx < 0 },
+    );
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+  };
+  await drag(-192);
+  assert.equal(
+    await first.textContent(),
+    lines[72],
+    "Widening keeps the same text and removes the soft wrap",
+  );
+  await drag(192);
+  assert.equal(await first.textContent(), narrow, "Narrowing rewraps the same history line");
+  await page.setViewportSize({ width: 1200, height: 420 });
+  await page.waitForFunction(() => window.pageTerminals.get("terminal-one").rows < 30);
+  await first.getByText(narrow, { exact: true }).waitFor();
+  await page.evaluate(() => window.pageTerminals.get("terminal-one").scrollLines(-2));
+  await first.getByText(lines[71].slice(0, cols), { exact: true }).waitFor();
+
+  // Resize at the prompt, then scroll back to text that was offscreen during the resize.
+  await page.evaluate(() => window.pageTerminals.get("terminal-one").scrollToBottom());
+  await drag(-192);
+  await page.evaluate((count) => {
+    const terminal = window.pageTerminals.get("terminal-one");
+    const buffer = terminal.buffer.active;
+    terminal.scrollToLine(buffer.baseY + buffer.cursorY - count);
+  }, lines.length);
+  await first.getByText(lines[0], { exact: true }).waitFor();
 }
